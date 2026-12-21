@@ -2867,7 +2867,17 @@ async def run_gemini_native_live_session(
                                                     ob_s = live_ob_cache["state"] if isinstance(live_ob_cache.get("state"), dict) else (await asyncio.to_thread(get_onboarding_state, phone) or {})
                                                     if ob_s and not live_ob_cache.get("state"):
                                                         live_ob_cache["state"] = ob_s
+                                                    _speech_v = " ".join(u_buf).strip()
+                                                    _texte_stk_v = f"{lib_v} {_speech_v}".strip()
                                                     arts_list = [{"produit": prod_v, "quantite": q_v or 1, "unite": u_v}] if prod_v else None
+                                                    if not arts_list:
+                                                        try:
+                                                            _arts_cat, _, _ = charger_catalogue_stock(ob_s)
+                                                            _art_auto = _rechercher_produit_ram(_texte_stk_v, _arts_cat)
+                                                            if _art_auto:
+                                                                arts_list = [{"produit": _art_auto.get("produit"), "quantite": q_v or 1, "unite": u_v or _art_auto.get("unite")}]
+                                                        except Exception:
+                                                            pass
                                                     if mnt_v <= 0 and prod_v:
                                                         arts, _, _ = charger_catalogue_stock(ob_s)
                                                         art_m, _, _ = _trouver_correspondance_article(arts, prod_v, u_v)
@@ -2908,12 +2918,12 @@ async def run_gemini_native_live_session(
                                                             try:
                                                                 if isinstance(live_ob_cache.get("state"), dict):
                                                                     from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
-                                                                    deduire_stock_sur_vente_texte(phone, live_ob_cache["state"], demande, _ram_ob_upd, articles_vendus=arts_list, source="VENTE_LIVE_RAM")
+                                                                    deduire_stock_sur_vente_texte(phone, live_ob_cache["state"], _texte_stk_v, _ram_ob_upd, articles_vendus=arts_list, source="VENTE_LIVE_RAM")
                                                             except Exception:
                                                                 pass
                                                             async def _persist_sale_bg():
                                                                 try:
-                                                                    await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
+                                                                    await asyncio.to_thread(finaliser_operation_locale, phone, _texte_stk_v, op_loc, _lang_live)
                                                                 except Exception as e_psb:
                                                                     print(f"[DIRECT VENTE BG ERR] {e_psb}")
                                                                 finally:
