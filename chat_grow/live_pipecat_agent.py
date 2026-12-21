@@ -4026,10 +4026,24 @@ async def run_gemini_native_live_session(
                                         )
 
                                     async def _exec_and_send_tool(fc_obj):
+                                        _fn_name_fb = str(getattr(fc_obj, "name", "") or "")
+                                        _fn_id_fb = getattr(fc_obj, "id", "")
                                         try:
                                             if _rn_key in _LIVEKIT_ROOM_STATUS:
-                                                _LIVEKIT_ROOM_STATUS[_rn_key]["last_tool_fn"] = str(getattr(fc_obj, "name", "") or "")
-                                            fn_resp = await asyncio.wait_for(_run_fc_nonblocking(fc_obj), timeout=12.0)
+                                                _LIVEKIT_ROOM_STATUS[_rn_key]["last_tool_fn"] = _fn_name_fb
+                                            try:
+                                                fn_resp = await asyncio.wait_for(_run_fc_nonblocking(fc_obj), timeout=12.0)
+                                            except Exception as e_fc_to:
+                                                print(f"[GEMINI NATIVE TOOL TIMEOUT/ERR] {_fn_name_fb}: {type(e_fc_to).__name__}: {e_fc_to}")
+                                                if _rn_key in _LIVEKIT_ROOM_STATUS:
+                                                    _LIVEKIT_ROOM_STATUS[_rn_key]["last_tool_err"] = f"{type(e_fc_to).__name__}: {str(e_fc_to)[:180]}"
+                                                _fr_kw_fb = {"scheduling": types.FunctionResponseScheduling.INTERRUPT} if use_extended_cfg else {}
+                                                fn_resp = types.FunctionResponse(
+                                                    id=_fn_id_fb,
+                                                    name=_fn_name_fb,
+                                                    response={"resultat": "L'opération a pris trop de temps, peux-tu répéter en une phrase courte ?"},
+                                                    **_fr_kw_fb,
+                                                )
                                             await asyncio.wait_for(sess.send_tool_response(function_responses=[fn_resp]), timeout=8.0)
                                             if _rn_key in _LIVEKIT_ROOM_STATUS:
                                                 _LIVEKIT_ROOM_STATUS[_rn_key]["tool_resp_ok"] = int(_LIVEKIT_ROOM_STATUS[_rn_key].get("tool_resp_ok") or 0) + 1
