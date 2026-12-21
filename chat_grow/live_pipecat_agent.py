@@ -2194,6 +2194,7 @@ async def run_gemini_native_live_session(
         "(vente, dépense, achat, stock, carnet, crédit, dette, avance, acompte, caisse, solde, reçu, facture, client, fournisseur, bilan), "
         "tu DOIS appeler l'outil adapté AVANT de donner un chiffre définitif :\n"
         "- `verifier_stock_direct` ou `interroger_donnees_growth_direct` (domaine STOCK / CARNETS / BILAN) OBLIGATOIREMENT à chaque question sur le stock, les quantités, les crédits ou les dettes (ne te fie jamais au seul résumé initial `STOCK EN MAIN`, car le commerçant peut modifier ou actualiser ses fiches à tout moment).\n"
+        "- `modifier_stock_direct` OBLIGATOIREMENT pour ajouter, augmenter, corriger, définir la quantité/prix ou supprimer un article dans le catalogue Stock (ne jamais dire que le stock est modifié sans appeler cet outil).\n"
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
         "- `consulter_soldes_direct` pour consulter instantanément la trésorerie (Caisse, Wave, Orange Money, Banque) et le bilan du jour.\n"
         "- `enregistrer_depense_direct` pour enregistrer directement une dépense ou charge d'exploitation (nature, montant FCFA, mode de paiement, et si pris dans la trésorerie Growth ou en caisse extérieure).\n"
@@ -2256,6 +2257,23 @@ async def run_gemini_native_live_session(
                                 "unite": types.Schema(type=types.Type.STRING, description="Unité (sac, kg, litre, bidon, pièce...)."),
                             },
                             required=["produit"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
+                        name="modifier_stock_direct",
+                        description="Ajoute, augmente, définit ou supprime un produit dans le catalogue Stock (Inventaire Stock).",
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "action": types.Schema(type=types.Type.STRING, description="AJOUTER (ajouter au stock existant ou créer), DEFINIR (fixer la quantité/prix exacts), ou SUPPRIMER."),
+                                "produit": types.Schema(type=types.Type.STRING, description="Nom du produit concerné."),
+                                "quantite": types.Schema(type=types.Type.NUMBER, description="Quantité à ajouter ou définir."),
+                                "unite": types.Schema(type=types.Type.STRING, description="Unité (bidon, sac, boîte, kg, unité...)."),
+                                "prix_achat_unitaire": types.Schema(type=types.Type.NUMBER, description="Prix d'achat unitaire en FCFA (si nouveau produit ou modification)."),
+                                "prix_vente_unitaire": types.Schema(type=types.Type.NUMBER, description="Prix de vente unitaire en FCFA (optionnel)."),
+                            },
+                            required=["action", "produit"],
                         ),
                         **_nb_kw,
                     ),
@@ -2731,6 +2749,96 @@ async def run_gemini_native_live_session(
                                                 print(f"[DIRECT STOCK ERR] {e_vs}")
                                                 rep = ""
 
+                                        elif fc_name == "modifier_stock_direct":
+                                            try:
+                                                from chat_grow.main import get_onboarding_state, update_onboarding_state
+                                                from chat_grow.stock_catalogue import (
+                                                    charger_catalogue_stock,
+                                                    _trouver_correspondance_article,
+                                                    ajouter_ou_maj_articles_stock,
+                                                    corriger_ou_supprimer_article_stock,
+                                                )
+                                                act_ms = str(fc_args.get("action") or "AJOUTER").upper().strip()
+                                                prod_ms = str(fc_args.get("produit") or "").strip()
+                                                q_ms = fc_args.get("quantite")
+                                                u_ms = str(fc_args.get("unite") or "").strip()
+                                                pa_ms = fc_args.get("prix_achat_unitaire")
+                                                pv_ms = fc_args.get("prix_vente_unitaire")
+                                                if not prod_ms:
+                                                    rep = "Précise le nom du produit à modifier dans ton stock."
+                                                else:
+                                                    ob_m = live_ob_cache["state"] if isinstance(live_ob_cache.get("state"), dict) else (await asyncio.to_thread(get_onboarding_state, phone) or {})
+                                                    if ob_m and not live_ob_cache.get("state"):
+                                                        live_ob_cache["state"] = ob_m
+                                                    arts_m, _, _ = charger_catalogue_stock(ob_m)
+                                                    match_m, _, _ = _trouver_correspondance_article(arts_m, prod_ms, u_ms or None)
+                                                    if not match_m:
+                                                        match_m = _rechercher_produit_ram(prod_ms, arts_m)
+
+                                                    if act_ms == "SUPPRIMER":
+                                                        res_ms = await asyncio.to_thread(
+                                                            corriger_ou_supprimer_article_stock,
+                                                            phone, ob_m, "SUPPRIMER", prod_ms, update_onboarding_state,
+                                                            source="LIVE_VOCAL_SUPPR"
+                                                        )
+                                                        if res_ms.get("status") == "OK_SUPPRIME":
+                                                            rep = f"C'est fait : {res_ms.get('produit_supprime')} a été supprimé de ton stock."
+                                                            await _push_ui_ev({"type": "ui_action", "action_type": "stock", "title": f"Suppression {prod_ms}", "amount_fcfa": 0, "channel": "STOCK", "target_tab": "stock"})
+                                                            await _refresh_live_ob_cache()
+                                                            await _push_ui_ev({"type": "ui_synced", "target_tab": "stock"})
+                                                        else:
+                                                            rep = f"Je n'ai pas trouvé « {prod_ms} » dans ton stock actuel."
+                                                    elif act_ms == "DEFINIR" and match_m:
+                                                        res_ms = await asyncio.to_thread(
+                                                            corriger_ou_supprimer_article_stock,
+                                                            phone, ob_m, "CORRIGER", match_m["produit"], update_onboarding_state,
+                                                            nouvelle_quantite=q_ms,
+                                                            nouveau_prix_achat=pa_ms,
+                                                            nouveau_prix_vente=pv_ms,
+                                                            nouvelle_unite=u_ms or None,
+                                                            source="LIVE_VOCAL_CORR"
+                                                        )
+                                                        if res_ms.get("status") == "OK_CORRIGE":
+                                                            art_ok = res_ms.get("article") or match_m
+                                                            rep = f"C'est mis à jour : {art_ok.get('produit')} est maintenant à {_fmt_stock_qty_naturel(art_ok)}."
+                                                            await _push_ui_ev({"type": "ui_action", "action_type": "stock", "title": f"Stock {art_ok.get('produit')}", "amount_fcfa": int(float(art_ok.get("quantite") or 0)), "channel": str(art_ok.get("unite") or "STOCK"), "target_tab": "stock"})
+                                                            await _refresh_live_ob_cache()
+                                                            await _push_ui_ev({"type": "ui_synced", "target_tab": "stock"})
+                                                        else:
+                                                            rep = f"Impossible de modifier {prod_ms} pour le moment."
+                                                    else:
+                                                        q_add_ms = float(q_ms) if q_ms is not None else 0.0
+                                                        if q_add_ms <= 0 and pa_ms is None and pv_ms is None:
+                                                            rep = f"Quelle quantité de {prod_ms} veux-tu ajouter ?"
+                                                        elif not match_m and pa_ms is None:
+                                                            rep = f"Pour ajouter {prod_ms} au catalogue, quel est son prix d'achat unitaire en FCFA ?"
+                                                        else:
+                                                            item_ms = {
+                                                                "produit": match_m["produit"] if match_m else prod_ms,
+                                                                "quantite": q_add_ms if q_add_ms > 0 else float((match_m or {}).get("quantite") or 0),
+                                                                "unite": u_ms or (match_m or {}).get("unite") or "unité",
+                                                                "prix_achat_unitaire": pa_ms if pa_ms is not None else (match_m or {}).get("prix_achat_unitaire"),
+                                                                "prix_vente_unitaire": pv_ms if pv_ms is not None else (match_m or {}).get("prix_vente_unitaire"),
+                                                            }
+                                                            op_t_ms = "ENTREE" if (match_m and act_ms == "AJOUTER") else "INITIAL"
+                                                            res_ms = await asyncio.to_thread(
+                                                                ajouter_ou_maj_articles_stock,
+                                                                phone, ob_m, [item_ms], op_t_ms, "LIVE_VOCAL_AJOUT", update_onboarding_state, False, True
+                                                            )
+                                                            if res_ms.get("status") == "OK":
+                                                                arts_after, _, _ = charger_catalogue_stock(get_onboarding_state(phone) or ob_m)
+                                                                art_after, _, _ = _trouver_correspondance_article(arts_after, item_ms["produit"], item_ms["unite"])
+                                                                qty_txt = _fmt_stock_qty_naturel(art_after) if art_after else f"{q_add_ms} {item_ms['unite']}"
+                                                                rep = f"C'est enregistré dans ton stock : {item_ms['produit']}, nouveau stock {qty_txt}."
+                                                                await _push_ui_ev({"type": "ui_action", "action_type": "stock", "title": f"Stock {item_ms['produit']}", "amount_fcfa": int(round(q_add_ms)), "channel": item_ms["unite"], "target_tab": "stock"})
+                                                                await _refresh_live_ob_cache()
+                                                                await _push_ui_ev({"type": "ui_synced", "target_tab": "stock"})
+                                                            else:
+                                                                rep = f"Il manque le prix d'achat unitaire pour {prod_ms}."
+                                            except Exception as e_ms:
+                                                print(f"[DIRECT MODIF STOCK ERR] {e_ms}")
+                                                rep = ""
+
                                         elif fc_name == "enregistrer_vente_direct":
                                             try:
                                                 from chat_grow.main import get_onboarding_state
@@ -2806,10 +2914,14 @@ async def run_gemini_native_live_session(
                                                             async def _persist_sale_bg():
                                                                 try:
                                                                     await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
-                                                                    await _refresh_live_ob_cache()
-                                                                    await _push_ui_ev({"type": "ui_synced", "target_tab": "journal"})
                                                                 except Exception as e_psb:
                                                                     print(f"[DIRECT VENTE BG ERR] {e_psb}")
+                                                                finally:
+                                                                    try:
+                                                                        await _refresh_live_ob_cache()
+                                                                    except Exception:
+                                                                        pass
+                                                                    await _push_ui_ev({"type": "ui_synced", "target_tab": "journal"})
 
                                                             asyncio.create_task(_persist_sale_bg())
                                                             _src_lbl = {
@@ -2972,31 +3084,38 @@ async def run_gemini_native_live_session(
                                                                 await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_dep, _lang_live)
                                                                 try:
                                                                     from chat_grow.notifications_push import enregistrer_et_pousser_notification
-                                                                    await enregistrer_et_pousser_notification(
-                                                                        phone,
-                                                                        {
-                                                                            "category": "RAPPEL",
-                                                                            "severity": "WARNING",
-                                                                            "title": f"Justificatif manquant • {lib_d}",
-                                                                            "body": f"Dépense de {mnt_d} FCFA ({src_eff.replace('_', ' ')}) en attente de photo ou facture PDF.",
-                                                                            "action": {
-                                                                                "type": "UPLOAD_JUSTIFICATIF_DEPENSE",
-                                                                                "libelle": lib_d,
-                                                                                "montant_fcfa": mnt_d,
-                                                                                "source": src_eff.replace("_", " "),
-                                                                                "view": "journal",
-                                                                                "label": "Ajouter justificatif",
+                                                                    await asyncio.wait_for(
+                                                                        enregistrer_et_pousser_notification(
+                                                                            phone,
+                                                                            {
+                                                                                "category": "RAPPEL",
+                                                                                "severity": "WARNING",
+                                                                                "title": f"Justificatif manquant • {lib_d}",
+                                                                                "body": f"Dépense de {mnt_d} FCFA ({src_eff.replace('_', ' ')}) en attente de photo ou facture PDF.",
+                                                                                "action": {
+                                                                                    "type": "UPLOAD_JUSTIFICATIF_DEPENSE",
+                                                                                    "libelle": lib_d,
+                                                                                    "montant_fcfa": mnt_d,
+                                                                                    "source": src_eff.replace("_", " "),
+                                                                                    "view": "journal",
+                                                                                    "label": "Ajouter justificatif",
+                                                                                },
                                                                             },
-                                                                        },
-                                                                        get_onboarding_state,
-                                                                        update_onboarding_state,
+                                                                            get_onboarding_state,
+                                                                            update_onboarding_state,
+                                                                        ),
+                                                                        timeout=4.0,
                                                                     )
                                                                 except Exception:
                                                                     pass
-                                                                await _refresh_live_ob_cache()
-                                                                await _push_ui_ev({"type": "ui_synced", "target_tab": "journal"})
                                                             except Exception as e_pdb:
                                                                 print(f"[DIRECT DEPENSE BG ERR] {e_pdb}")
+                                                            finally:
+                                                                try:
+                                                                    await _refresh_live_ob_cache()
+                                                                except Exception:
+                                                                    pass
+                                                                await _push_ui_ev({"type": "ui_synced", "target_tab": "journal"})
 
                                                         asyncio.create_task(_persist_dep_bg())
                                                         _src_lbl_d = {

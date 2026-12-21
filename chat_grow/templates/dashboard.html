@@ -14339,7 +14339,9 @@
                                     _gvlLkReady = true;
                                 }
                                 if (!_gvlActive) {
-                                    if (msg && msg.type === 'quota') _gvlHandleServerJson(msg);
+                                    if (msg && (msg.type === 'quota' || msg.type === 'ui_action' || msg.type === 'ui_synced')) {
+                                        _gvlHandleServerJson(msg);
+                                    }
                                     return;
                                 }
                                 _gvlHandleServerJson(msg);
