@@ -3145,7 +3145,30 @@ async def api_create_carnet_dette(request: Request):
         except Exception:
             pass
 
+    try:
+        from chat_grow.live_pipecat_agent import mark_live_stock_dirty
+        mark_live_stock_dirty(clean_p)
+    except Exception:
+        pass
     return {"status": "ok", "id": created.get("id"), "journal_inscrit": journal_inscrit}
+
+
+@app.post("/api/live/sync-cache")
+async def api_live_sync_cache(request: Request):
+    """Invalide le cache Dashboard et signale au Live de recharger Stock, Crédits/Dettes et Journal."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    clean_p = re.sub(r"\D", "", str((body or {}).get("phone") or ""))
+    if clean_p:
+        invalidate_dashboard_cache(phone=clean_p)
+        try:
+            from chat_grow.live_pipecat_agent import mark_live_stock_dirty
+            mark_live_stock_dirty(clean_p)
+        except Exception:
+            pass
+    return {"status": "ok", "phone": clean_p}
 
 
 @app.post("/api/carnet-dettes/payer")
@@ -3165,6 +3188,11 @@ async def api_payer_carnet_dette(request: Request):
     res = _appliquer_paiement_carnet_supabase(sp, ent_id, dette_id, mnt, src_p)
     if res.get("error"):
         return JSONResponse(res, status_code=404)
+    try:
+        from chat_grow.live_pipecat_agent import mark_live_stock_dirty
+        mark_live_stock_dirty(clean_p)
+    except Exception:
+        pass
     return res
 
 
@@ -3250,6 +3278,11 @@ async def api_update_carnet_dette(request: Request):
             ))
         except Exception:
             pass
+    try:
+        from chat_grow.live_pipecat_agent import mark_live_stock_dirty
+        mark_live_stock_dirty(clean_p)
+    except Exception:
+        pass
     return {"status": "ok", "id": dette_id, "montant_restant_fcfa": rest_m, "journal_inscrit": journal_inscrit}
 
 

@@ -1891,6 +1891,8 @@ async def run_gemini_native_live_session(
     _txs_init = list((_ob_init or {}).pop("_preloaded_txs", []) or []) if isinstance(_ob_init, dict) and _ob_init else None
     live_ob_cache = {"state": _ob_init, "soldes": None, "txs": _txs_init, "notifs": None, "immo_calc": None, "dettes": []}
     _stock_cache_ts = time.monotonic()
+    _det_cache_ts = _stock_cache_ts
+    _txs_cache_ts = _stock_cache_ts
     _clean_phone_key = re.sub(r"\D", "", str(phone or ""))
 
     def _ram_ob_upd(_p: str, k: str, v: Any) -> None:
@@ -1957,6 +1959,7 @@ async def run_gemini_native_live_session(
                 if isinstance(txs_res, list):
                     txs_r = txs_res
                     live_ob_cache["txs"] = txs_r
+                    _txs_cache_ts = time.monotonic()
                     ob_cur_r = live_ob_cache.get("state") or {}
                     live_ob_cache["soldes"] = calculer_soldes_canaux_smt(
                         txs_r,
@@ -3479,6 +3482,16 @@ async def run_gemini_native_live_session(
                                                 cpt_q = str(fc_args.get("compte_prefix") or "").strip()
 
                                                 ob_q = await _ensure_fresh_stock_ob()
+                                                _dirty_ts_q = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
+                                                if _dirty_ts_q > _txs_cache_ts:
+                                                    from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+                                                    _ent_tq = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, True) or {}
+                                                    if _ent_tq.get("id"):
+                                                        _txs_fresh = await asyncio.to_thread(get_transactions_resilient, str(_ent_tq["id"]))
+                                                        if isinstance(_txs_fresh, list):
+                                                            live_ob_cache["txs"] = _txs_fresh
+                                                            live_ob_cache["soldes"] = None
+                                                            _txs_cache_ts = time.monotonic()
                                                 txs_q = live_ob_cache.get("txs")
                                                 if not ob_q or txs_q is None:
                                                     ob_q, txs_q = await _get_live_ob_and_txs()
@@ -3583,8 +3596,9 @@ async def run_gemini_native_live_session(
                                                             + " | ".join(det_stk)
                                                         )
                                                 elif dom_q in ("CARNETS", "CREDITS", "DETTES"):
+                                                    _dirty_ts_d = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
                                                     det_q = list(live_ob_cache.get("dettes") or [])
-                                                    if not det_q:
+                                                    if not det_q or _dirty_ts_d > _det_cache_ts:
                                                         from chat_grow.database import get_entreprise_by_phone_resilient, get_supabase_client
                                                         ent_dq = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
                                                         sp_dq = get_supabase_client()
@@ -3594,6 +3608,7 @@ async def run_gemini_native_live_session(
                                                             )
                                                             det_q = res_dq.data or []
                                                             live_ob_cache["dettes"] = det_q
+                                                            _det_cache_ts = time.monotonic()
                                                     actifs_q = [d for d in det_q if str(d.get("statut") or "").upper() not in ("SOLDE", "ANNULE") and float(d.get("montant_restant_fcfa") or 0) > 0]
                                                     if kw_q:
                                                         actifs_q = [d for d in actifs_q if kw_q in (str(d.get("tiers_nom") or "") + " " + str(d.get("libelle") or "")).lower()]

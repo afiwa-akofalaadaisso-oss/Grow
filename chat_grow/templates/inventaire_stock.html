@@ -562,6 +562,12 @@
                             </button>
                         </div>
                         <div class="hidden md:flex items-center gap-2">
+                            <button type="button" id="btnRefreshStockDesktop" onclick="refreshStockAndSyncLive(this)"
+                                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer"
+                                title="Actualiser le Stock et synchroniser avec Growth Live">
+                                <i class="fa-solid fa-arrows-rotate text-[#9a3412]"></i>
+                                <span>Actualiser</span>
+                            </button>
                             <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
                                 class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer">
                                 <i class="fa-solid fa-floppy-disk text-[#9a3412]"></i>
@@ -579,6 +585,11 @@
                     <div id="quickToolsPanel"
                         class="flex items-center justify-between gap-1.5 sm:gap-2.5 text-[11px] overflow-x-auto scrollbar-none">
                         <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                            <button type="button" id="btnRefreshStockPill" onclick="refreshStockAndSyncLive(this)"
+                                class="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
+                                title="Actualiser le Stock et synchroniser avec Growth Live">
+                                <i class="fa-solid fa-arrows-rotate text-[#9a3412]"></i> Actualiser
+                            </button>
                             <a href="/api/stock-catalogue/modele-excel" download="Modele_Stock_Growth.xlsx"
                                 onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.xlsx', false);}"
                                 class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
@@ -2070,6 +2081,23 @@
                     <td class="col-span-12 md:py-2.5 md:px-3 text-[#5f5b5d] text-[11px] md:table-cell">${esc(h.source || '')}${h.note ? ' — ' + esc(h.note) : ''}</td>
                 </tr>`;
             }).join('');
+        }
+
+        async function refreshStockAndSyncLive(btn) {
+            const icon = btn ? btn.querySelector('i') : null;
+            if (icon) icon.classList.add('fa-spin');
+            if (btn) btn.disabled = true;
+            try {
+                await fetch('/api/live/sync-cache', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: PHONE })
+                }).catch(() => {});
+                await loadCatalogue();
+            } finally {
+                if (icon) icon.classList.remove('fa-spin');
+                if (btn) btn.disabled = false;
+            }
         }
 
         async function loadCatalogue() {

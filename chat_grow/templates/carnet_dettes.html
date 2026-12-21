@@ -1564,7 +1564,12 @@
                 <div class="hero-header-row">
                     <div class="hero-title-line">
                         <h1 class="hero-title" id="heroTitle">Crédits <span style="color:#9a3412;">Clients</span></h1>
-                        <div class="hero-actions">
+                        <div class="hero-actions" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <button type="button" id="btnRefreshCarnet" onclick="refreshCarnetAndSyncLive(this)"
+                                style="display:inline-flex; align-items:center; gap:6px; padding:10px 14px; border-radius:9999px; background:#f5f6f8; border:1px solid #e5e7eb; font-size:13px; font-weight:800; color:#110f10; cursor:pointer;"
+                                title="Actualiser les Crédits & Dettes et synchroniser avec Growth Live">
+                                <i class="fa-solid fa-arrows-rotate" style="color:#9a3412;"></i> <span>Actualiser</span>
+                            </button>
                             <button type="button" class="btn-hero-cta" onclick="openFormModal(null)">
                                 <i class="fa-solid fa-plus"></i> <span id="btnNewLabel">Nouveau Crédit</span>
                             </button>
@@ -2020,6 +2025,23 @@
             STATUS_FILTER = st;
             document.querySelectorAll('.fpill').forEach(b => b.classList.toggle('active', b.getAttribute('data-st') === st));
             renderCards();
+        }
+
+        async function refreshCarnetAndSyncLive(btn) {
+            const icon = btn ? btn.querySelector('i') : null;
+            if (icon) icon.classList.add('fa-spin');
+            if (btn) btn.disabled = true;
+            try {
+                await fetch('/api/live/sync-cache', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: PHONE })
+                }).catch(() => {});
+                await loadCarnet();
+            } finally {
+                if (icon) icon.classList.remove('fa-spin');
+                if (btn) btn.disabled = false;
+            }
         }
 
         async function loadCarnet() {
