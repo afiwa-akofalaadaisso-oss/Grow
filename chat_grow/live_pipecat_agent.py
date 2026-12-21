@@ -2869,13 +2869,30 @@ async def run_gemini_native_live_session(
                                                         live_ob_cache["state"] = ob_s
                                                     _speech_v = " ".join(u_buf).strip()
                                                     _texte_stk_v = f"{lib_v} {_speech_v}".strip()
+                                                    if q_v is None:
+                                                        _fr_nums = {"un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10}
+                                                        _m_dig = re.search(r"\b(\d+(?:[.,]\d+)?)\b", _speech_v)
+                                                        if _m_dig:
+                                                            _cand_q = float(_m_dig.group(1).replace(",", "."))
+                                                            if 0 < _cand_q < 1000:
+                                                                q_v = _cand_q
+                                                        else:
+                                                            for _w_fr, _n_fr in _fr_nums.items():
+                                                                if re.search(rf"\b{_w_fr}\b", _speech_v.lower()):
+                                                                    q_v = _n_fr
+                                                                    break
                                                     arts_list = [{"produit": prod_v, "quantite": q_v or 1, "unite": u_v}] if prod_v else None
                                                     if not arts_list:
                                                         try:
                                                             _arts_cat, _, _ = charger_catalogue_stock(ob_s)
                                                             _art_auto = _rechercher_produit_ram(_texte_stk_v, _arts_cat)
                                                             if _art_auto:
-                                                                arts_list = [{"produit": _art_auto.get("produit"), "quantite": q_v or 1, "unite": u_v or _art_auto.get("unite")}]
+                                                                _q_eff = q_v
+                                                                if _q_eff is None and mnt_v > 0:
+                                                                    _pv_auto = float(_art_auto.get("prix_vente_unitaire") or _art_auto.get("prix_vente_fcfa") or 0)
+                                                                    if _pv_auto > 0 and mnt_v >= _pv_auto and mnt_v % _pv_auto == 0:
+                                                                        _q_eff = int(mnt_v // _pv_auto)
+                                                                arts_list = [{"produit": _art_auto.get("produit"), "quantite": _q_eff or 1, "unite": u_v or _art_auto.get("unite")}]
                                                         except Exception:
                                                             pass
                                                     if mnt_v <= 0 and prod_v:
