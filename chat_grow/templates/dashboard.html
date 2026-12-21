@@ -13000,7 +13000,7 @@
             </div>
             <button type="button" id="gvlFlashUndoBtn" onclick="annulerDerniereActionLive()"
                 class="shrink-0 px-3 py-2 rounded-xl bg-white text-[#110f10] text-xs font-black shadow-md hover:bg-white/90 active:scale-95 transition cursor-pointer">
-                ↩️ Annuler
+                Annuler
             </button>
         </div>
     </div>
@@ -13016,7 +13016,7 @@
         <div class="flex items-start justify-between gap-3">
             <div class="min-w-0 flex-1">
                 <div class="flex items-center gap-2 mb-1">
-                    <span id="gvlProofPicto" class="text-lg leading-none">🌾</span>
+                    <span id="gvlProofPicto" class="hidden"></span>
                     <span id="gvlProofItem" class="text-xs font-bold text-white/95 truncate">Opération enregistrée</span>
                     <span id="gvlProofCanal" class="ml-auto shrink-0 inline-flex items-center px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold text-white">Espèces</span>
                 </div>
@@ -13027,11 +13027,11 @@
         <div class="mt-3 pt-2.5 border-t border-white/10 flex items-center gap-2">
             <button type="button" id="gvlProofUndoBtn" onclick="annulerDerniereActionLive()"
                 class="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold active:scale-95 transition cursor-pointer">
-                ↩️ Annuler
+                Annuler
             </button>
             <button type="button" id="gvlProofRecuBtn" onclick="demanderRecuDerniereActionLive()"
                 class="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold active:scale-95 transition cursor-pointer">
-                📄 Reçu
+                Reçu
             </button>
             <button type="button" id="gvlProofVoirBtn" onclick="voirOngletDerniereActionLive()"
                 class="flex-1 py-1.5 px-2.5 rounded-xl bg-white text-[#110f10] hover:bg-white/90 text-[11px] font-black active:scale-95 transition cursor-pointer">
@@ -14985,7 +14985,7 @@
                 if (undoBtn) {
                     undoBtn.classList.remove('hidden');
                     undoBtn.disabled = false;
-                    undoBtn.textContent = '↩️ Annuler';
+                    undoBtn.textContent = 'Annuler';
                 }
 
                 clearTimeout(_gvlFlashTimer);
@@ -15070,14 +15070,7 @@
                 tk.classList.add(isImmo ? 'border-indigo-500/80' : (isDep ? 'border-rose-500/80' : (isCred ? 'border-amber-500/80' : 'border-emerald-500/80')));
 
                 const itemStr = String(msg.item_name || msg.libelle || 'Opération enregistrée');
-                const low = itemStr.toLowerCase();
-                let picto = isImmo ? '🏢' : (isDep ? '🧾' : (isCred ? '📒' : '✅'));
-                if (low.includes('riz')) picto = '🌾';
-                else if (low.includes('huile')) picto = '🛢️';
-                else if (low.includes('sucre')) picto = '🧂';
-                else if (low.includes('lait')) picto = '🥛';
-                else if (low.includes('stock')) picto = '📦';
-                document.getElementById('gvlProofPicto').textContent = picto;
+                document.getElementById('gvlProofPicto').textContent = '';
                 document.getElementById('gvlProofItem').textContent = itemStr;
                 document.getElementById('gvlProofCanal').textContent = String(msg.channel || msg.canal || msg.source_paiement || (msg.target_tab || 'Journal')).replace(/_/g, ' ');
 
@@ -15086,17 +15079,17 @@
                 document.getElementById('gvlProofAmount').textContent = mntFmt;
 
                 const impEl = document.getElementById('gvlProofImpact');
-                const impTxt = msg.stock_impact || msg.stock_summary || msg.impact || (msg.target_tab === 'stock' ? '📦 Stock mis à jour' : '');
+                const impTxt = msg.stock_impact || msg.stock_summary || msg.impact || (msg.target_tab === 'stock' ? 'Stock mis à jour' : '');
                 if (impEl) {
                     if (impTxt) { impEl.textContent = impTxt; impEl.classList.remove('hidden'); }
                     else { impEl.classList.add('hidden'); }
                 }
                 const undoBtn = document.getElementById('gvlProofUndoBtn');
-                if (undoBtn) { undoBtn.disabled = false; undoBtn.textContent = '↩️ Annuler'; }
+                if (undoBtn) { undoBtn.disabled = false; undoBtn.textContent = 'Annuler'; }
                 const recuBtn = document.getElementById('gvlProofRecuBtn');
                 if (recuBtn) {
                     recuBtn.disabled = false;
-                    recuBtn.textContent = '📄 Reçu';
+                    recuBtn.textContent = 'Reçu';
                     recuBtn.classList.toggle('hidden', isDep || isImmo);
                 }
                 const voirBtn = document.getElementById('gvlProofVoirBtn');
