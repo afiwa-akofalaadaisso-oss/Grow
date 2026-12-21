@@ -4242,8 +4242,8 @@ class _LiveKitWsAdapter:
                 mid_gap = (not self._cold_start) and ((loop.time() - t_get0) >= 0.060)
                 prebuf = [item]
                 if self._cold_start and item[0] == self._gen_id:
-                    t_end = loop.time() + 0.180
-                    while len(prebuf) < 9 and not self._closed:
+                    t_end = loop.time() + 0.280
+                    while len(prebuf) < 14 and not self._closed:
                         rem_t = t_end - loop.time()
                         if rem_t <= 0:
                             break
