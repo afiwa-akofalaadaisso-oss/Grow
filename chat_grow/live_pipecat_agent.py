@@ -2152,7 +2152,7 @@ async def run_gemini_native_live_session(
         "RÈGLE OUTIL OBLIGATOIRE : Pour TOUTE opération métier ou question sur les chiffres "
         "(vente, dépense, achat, stock, carnet, crédit, dette, avance, acompte, caisse, solde, reçu, facture, client, fournisseur, bilan), "
         "tu DOIS appeler l'outil adapté AVANT de donner un chiffre définitif :\n"
-        "- `verifier_stock_direct` uniquement si l'article demandé n'apparaît pas dans `STOCK EN MAIN` ci-dessous ou pour une vérification complexe.\n"
+        "- `verifier_stock_direct` ou `interroger_donnees_growth_direct` (domaine STOCK / CARNETS / BILAN) OBLIGATOIREMENT à chaque question sur le stock, les quantités, les crédits ou les dettes (ne te fie jamais au seul résumé initial `STOCK EN MAIN`, car le commerçant peut modifier ou actualiser ses fiches à tout moment).\n"
         "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
         "- `consulter_soldes_direct` pour consulter instantanément la trésorerie (Caisse, Wave, Orange Money, Banque) et le bilan du jour.\n"
         "- `enregistrer_depense_direct` pour enregistrer directement une dépense ou charge d'exploitation (nature, montant FCFA, mode de paiement, et si pris dans la trésorerie Growth ou en caisse extérieure).\n"
