@@ -2195,7 +2195,7 @@ async def run_gemini_native_live_session(
         "tu DOIS appeler l'outil adapté AVANT de donner un chiffre définitif :\n"
         "- `verifier_stock_direct` ou `interroger_donnees_growth_direct` (domaine STOCK / CARNETS / BILAN) OBLIGATOIREMENT à chaque question sur le stock, les quantités, les crédits ou les dettes (ne te fie jamais au seul résumé initial `STOCK EN MAIN`, car le commerçant peut modifier ou actualiser ses fiches à tout moment).\n"
         "- `modifier_stock_direct` OBLIGATOIREMENT pour ajouter, augmenter, corriger, définir la quantité/prix ou supprimer un article dans le catalogue Stock (ne jamais dire que le stock est modifié sans appeler cet outil).\n"
-        "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock.\n"
+        "- `enregistrer_vente_direct` pour enregistrer directement une vente encaissée (Espèces, Wave, Orange Money, Banque) avec déduction de stock. INTERDICTION STRICTE DE DEVINER LE CANAL : tant que le commerçant n'a pas dit explicitement Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque, ne devine JAMAIS et demande-lui d'abord le canal.\n"
         "- `consulter_soldes_direct` pour consulter instantanément la trésorerie (Caisse, Wave, Orange Money, Banque) et le bilan du jour.\n"
         "- `enregistrer_depense_direct` pour enregistrer directement une dépense ou charge d'exploitation (nature, montant FCFA, mode de paiement, et si pris dans la trésorerie Growth ou en caisse extérieure).\n"
         "- `enregistrer_carnet_direct` pour enregistrer directement un crédit client (411), une dette fournisseur (401), une avance (4191/4091/421) ou un prélèvement (104).\n"
@@ -2533,7 +2533,25 @@ async def run_gemini_native_live_session(
     thinking_sent = False
     speech_bytes_turn = 0
     u_buf: list = []
+    recent_user_turns: list = []
     g_buf: list = []
+
+    def _user_explicitly_named_channel(src_code: str) -> bool:
+        txt_ch = re.sub(r"\s+", " ", " ".join(recent_user_turns + ["".join(u_buf)])).lower()
+        if not txt_ch:
+            return False
+        s_u = str(src_code or "").upper()
+        if s_u in ("WAVE", "WAVE_BUSINESS"):
+            return bool(re.search(r"\b(?:wave|wef|wéf)\b", txt_ch))
+        if s_u in ("ORANGE_MONEY", "ORANGE_BUSINESS"):
+            return bool(re.search(r"\b(?:orange|om|o\.m)\b", txt_ch))
+        if s_u == "BANQUE":
+            return bool(re.search(r"\b(?:banque|virement|carte|cheque|chèque)\b", txt_ch))
+        if s_u == "ESPECES":
+            return bool(re.search(r"\b(?:especes|espèces|espece|espèce|cash|liquide|xaalis|main\s+a\s+main)\b", txt_ch))
+        if s_u == "CAISSE_EXTERIEURE":
+            return bool(re.search(r"\b(?:exterieur|extérieure|dehors|autre\s+caisse|perso|personnelle)\b", txt_ch))
+        return True
     resume_handle: Optional[str] = None
     client_disconnected = False
     sent_init_events = False
@@ -2860,8 +2878,8 @@ async def run_gemini_native_live_session(
                                                     "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
                                                 }
                                                 src_v = src_map.get(mode_raw, "")
-                                                if not src_v:
-                                                    rep = "Précise le mode de paiement exact (Wave, Orange Money, Espèces ou Banque)."
+                                                if not src_v or not _user_explicitly_named_channel(src_v):
+                                                    rep = "Par quel canal as-tu encaissé : Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque ?"
                                                 else:
                                                     await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
                                                     ob_s = live_ob_cache["state"] if isinstance(live_ob_cache.get("state"), dict) else (await asyncio.to_thread(get_onboarding_state, phone) or {})
@@ -3027,8 +3045,8 @@ async def run_gemini_native_live_session(
                                                 }
                                                 src_d = src_map_d.get(mode_raw_d, "")
                                                 is_caisse_ext = (src_d == "CAISSE_EXTERIEURE") or (dep_treso_arg is False)
-                                                if not src_d and dep_treso_arg is not False:
-                                                    rep = "Précise le mode de paiement exact (Espèces, Wave, Orange Money, Banque ou caisse extérieure)."
+                                                if (not is_caisse_ext) and (not src_d or not _user_explicitly_named_channel(src_d)):
+                                                    rep = "Par quel canal as-tu payé : Espèces, Wave, Wave Business, Orange Money, OM Business, Banque ou caisse extérieure ?"
                                                 elif mnt_d <= 0:
                                                     rep = "Il manque le montant exact en FCFA."
                                                 elif (dep_treso_arg is None) and (not is_caisse_ext):
@@ -4397,6 +4415,10 @@ async def run_gemini_native_live_session(
                                 if getattr(sc, "turn_complete", False) or getattr(sc, "generation_complete", False) or getattr(sc, "waiting_for_input", False) or str(getattr(sc, "interaction_status", "") or "").upper().endswith("IDLE"):
                                     u_txt = re.sub(r"\s+", " ", "".join(u_buf)).strip()
                                     g_txt = re.sub(r"\s+", " ", "".join(g_buf)).strip()
+                                    if u_txt:
+                                        recent_user_turns.append(u_txt)
+                                        if len(recent_user_turns) > 3:
+                                            del recent_user_turns[:-3]
                                     u_buf.clear()
                                     g_buf.clear()
                                     if u_txt or g_txt:
