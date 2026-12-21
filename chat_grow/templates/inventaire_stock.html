@@ -1250,7 +1250,9 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ phone: ph, reset, modele })
                 });
-                const res = await resp.json();
+                const rawTxt = await resp.text();
+                let res = {};
+                try { res = JSON.parse(rawTxt); } catch (_) { res = { message: rawTxt || (`HTTP ${resp.status}`) }; }
                 if (resp.ok && res.profil_stock_modele) {
                     shopStockTemplate = res.profil_stock_modele;
                     renderStockModelBar();
@@ -2219,7 +2221,9 @@
                         items: payloadItems
                     })
                 });
-                const res = await resp.json();
+                const rawTxt = await resp.text();
+                let res = {};
+                try { res = JSON.parse(rawTxt); } catch (_) { res = { message: rawTxt || (`HTTP ${resp.status}`) }; }
                 if (!resp.ok || res.status === 'ERREUR_CHAMPS_MANQUANTS') {
                     showBanner(res.message || res.error || "Erreur lors de l'enregistrement.", 'error');
                     return;

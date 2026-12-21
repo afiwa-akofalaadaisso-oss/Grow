@@ -2804,75 +2804,80 @@ async def api_save_stock_catalogue(request: Request):
         charger_catalogue_stock,
     )
 
-    body = await request.json()
-    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
-    if not clean_p:
-        return JSONResponse({"error": "Numéro WhatsApp requis."}, status_code=400)
-    ob_st = get_onboarding_state(clean_p, force_db=True) or {}
-    items = body.get("items") if isinstance(body.get("items"), list) else []
-    op_type = str(body.get("operation_type") or "INITIAL")
-    res = ajouter_ou_maj_articles_stock(
-        clean_phone=clean_p,
-        ob_state=ob_st,
-        items=items,
-        operation_type=op_type,
-        source="TABLEAU_WEB",
-        update_ob_fn=update_onboarding_state,
-        replace_all=True,
-    )
-    if res.get("status") == "ERREUR_CHAMPS_MANQUANTS":
-        return JSONResponse(res, status_code=400)
-
-    sp = get_supabase()
-    ent = get_or_create_entreprise(sp, clean_p) or {}
-    ent_id = ent.get("id")
-    val_tot_web = int((res.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0)
-    if sp and ent_id:
-        _sync_etats_structurels_stock_fcfa(sp, ent_id, val_tot_web)
-    if op_type.upper().strip() == "INITIAL" and ent_id and val_tot_web > 0:
-        try:
-            ex_si_w = next(
-                (t for t in (get_transactions_resilient(str(ent_id)) or []) if str(t.get("reference_externe") or "") == "STOCK_INITIAL_311"),
-                None,
-            )
-            nb_ref_w = int((res.get("totaux") or {}).get("nb_references") or 1)
-            lib_si_w = f"Stock initial d'ouverture ({nb_ref_w} réf. — hors caisse)"
-            if ex_si_w:
-                update_transaction_resilient(str(ex_si_w["id"]), {
-                    "montant_fcfa": val_tot_web,
-                    "libelle": lib_si_w,
-                })
-            else:
-                save_transaction_resilient({
-                    "id": str(uuid.uuid4()),
-                    "entreprise_id": ent_id,
-                    "date_operation": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                    "libelle": lib_si_w,
-                    "compte_syscohada": "311",
-                    "type_flux": "ENTREE",
-                    "montant_fcfa": val_tot_web,
-                    "source_paiement": "INVENTAIRE",
-                    "statut_validation": "VALIDE_PME",
-                    "reference_externe": "STOCK_INITIAL_311",
-                    "est_professionnel": True,
-                })
-        except Exception as e_si_w:
-            print(f"[STOCK INITIAL WEB JOURNAL INFO] {e_si_w}")
-    invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_id)
     try:
-        from chat_grow.live_pipecat_agent import mark_live_stock_dirty
-        mark_live_stock_dirty(clean_p)
-    except Exception:
-        pass
-    ob_after = get_onboarding_state(clean_p) or {}
-    _, hist_after, _ = charger_catalogue_stock(ob_after)
-    res["historique"] = hist_after
-    if res.get("alertes"):
+        body = await request.json()
+        clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+        if not clean_p:
+            return JSONResponse({"error": "Numéro WhatsApp requis."}, status_code=400)
+        ob_st = get_onboarding_state(clean_p, force_db=True) or {}
+        items = body.get("items") if isinstance(body.get("items"), list) else []
+        op_type = str(body.get("operation_type") or "INITIAL")
+        res = ajouter_ou_maj_articles_stock(
+            clean_phone=clean_p,
+            ob_state=ob_st,
+            items=items,
+            operation_type=op_type,
+            source="TABLEAU_WEB",
+            update_ob_fn=update_onboarding_state,
+            replace_all=True,
+        )
+        if res.get("status") == "ERREUR_CHAMPS_MANQUANTS":
+            return JSONResponse(res, status_code=400)
+
+        sp = get_supabase()
+        ent = (get_or_create_entreprise(sp, clean_p) or {}) if sp else {}
+        ent_id = ent.get("id")
+        val_tot_web = int((res.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0)
+        if sp and ent_id:
+            _sync_etats_structurels_stock_fcfa(sp, ent_id, val_tot_web)
+        if op_type.upper().strip() == "INITIAL" and ent_id and val_tot_web > 0:
+            try:
+                ex_si_w = next(
+                    (t for t in (get_transactions_resilient(str(ent_id)) or []) if str(t.get("reference_externe") or "") == "STOCK_INITIAL_311"),
+                    None,
+                )
+                nb_ref_w = int((res.get("totaux") or {}).get("nb_references") or 1)
+                lib_si_w = f"Stock initial d'ouverture ({nb_ref_w} réf. — hors caisse)"
+                if ex_si_w:
+                    update_transaction_resilient(str(ex_si_w["id"]), {
+                        "montant_fcfa": val_tot_web,
+                        "libelle": lib_si_w,
+                    })
+                else:
+                    save_transaction_resilient({
+                        "id": str(uuid.uuid4()),
+                        "entreprise_id": ent_id,
+                        "date_operation": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                        "libelle": lib_si_w,
+                        "compte_syscohada": "311",
+                        "type_flux": "ENTREE",
+                        "montant_fcfa": val_tot_web,
+                        "source_paiement": "INVENTAIRE",
+                        "statut_validation": "VALIDE_PME",
+                        "reference_externe": "STOCK_INITIAL_311",
+                        "est_professionnel": True,
+                    })
+            except Exception as e_si_w:
+                print(f"[STOCK INITIAL WEB JOURNAL INFO] {e_si_w}")
+        invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_id)
         try:
-            asyncio.create_task(_pousser_notification_stock_async(clean_p, res["alertes"]))
-        except Exception as e_al_task:
-            print(f"[ALERTE STOCK SAVE TASK INFO] {e_al_task}")
-    return res
+            from chat_grow.live_pipecat_agent import mark_live_stock_dirty
+            mark_live_stock_dirty(clean_p)
+        except Exception:
+            pass
+        ob_after = get_onboarding_state(clean_p) or {}
+        _, hist_after, _ = charger_catalogue_stock(ob_after)
+        res["historique"] = hist_after
+        if res.get("alertes"):
+            try:
+                asyncio.create_task(_pousser_notification_stock_async(clean_p, res["alertes"]))
+            except Exception as e_al_task:
+                print(f"[ALERTE STOCK SAVE TASK INFO] {e_al_task}")
+        return res
+    except Exception as e_save_stk:
+        import traceback
+        traceback.print_exc()
+        return JSONResponse({"status": "ERREUR", "message": f"Erreur enregistrement stock : {type(e_save_stk).__name__}: {e_save_stk}"}, status_code=500)
 
 
 @app.post("/api/stock-catalogue/validate")
