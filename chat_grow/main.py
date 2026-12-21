@@ -2824,50 +2824,57 @@ async def api_save_stock_catalogue(request: Request):
         if res.get("status") == "ERREUR_CHAMPS_MANQUANTS":
             return JSONResponse(res, status_code=400)
 
-        sp = get_supabase()
-        ent = (get_or_create_entreprise(sp, clean_p) or {}) if sp else {}
-        ent_id = ent.get("id")
-        val_tot_web = int((res.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0)
-        if sp and ent_id:
-            _sync_etats_structurels_stock_fcfa(sp, ent_id, val_tot_web)
-        if op_type.upper().strip() == "INITIAL" and ent_id and val_tot_web > 0:
-            try:
-                ex_si_w = next(
-                    (t for t in (get_transactions_resilient(str(ent_id)) or []) if str(t.get("reference_externe") or "") == "STOCK_INITIAL_311"),
-                    None,
-                )
-                nb_ref_w = int((res.get("totaux") or {}).get("nb_references") or 1)
-                lib_si_w = f"Stock initial d'ouverture ({nb_ref_w} réf. — hors caisse)"
-                if ex_si_w:
-                    update_transaction_resilient(str(ex_si_w["id"]), {
-                        "montant_fcfa": val_tot_web,
-                        "libelle": lib_si_w,
-                    })
-                else:
-                    save_transaction_resilient({
-                        "id": str(uuid.uuid4()),
-                        "entreprise_id": ent_id,
-                        "date_operation": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-                        "libelle": lib_si_w,
-                        "compte_syscohada": "311",
-                        "type_flux": "ENTREE",
-                        "montant_fcfa": val_tot_web,
-                        "source_paiement": "INVENTAIRE",
-                        "statut_validation": "VALIDE_PME",
-                        "reference_externe": "STOCK_INITIAL_311",
-                        "est_professionnel": True,
-                    })
-            except Exception as e_si_w:
-                print(f"[STOCK INITIAL WEB JOURNAL INFO] {e_si_w}")
-        invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_id)
+        invalidate_dashboard_cache(phone=clean_p)
         try:
             from chat_grow.live_pipecat_agent import mark_live_stock_dirty
             mark_live_stock_dirty(clean_p)
         except Exception:
             pass
-        ob_after = get_onboarding_state(clean_p) or {}
-        _, hist_after, _ = charger_catalogue_stock(ob_after)
+        _, hist_after, _ = charger_catalogue_stock(ob_st)
         res["historique"] = hist_after
+
+        async def _bg_post_save_stock():
+            try:
+                sp = get_supabase()
+                ent = (get_or_create_entreprise(sp, clean_p) or {}) if sp else {}
+                ent_id = ent.get("id")
+                val_tot_web = int((res.get("totaux") or {}).get("valeur_achat_totale_fcfa") or 0)
+                if sp and ent_id:
+                    _sync_etats_structurels_stock_fcfa(sp, ent_id, val_tot_web)
+                if op_type.upper().strip() == "INITIAL" and ent_id and val_tot_web > 0:
+                    try:
+                        ex_si_w = next(
+                            (t for t in (get_transactions_resilient(str(ent_id)) or []) if str(t.get("reference_externe") or "") == "STOCK_INITIAL_311"),
+                            None,
+                        )
+                        nb_ref_w = int((res.get("totaux") or {}).get("nb_references") or 1)
+                        lib_si_w = f"Stock initial d'ouverture ({nb_ref_w} réf. — hors caisse)"
+                        if ex_si_w:
+                            update_transaction_resilient(str(ex_si_w["id"]), {
+                                "montant_fcfa": val_tot_web,
+                                "libelle": lib_si_w,
+                            })
+                        else:
+                            save_transaction_resilient({
+                                "id": str(uuid.uuid4()),
+                                "entreprise_id": ent_id,
+                                "date_operation": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                                "libelle": lib_si_w,
+                                "compte_syscohada": "311",
+                                "type_flux": "ENTREE",
+                                "montant_fcfa": val_tot_web,
+                                "source_paiement": "INVENTAIRE",
+                                "statut_validation": "VALIDE_PME",
+                                "reference_externe": "STOCK_INITIAL_311",
+                                "est_professionnel": True,
+                            })
+                    except Exception as e_si_w:
+                        print(f"[STOCK INITIAL WEB JOURNAL INFO] {e_si_w}")
+                invalidate_dashboard_cache(phone=clean_p, entreprise_id=ent_id)
+            except Exception as e_bg_stk:
+                print(f"[POST SAVE STOCK BG INFO] {e_bg_stk}")
+
+        asyncio.create_task(_bg_post_save_stock())
         if res.get("alertes"):
             try:
                 asyncio.create_task(_pousser_notification_stock_async(clean_p, res["alertes"]))
@@ -3181,7 +3188,7 @@ async def api_live_sync_cache(request: Request):
                 else ("Crédits & Dettes actualisés" if src in ("carnets", "dettes", "credits") else "Données actualisées")
             )
             _view_act = "stock" if src == "stock" else ("carnets" if src in ("carnets", "dettes", "credits") else "journal")
-            await enregistrer_et_pousser_notification(
+            asyncio.create_task(enregistrer_et_pousser_notification(
                 clean_p,
                 {
                     "category": "ACTUALISATION",
@@ -3192,7 +3199,7 @@ async def api_live_sync_cache(request: Request):
                 },
                 get_onboarding_state,
                 update_onboarding_state,
-            )
+            ))
         except Exception as e_na:
             print(f"[SYNC CACHE NOTIF INFO] {e_na}")
     return {"status": "ok", "phone": clean_p, "source": src}

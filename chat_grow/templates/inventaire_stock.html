@@ -2095,12 +2095,14 @@
             if (icon) icon.classList.add('fa-spin');
             if (btn) btn.disabled = true;
             try {
-                await fetch('/api/live/sync-cache', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone: PHONE, source: 'stock' })
-                }).catch(() => {});
-                await loadCatalogue();
+                await Promise.all([
+                    fetch('/api/live/sync-cache', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: PHONE, source: 'stock' })
+                    }).catch(() => {}),
+                    loadCatalogue()
+                ]);
                 try {
                     if (window.parent && typeof window.parent.chargerNotificationsPme === 'function') {
                         window.parent.chargerNotificationsPme(true);
