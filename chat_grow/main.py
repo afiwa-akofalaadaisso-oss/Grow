@@ -13220,22 +13220,21 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                     if _pct_val > 0:
                         _mnt_frais = int(round(mnt_loc * _pct_val / 100.0))
                         if _mnt_frais > 0:
-                            def _save_frais_631_bg():
-                                try:
-                                    save_transaction_resilient({
-                                        "entreprise_id": ent_id,
-                                        "libelle": f"Commission {src_display} ({_pct_val:g}%) — {lib_base}",
-                                        "compte_syscohada": "631",
-                                        "type_flux": "SORTIE",
-                                        "est_professionnel": True,
-                                        "montant_fcfa": _mnt_frais,
-                                        "source_paiement": src_loc,
-                                        "statut_validation": "VALIDE_PME",
-                                    })
-                                    invalidate_dashboard_cache(entreprise_id=ent_id)
-                                except Exception as e_f631:
-                                    print(f"[FRAIS 631 BG ERR] {e_f631}")
-                            threading.Thread(target=_save_frais_631_bg, daemon=True).start()
+                            try:
+                                save_transaction_resilient({
+                                    "entreprise_id": ent_id,
+                                    "date_operation": (tx_v or {}).get("date_operation") or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+                                    "libelle": f"Commission {src_display} ({_pct_val:g}%) — {lib_base}",
+                                    "compte_syscohada": "631",
+                                    "type_flux": "SORTIE",
+                                    "est_professionnel": True,
+                                    "montant_fcfa": _mnt_frais,
+                                    "source_paiement": src_loc,
+                                    "statut_validation": "VALIDE_PME",
+                                })
+                                invalidate_dashboard_cache(entreprise_id=ent_id)
+                            except Exception as e_f631:
+                                print(f"[FRAIS 631 SYNC ERR] {e_f631}")
         except Exception as e_tx:
             print(f"Info enregistrement transaction locale : {e_tx}")
 

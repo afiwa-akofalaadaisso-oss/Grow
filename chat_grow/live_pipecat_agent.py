@@ -2807,6 +2807,7 @@ async def run_gemini_native_live_session(
                                                                 try:
                                                                     await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_loc, _lang_live)
                                                                     await _refresh_live_ob_cache()
+                                                                    await _push_ui_ev({"type": "ui_synced", "target_tab": "journal"})
                                                                 except Exception as e_psb:
                                                                     print(f"[DIRECT VENTE BG ERR] {e_psb}")
 
@@ -2993,6 +2994,7 @@ async def run_gemini_native_live_session(
                                                                 except Exception:
                                                                     pass
                                                                 await _refresh_live_ob_cache()
+                                                                await _push_ui_ev({"type": "ui_synced", "target_tab": "journal"})
                                                             except Exception as e_pdb:
                                                                 print(f"[DIRECT DEPENSE BG ERR] {e_pdb}")
 
@@ -3087,6 +3089,7 @@ async def run_gemini_native_live_session(
                                                                     )
                                                                     invalidate_dashboard_cache(entreprise_id=ent_id_t)
                                                             await _refresh_live_ob_cache()
+                                                            await _push_ui_ev({"type": "ui_synced", "target_tab": "journal"})
                                                         except Exception as e_trb:
                                                             print(f"[DIRECT TRANSFERT BG ERR] {e_trb}")
 
@@ -3290,6 +3293,7 @@ async def run_gemini_native_live_session(
                                                                                 except Exception:
                                                                                     pass
                                                                             await _refresh_live_ob_cache()
+                                                                            await _push_ui_ev({"type": "ui_synced", "target_tab": "etats"})
                                                                         except Exception as e_imb:
                                                                             print(f"[DIRECT IMMO BG ERR] {e_imb}")
 
@@ -3911,6 +3915,7 @@ async def run_gemini_native_live_session(
                                                                         update_onboarding_state,
                                                                     )
                                                                 await _refresh_live_ob_cache()
+                                                                await _push_ui_ev({"type": "ui_synced", "target_tab": "carnets"})
                                                             except Exception as e_cbg:
                                                                 print(f"[DIRECT CARNET BG ERR] {e_cbg}")
 
@@ -4042,7 +4047,9 @@ async def run_gemini_native_live_session(
                                                                             },
                                                                             get_onboarding_state, update_onboarding_state,
                                                                         )
+                                                                    invalidate_dashboard_cache(phone=phone)
                                                                     await _refresh_live_ob_cache()
+                                                                    await _push_ui_ev({"type": "ui_synced", "target_tab": "carnets"})
                                                                 except Exception as e_rbg:
                                                                     print(f"[DIRECT REGL BG ERR] {e_rbg}")
                                                             asyncio.create_task(_persist_regl_bg())
@@ -4107,6 +4114,8 @@ async def run_gemini_native_live_session(
                                                 LIVE_UI_EMIT_CB_CTX.reset(_cb_tok)
                                             for _ua in ui_actions_buf:
                                                 await _push_ui_ev(_ua)
+                                            if ui_actions_buf:
+                                                await _push_ui_ev({"type": "ui_synced", "target_tab": ui_actions_buf[-1].get("target_tab") or "journal"})
                                             asyncio.create_task(_refresh_live_ob_cache())
 
                                         if use_extended_cfg:

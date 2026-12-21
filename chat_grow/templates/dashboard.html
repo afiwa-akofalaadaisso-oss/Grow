@@ -14207,6 +14207,10 @@
                         _playAppleFeedbackSound('ready');
                     }
                     _gvlHandleUiAction(msg);
+                } else if (msg.type === 'ui_synced') {
+                    if (typeof window._gvlSyncAll6Menus === 'function') {
+                        window._gvlSyncAll6Menus(msg);
+                    }
                 } else if (msg.type === 'tts_warning') {
                     const warnTxt = msg.message || "Synthèse vocale indisponible (quota atteint), réponse affichée à l'écran.";
                     let toast = document.getElementById('gvlTtsWarnToast');
@@ -15269,40 +15273,39 @@
                 }
             }
 
-            function _gvlHandleUiAction(msg) {
-                // Effet chorégraphie désactivé : actualisation silencieuse en arrière-plan + Point Flash + Carte de Preuve Instantanée (#gvlProofTicket).
-                _gvlLastUiAction = msg;
-                _gvlUpdatePointFlash(msg);
-                const _syncAllMenusFromLive = () => {
-                    try {
-                        const fr = document.getElementById('pmeEmbeddedFrame');
-                        if (fr) {
-                            fr.removeAttribute('data-loaded-url');
-                            const baseUrl = fr.getAttribute('data-base-url') || '';
-                            if (fr.contentWindow) {
-                                if (baseUrl.startsWith('/inventaire-stock')) {
-                                    try { fr.contentWindow.postMessage({ type: 'GROWTH_REFRESH_STOCK' }, '*'); } catch (_) { }
-                                } else if (baseUrl.startsWith('/carnet-dettes')) {
-                                    try { fr.contentWindow.postMessage({ type: 'GROWTH_REFRESH_CARNET' }, '*'); } catch (_) { }
-                                } else if (baseUrl.startsWith('/livre-paie')) {
-                                    try { fr.contentWindow.location.reload(); } catch (_) { }
-                                }
+            window._gvlSyncAll6Menus = async function (msg) {
+                try {
+                    const fr = document.getElementById('pmeEmbeddedFrame');
+                    if (fr) {
+                        fr.removeAttribute('data-loaded-url');
+                        const baseUrl = fr.getAttribute('data-base-url') || '';
+                        if (fr.contentWindow) {
+                            if (baseUrl.startsWith('/inventaire-stock')) {
+                                try { fr.contentWindow.postMessage({ type: 'GROWTH_REFRESH_STOCK' }, '*'); } catch (_) { }
+                            } else if (baseUrl.startsWith('/carnet-dettes')) {
+                                try { fr.contentWindow.postMessage({ type: 'GROWTH_REFRESH_CARNET' }, '*'); } catch (_) { }
+                            } else if (baseUrl.startsWith('/livre-paie')) {
+                                try { fr.contentWindow.location.reload(); } catch (_) { }
                             }
                         }
-                        const ph = _gvlGetPhone();
-                        if (ph && typeof connecterParTelephone === 'function') {
-                            Promise.resolve(connecterParTelephone(ph)).catch(() => { });
-                        }
-                        if (typeof window.chargerNotificationsPme === 'function') {
-                            try { window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true); } catch (_) { }
-                        }
-                        if (window._activePmeTopView === 'etats' && typeof window.renderPmeEtats === 'function') {
-                            try { window.renderPmeEtats(); } catch (_) { }
-                        }
-                    } catch (_) { }
-                };
-                clearTimeout(window._gvlLiveMenusTimer);
-                window._gvlLiveMenusTimer = setTimeout(_syncAllMenusFromLive, 1500);
+                    }
+                    const ph = _gvlGetPhone();
+                    if (ph && typeof connecterParTelephone === 'function') {
+                        await Promise.resolve(connecterParTelephone(ph)).catch(() => { });
+                    }
+                    if (window._activePmeTopView === 'etats' && typeof window.renderPmeEtats === 'function') {
+                        try { window.renderPmeEtats(); } catch (_) { }
+                    }
+                    if (typeof window.chargerNotificationsPme === 'function') {
+                        try { window.chargerNotificationsPme(window._activePmeTopView === 'notifications', true); } catch (_) { }
+                    }
+                } catch (_) { }
+            };
+
+            function _gvlHandleUiAction(msg) {
+                // Carte de Preuve Instantanée immédiate ; la synchro des 6 menus attend le signal serveur ui_synced (post-Supabase).
+                _gvlLastUiAction = msg;
+                _gvlUpdatePointFlash(msg);
                 _gvlShowProofTicket(msg);
             }
 
