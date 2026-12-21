@@ -883,6 +883,10 @@
             return Number.isFinite(n) ? n : null;
         }
 
+        function _getCleanPhone() {
+            return String(typeof PHONE !== 'undefined' ? PHONE : '').replace(/\D/g, '');
+        }
+
         function showBanner(msg, type = 'success') {
             const el = document.getElementById('statusBanner');
             if (type === 'success') {
