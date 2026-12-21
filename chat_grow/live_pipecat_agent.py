@@ -1911,11 +1911,17 @@ async def run_gemini_native_live_session(
         dirty_at = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
         ob_cur = live_ob_cache.get("state")
         if dirty_at > _stock_cache_ts or not isinstance(ob_cur, dict) or not ob_cur:
-            fresh = await asyncio.to_thread(get_onboarding_state, phone, dirty_at > _stock_cache_ts) or {}
-            if isinstance(fresh, dict) and fresh:
-                live_ob_cache["state"] = fresh
-                _stock_cache_ts = time.monotonic()
-                return fresh
+            try:
+                fresh = await asyncio.wait_for(
+                    asyncio.to_thread(get_onboarding_state, phone, dirty_at > _stock_cache_ts),
+                    timeout=5.0,
+                ) or {}
+                if isinstance(fresh, dict) and fresh:
+                    live_ob_cache["state"] = fresh
+                    _stock_cache_ts = time.monotonic()
+                    return fresh
+            except Exception:
+                asyncio.create_task(_refresh_live_ob_cache())
         return ob_cur if isinstance(ob_cur, dict) else {}
 
     async def _get_live_ob_and_txs():
@@ -3494,15 +3500,24 @@ async def run_gemini_native_live_session(
                                                     nonlocal _txs_cache_ts
                                                     _dirty_ts_q = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
                                                     if _dirty_ts_q > _txs_cache_ts or live_ob_cache.get("txs") is None:
-                                                        from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
-                                                        _ent_tq = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, _dirty_ts_q > _txs_cache_ts) or {}
-                                                        if _ent_tq.get("id"):
-                                                            _txs_fresh = await asyncio.to_thread(get_transactions_resilient, str(_ent_tq["id"]))
-                                                            if isinstance(_txs_fresh, list):
-                                                                live_ob_cache["txs"] = _txs_fresh
-                                                                live_ob_cache["soldes"] = None
-                                                                _txs_cache_ts = time.monotonic()
-                                                    return live_ob_cache.get("txs")
+                                                        try:
+                                                            from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+                                                            _ent_tq = await asyncio.wait_for(
+                                                                asyncio.to_thread(get_entreprise_by_phone_resilient, phone, _dirty_ts_q > _txs_cache_ts),
+                                                                timeout=4.0,
+                                                            ) or {}
+                                                            if _ent_tq.get("id"):
+                                                                _txs_fresh = await asyncio.wait_for(
+                                                                    asyncio.to_thread(get_transactions_resilient, str(_ent_tq["id"])),
+                                                                    timeout=4.0,
+                                                                )
+                                                                if isinstance(_txs_fresh, list):
+                                                                    live_ob_cache["txs"] = _txs_fresh
+                                                                    live_ob_cache["soldes"] = None
+                                                                    _txs_cache_ts = time.monotonic()
+                                                        except Exception:
+                                                            asyncio.create_task(_refresh_live_ob_cache())
+                                                    return live_ob_cache.get("txs") or []
 
                                                 if dom_q in ("STOCK", "INVENTAIRE", "CATALOGUE", "PRODUITS"):
                                                     ob_q = await _ensure_fresh_stock_ob()
@@ -3618,16 +3633,25 @@ async def run_gemini_native_live_session(
                                                     _dirty_ts_d = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
                                                     det_q = list(live_ob_cache.get("dettes") or [])
                                                     if not det_q or _dirty_ts_d > _det_cache_ts:
-                                                        from chat_grow.database import get_entreprise_by_phone_resilient, get_supabase_client
-                                                        ent_dq = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
-                                                        sp_dq = get_supabase_client()
-                                                        if sp_dq and ent_dq.get("id"):
-                                                            res_dq = await asyncio.to_thread(
-                                                                lambda: sp_dq.table("dettes_creances").select("*").eq("entreprise_id", str(ent_dq["id"])).neq("statut", "ANNULE").execute()
-                                                            )
-                                                            det_q = res_dq.data or []
-                                                            live_ob_cache["dettes"] = det_q
-                                                            _det_cache_ts = time.monotonic()
+                                                        try:
+                                                            from chat_grow.database import get_entreprise_by_phone_resilient, get_supabase_client
+                                                            ent_dq = await asyncio.wait_for(
+                                                                asyncio.to_thread(get_entreprise_by_phone_resilient, phone),
+                                                                timeout=3.0,
+                                                            ) or {}
+                                                            sp_dq = get_supabase_client()
+                                                            if sp_dq and ent_dq.get("id"):
+                                                                res_dq = await asyncio.wait_for(
+                                                                    asyncio.to_thread(
+                                                                        lambda: sp_dq.table("dettes_creances").select("*").eq("entreprise_id", str(ent_dq["id"])).neq("statut", "ANNULE").execute()
+                                                                    ),
+                                                                    timeout=4.0,
+                                                                )
+                                                                det_q = res_dq.data or []
+                                                                live_ob_cache["dettes"] = det_q
+                                                                _det_cache_ts = time.monotonic()
+                                                        except Exception:
+                                                            asyncio.create_task(_refresh_live_ob_cache())
                                                     actifs_q = [d for d in det_q if str(d.get("statut") or "").upper() not in ("SOLDE", "ANNULE") and float(d.get("montant_restant_fcfa") or 0) > 0]
                                                     if kw_q:
                                                         actifs_q = [d for d in actifs_q if kw_q in (str(d.get("tiers_nom") or "") + " " + str(d.get("libelle") or "")).lower()]
