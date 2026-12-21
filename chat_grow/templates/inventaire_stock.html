@@ -2212,7 +2212,17 @@
 
             const opType = document.getElementById('operationTypeSelect')?.value || 'INITIAL';
             const btnIds = validerBilan ? ['btnValidateBilanDesktop', 'btnValidateBilanMobile'] : ['btnSaveDraftDesktop', 'btnSaveDraftMobile'];
-            btnIds.forEach(id => { const b = document.getElementById(id); if (b) b.disabled = true; });
+            const prevBtnState = btnIds.map(id => {
+                const b = document.getElementById(id);
+                const sp = b ? b.querySelector('span') : null;
+                const ic = b ? b.querySelector('i') : null;
+                const origTxt = sp ? sp.textContent : '';
+                if (b) b.disabled = true;
+                if (sp) sp.textContent = validerBilan ? 'Validation…' : 'Enregistrement…';
+                if (ic) ic.classList.add('fa-spinner', 'fa-spin');
+                return { b, sp, ic, origTxt };
+            });
+            let saveSucceeded = false;
 
             try {
                 const url = validerBilan ? '/api/stock-catalogue/validate' : '/api/stock-catalogue/save';
@@ -2264,6 +2274,16 @@
                         setTimeout(() => focusProductByName(FOCUS_PRODUIT), 140);
                     }
                 }
+                saveSucceeded = true;
+                prevBtnState.forEach(({ b, sp, ic, origTxt }) => {
+                    if (ic) ic.classList.remove('fa-spinner', 'fa-spin');
+                    if (sp) sp.textContent = validerBilan ? 'Validé ✓' : 'Enregistré ✓';
+                    if (b) b.classList.add('ring-2', 'ring-emerald-500');
+                    setTimeout(() => {
+                        if (sp) sp.textContent = origTxt;
+                        if (b) b.classList.remove('ring-2', 'ring-emerald-500');
+                    }, 2200);
+                });
                 const valTotal = res.totaux?.valeur_achat_totale_fcfa ?? 0;
                 showBanner(
                     validerBilan
@@ -2280,7 +2300,11 @@
             } catch (e) {
                 showBanner("Erreur pendant l'enregistrement : " + (e && e.message ? e.message : "réseau/serveur"), 'error');
             } finally {
-                btnIds.forEach(id => { const b = document.getElementById(id); if (b) b.disabled = false; });
+                prevBtnState.forEach(({ b, sp, ic, origTxt }) => {
+                    if (b) b.disabled = false;
+                    if (ic) ic.classList.remove('fa-spinner', 'fa-spin');
+                    if (!saveSucceeded && sp) sp.textContent = origTxt;
+                });
             }
         }
 
