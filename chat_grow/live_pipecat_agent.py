@@ -4263,6 +4263,17 @@ class _LiveKitWsAdapter:
                         self._cold_start = True
                         continue
                     if self._cold_start or (idx_p == 0 and mid_gap):
+                        if self._cold_start:
+                            _sil_blk = b"\x00" * 1920
+                            for _ in range(2):
+                                await self._audio_source.capture_frame(
+                                    rtc.AudioFrame(
+                                        data=_sil_blk,
+                                        sample_rate=48000,
+                                        num_channels=1,
+                                        samples_per_channel=960,
+                                    )
+                                )
                         self._cold_start = False
                         s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
                         n_ramp = min(480, s_arr.size)
