@@ -2879,7 +2879,7 @@ async def run_gemini_native_live_session(
                                                 }
                                                 src_v = src_map.get(mode_raw, "")
                                                 if not src_v or not _user_explicitly_named_channel(src_v):
-                                                    rep = "Par quel canal as-tu encaissé : Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque ?"
+                                                    rep = "OPÉRATION NON ENREGISTRÉE : demande au commerçant par quel canal il a encaissé (Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque), puis appelle à nouveau enregistrer_vente_direct dès qu'il te répond."
                                                 else:
                                                     await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
                                                     ob_s = live_ob_cache["state"] if isinstance(live_ob_cache.get("state"), dict) else (await asyncio.to_thread(get_onboarding_state, phone) or {})
@@ -3046,7 +3046,7 @@ async def run_gemini_native_live_session(
                                                 src_d = src_map_d.get(mode_raw_d, "")
                                                 is_caisse_ext = (src_d == "CAISSE_EXTERIEURE") or (dep_treso_arg is False)
                                                 if (not is_caisse_ext) and (not src_d or not _user_explicitly_named_channel(src_d)):
-                                                    rep = "Par quel canal as-tu payé : Espèces, Wave, Wave Business, Orange Money, OM Business, Banque ou caisse extérieure ?"
+                                                    rep = "OPÉRATION NON ENREGISTRÉE : demande au commerçant par quel canal il a payé (Espèces, Wave, Wave Business, Orange Money, OM Business, Banque ou caisse extérieure), puis appelle à nouveau enregistrer_depense_direct dès qu'il te répond."
                                                 elif mnt_d <= 0:
                                                     rep = "Il manque le montant exact en FCFA."
                                                 elif (dep_treso_arg is None) and (not is_caisse_ext):
