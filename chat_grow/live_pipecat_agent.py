@@ -34,13 +34,20 @@ _GREETING_PCM_CACHE: Dict[str, bytes] = {}
 _TTS_DISK_CACHE_DIR = os.path.join(os.path.dirname(__file__), ".tts_pcm_cache")
 _TTS_RAM_CACHE_MAX = 200
 _LIVE_STOCK_DIRTY_AT: Dict[str, float] = {}
+_ACTIVE_LIVE_REFRESHERS: Dict[str, Any] = {}
 
 
 def mark_live_stock_dirty(phone: str) -> None:
-    """Signale qu'un utilisateur vient de modifier son stock en base pour invalider le cache RAM Live."""
+    """Signale qu'un utilisateur vient de modifier son stock/carnets en base et pré-rafraîchit la RAM Live."""
     clean_p = re.sub(r"\D", "", str(phone or ""))
     if clean_p:
         _LIVE_STOCK_DIRTY_AT[clean_p] = time.monotonic()
+        _ref_fn = _ACTIVE_LIVE_REFRESHERS.get(clean_p)
+        if callable(_ref_fn):
+            try:
+                asyncio.get_running_loop().create_task(_ref_fn())
+            except Exception:
+                pass
 
 
 def _tts_cache_get(cache_key: str) -> bytes:
@@ -1974,6 +1981,8 @@ async def run_gemini_native_live_session(
             pass
 
     asyncio.create_task(_refresh_live_ob_cache())
+    if _clean_phone_key:
+        _ACTIVE_LIVE_REFRESHERS[_clean_phone_key] = _refresh_live_ob_cache
 
     def _rechercher_produit_ram(requete_vocale: str, catalogue_ram: list, seuil: int = 72):
         """Recherche floue en RAM (< 1 ms) tolérante aux erreurs STT sur le catalogue."""
@@ -3481,20 +3490,30 @@ async def run_gemini_native_live_session(
                                                 kw_q = str(fc_args.get("mot_cle") or "").strip().lower()
                                                 cpt_q = str(fc_args.get("compte_prefix") or "").strip()
 
-                                                ob_q = await _ensure_fresh_stock_ob()
-                                                _dirty_ts_q = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
-                                                if _dirty_ts_q > _txs_cache_ts:
-                                                    from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
-                                                    _ent_tq = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, True) or {}
-                                                    if _ent_tq.get("id"):
-                                                        _txs_fresh = await asyncio.to_thread(get_transactions_resilient, str(_ent_tq["id"]))
-                                                        if isinstance(_txs_fresh, list):
-                                                            live_ob_cache["txs"] = _txs_fresh
-                                                            live_ob_cache["soldes"] = None
-                                                            _txs_cache_ts = time.monotonic()
-                                                txs_q = live_ob_cache.get("txs")
-                                                if not ob_q or txs_q is None:
-                                                    ob_q, txs_q = await _get_live_ob_and_txs()
+                                                async def _refresh_txs_if_dirty():
+                                                    nonlocal _txs_cache_ts
+                                                    _dirty_ts_q = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
+                                                    if _dirty_ts_q > _txs_cache_ts or live_ob_cache.get("txs") is None:
+                                                        from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+                                                        _ent_tq = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone, _dirty_ts_q > _txs_cache_ts) or {}
+                                                        if _ent_tq.get("id"):
+                                                            _txs_fresh = await asyncio.to_thread(get_transactions_resilient, str(_ent_tq["id"]))
+                                                            if isinstance(_txs_fresh, list):
+                                                                live_ob_cache["txs"] = _txs_fresh
+                                                                live_ob_cache["soldes"] = None
+                                                                _txs_cache_ts = time.monotonic()
+                                                    return live_ob_cache.get("txs")
+
+                                                if dom_q in ("STOCK", "INVENTAIRE", "CATALOGUE", "PRODUITS"):
+                                                    ob_q = await _ensure_fresh_stock_ob()
+                                                    txs_q = live_ob_cache.get("txs") or []
+                                                elif dom_q in ("CARNETS", "CREDITS", "DETTES"):
+                                                    ob_q = live_ob_cache.get("state") or {}
+                                                    txs_q = live_ob_cache.get("txs") or []
+                                                else:
+                                                    ob_q, txs_q = await asyncio.gather(_ensure_fresh_stock_ob(), _refresh_txs_if_dirty())
+                                                    if not ob_q or txs_q is None:
+                                                        ob_q, txs_q = await _get_live_ob_and_txs()
 
                                                 now_q = _dt_q.now()
                                                 if per_q == "AUJOURD_HUI":
@@ -4225,6 +4244,8 @@ async def run_gemini_native_live_session(
     except Exception as e_gn:
         print(f"[GEMINI NATIVE LIVE ERR] {e_gn}")
     finally:
+        if _clean_phone_key and _ACTIVE_LIVE_REFRESHERS.get(_clean_phone_key) is _refresh_live_ob_cache:
+            _ACTIVE_LIVE_REFRESHERS.pop(_clean_phone_key, None)
         gc.collect()
 
 
