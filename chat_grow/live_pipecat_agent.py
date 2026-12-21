@@ -4239,12 +4239,11 @@ class _LiveKitWsAdapter:
                 item = await self._out_q.get()
                 if item is None:
                     break
-                if (loop.time() - t_get0) >= 0.025:
-                    self._cold_start = True
+                mid_gap = (not self._cold_start) and ((loop.time() - t_get0) >= 0.060)
                 prebuf = [item]
                 if self._cold_start and item[0] == self._gen_id:
-                    t_end = loop.time() + 0.240
-                    while len(prebuf) < 12 and not self._closed:
+                    t_end = loop.time() + 0.180
+                    while len(prebuf) < 9 and not self._closed:
                         rem_t = t_end - loop.time()
                         if rem_t <= 0:
                             break
@@ -4263,21 +4262,13 @@ class _LiveKitWsAdapter:
                     if gen != self._gen_id or self._closed:
                         self._cold_start = True
                         continue
-                    if self._cold_start:
+                    if self._cold_start or (idx_p == 0 and mid_gap):
                         self._cold_start = False
                         s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
                         n_ramp = min(480, s_arr.size)
                         if n_ramp > 0:
                             s_arr[:n_ramp] *= np.linspace(0.0, 1.0, n_ramp, dtype=np.float32)
                         blk = s_arr.astype(np.int16).tobytes()
-                    if idx_p == len(prebuf) - 1 and self._out_q.empty():
-                        # Smooth 3ms tail fade-out if queue is empty to prevent click on underrun
-                        s_tail = np.frombuffer(blk, dtype="<i2").astype(np.float32)
-                        n_out = min(144, s_tail.size)
-                        if n_out > 0:
-                            s_tail[-n_out:] *= np.linspace(1.0, 0.0, n_out, dtype=np.float32)
-                        blk = s_tail.astype(np.int16).tobytes()
-                        self._cold_start = True
                     af = rtc.AudioFrame(
                         data=blk,
                         sample_rate=48000,
