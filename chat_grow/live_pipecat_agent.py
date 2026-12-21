@@ -2767,8 +2767,8 @@ async def run_gemini_native_live_session(
                                                 if not prod_ms:
                                                     rep = "Précise le nom du produit à modifier dans ton stock."
                                                 else:
-                                                    ob_m = live_ob_cache["state"] if isinstance(live_ob_cache.get("state"), dict) else (await asyncio.to_thread(get_onboarding_state, phone) or {})
-                                                    if ob_m and not live_ob_cache.get("state"):
+                                                    ob_m = (await asyncio.to_thread(get_onboarding_state, phone, True)) or live_ob_cache.get("state") or {}
+                                                    if ob_m:
                                                         live_ob_cache["state"] = ob_m
                                                     arts_m, _, _ = charger_catalogue_stock(ob_m)
                                                     match_m, _, _ = _trouver_correspondance_article(arts_m, prod_ms, u_ms or None)

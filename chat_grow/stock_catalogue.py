@@ -602,12 +602,23 @@ def sauvegarder_catalogue_stock(
     totaux = calculer_totaux_catalogue(articles)
     meta["updated_at"] = _now_iso()
     meta["totaux"] = totaux
-    update_ob_fn(clean_phone, KEY_ARTICLES, articles)
-    update_ob_fn(clean_phone, KEY_HISTORIQUE, historique[:500])
-    update_ob_fn(clean_phone, KEY_META, meta)
+    batch_payload = {
+        KEY_ARTICLES: articles,
+        KEY_HISTORIQUE: historique[:500],
+        KEY_META: meta,
+    }
     if sync_valeur_stock:
-        update_ob_fn(clean_phone, "valeur_stock_fcfa", int(totaux["valeur_achat_totale_fcfa"]))
-        update_ob_fn(clean_phone, "module_stock_actif", True)
+        batch_payload["valeur_stock_fcfa"] = int(totaux["valeur_achat_totale_fcfa"])
+        batch_payload["module_stock_actif"] = True
+    if getattr(update_ob_fn, "__name__", "") == "update_onboarding_state":
+        try:
+            from chat_grow.main import update_onboarding_state_batch
+            update_onboarding_state_batch(clean_phone, batch_payload)
+            return totaux
+        except Exception:
+            pass
+    for _bk, _bv in batch_payload.items():
+        update_ob_fn(clean_phone, _bk, _bv)
     return totaux
 
 

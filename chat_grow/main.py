@@ -1221,35 +1221,80 @@ def get_onboarding_state(phone: str, force_db: bool = False) -> dict:
     return states[clean_p]
 
 
+_ONBOARDING_UPDATE_LOCK = __import__("threading").RLock()
+
+
+def update_onboarding_state_batch(phone: str, updates: dict):
+    """Met à jour atomiquement plusieurs clés d'onboarding/stock en RAM, disque et Supabase."""
+    if not isinstance(updates, dict) or not updates:
+        return
+    clean_p = str(phone).replace("+", "").replace(" ", "").strip()
+    with _ONBOARDING_UPDATE_LOCK:
+        states = load_onboarding_states()
+        if clean_p not in states:
+            states[clean_p] = get_onboarding_state(clean_p)
+        for k, v in updates.items():
+            states[clean_p][k] = v
+        save_onboarding_states(states)
+
+        sp = get_supabase()
+        if sp:
+            try:
+                res = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{clean_p}%").limit(1).execute()
+                if res.data and len(res.data) > 0:
+                    ent_id = res.data[0]["id"]
+                    current_donnees = res.data[0].get("donnees_onboarding") or {}
+                    if isinstance(current_donnees, str):
+                        try:
+                            current_donnees = json.loads(current_donnees)
+                        except Exception:
+                            current_donnees = {}
+                    for k, v in updates.items():
+                        current_donnees[k] = v
+                    payload = {"donnees_onboarding": current_donnees}
+                    if "nom_entreprise" in updates:
+                        payload["nom_entreprise"] = updates["nom_entreprise"]
+                    if "ninea" in updates:
+                        payload["ninea"] = updates["ninea"]
+                    if "capital" in updates:
+                        payload["capital_initial_fcfa"] = updates["capital"]
+                    if updates.get("etape") == "TERMINE":
+                        payload["etape_onboarding"] = "COMPLET"
+                    sp.table("entreprises").update(payload).eq("id", ent_id).execute()
+            except Exception as e_sync:
+                print(f"Info sync Supabase update_onboarding_state_batch : {e_sync}")
+
+
 def update_onboarding_state(phone: str, key: str, value):
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
-    states = load_onboarding_states()
-    if clean_p not in states:
-        states[clean_p] = get_onboarding_state(clean_p)
-    states[clean_p][key] = value
-    save_onboarding_states(states)
+    with _ONBOARDING_UPDATE_LOCK:
+        states = load_onboarding_states()
+        if clean_p not in states:
+            states[clean_p] = get_onboarding_state(clean_p)
+        states[clean_p][key] = value
+        save_onboarding_states(states)
 
-    # Synchronisation immédiate avec Supabase
-    sp = get_supabase()
-    if sp:
-        try:
-            res = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{clean_p}%").limit(1).execute()
-            if res.data and len(res.data) > 0:
-                ent_id = res.data[0]["id"]
-                current_donnees = res.data[0].get("donnees_onboarding") or {}
-                current_donnees[key] = value
-                payload = {"donnees_onboarding": current_donnees}
-                if key == "nom_entreprise":
-                    payload["nom_entreprise"] = value
-                if key == "ninea":
-                    payload["ninea"] = value
-                if key == "capital":
-                    payload["capital_initial_fcfa"] = value
-                if key == "etape" and value == "TERMINE":
-                    payload["etape_onboarding"] = "COMPLET"
-                sp.table("entreprises").update(payload).eq("id", ent_id).execute()
-        except Exception as e_sync:
-            print(f"Info sync Supabase update_onboarding_state : {e_sync}")
+        # Synchronisation immédiate avec Supabase
+        sp = get_supabase()
+        if sp:
+            try:
+                res = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{clean_p}%").limit(1).execute()
+                if res.data and len(res.data) > 0:
+                    ent_id = res.data[0]["id"]
+                    current_donnees = res.data[0].get("donnees_onboarding") or {}
+                    current_donnees[key] = value
+                    payload = {"donnees_onboarding": current_donnees}
+                    if key == "nom_entreprise":
+                        payload["nom_entreprise"] = value
+                    if key == "ninea":
+                        payload["ninea"] = value
+                    if key == "capital":
+                        payload["capital_initial_fcfa"] = value
+                    if key == "etape" and value == "TERMINE":
+                        payload["etape_onboarding"] = "COMPLET"
+                    sp.table("entreprises").update(payload).eq("id", ent_id).execute()
+            except Exception as e_sync:
+                print(f"Info sync Supabase update_onboarding_state : {e_sync}")
 
     # Synchronisation dans la table dédiée pme_comptes_identite (SQLite + Supabase)
     _ident_map = {
@@ -13402,7 +13447,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
             clean_p_stk = re.sub(r"\D", "", str(sender_phone or ""))
             if clean_p_stk:
-                ob_stk_fresh = ob_loc_f or get_onboarding_state(clean_p_stk)
+                ob_stk_fresh = get_onboarding_state(clean_p_stk, force_db=True) or ob_loc_f
                 res_stk = deduire_stock_sur_vente_texte(
                     clean_phone=clean_p_stk,
                     ob_state=ob_stk_fresh,
@@ -13434,7 +13479,7 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
             from chat_grow.stock_catalogue import incrementer_stock_sur_achat_texte
             clean_p_stk = re.sub(r"\D", "", str(sender_phone or ""))
             if clean_p_stk:
-                ob_stk_fresh = ob_loc_f or get_onboarding_state(clean_p_stk)
+                ob_stk_fresh = get_onboarding_state(clean_p_stk, force_db=True) or ob_loc_f
                 res_stk_in = incrementer_stock_sur_achat_texte(
                     clean_phone=clean_p_stk,
                     ob_state=ob_stk_fresh,
