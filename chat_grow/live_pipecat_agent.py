@@ -3615,10 +3615,22 @@ async def run_gemini_native_live_session(
                                                         custom_channels=ob_q.get("canaux_tresorerie_custom"),
                                                     )
                                                     ym_q = now_q.strftime("%Y-%m")
-                                                    ca_m = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_q if str(t.get("date_operation") or "")[:7] == ym_q and str(t.get("type_flux") or "").upper() == "ENTREE" and str(t.get("compte_syscohada") or "").startswith("7"))
-                                                    ch_m = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_q if str(t.get("date_operation") or "")[:7] == ym_q and str(t.get("type_flux") or "").upper() == "SORTIE" and str(t.get("compte_syscohada") or "").startswith("6"))
+                                                    yr_q = now_q.strftime("%Y")
+                                                    _excl_src = {"PATRIMOINE", "INVENTAIRE"}
+                                                    _excl_st = {"ANNULE", "SUPPRIME"}
+                                                    def _is_valid_tx_bilan(t):
+                                                        return (
+                                                            str(t.get("statut_validation") or "").upper() not in _excl_st
+                                                            and str(t.get("source_paiement") or "").upper() not in _excl_src
+                                                            and not str(t.get("compte_syscohada") or "").startswith(("585", "104", "108", "419"))
+                                                        )
+                                                    ca_m = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_q if _is_valid_tx_bilan(t) and str(t.get("date_operation") or "")[:7] == ym_q and str(t.get("type_flux") or "").upper() == "ENTREE" and str(t.get("compte_syscohada") or "").startswith("7"))
+                                                    ca_an = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_q if _is_valid_tx_bilan(t) and str(t.get("date_operation") or "")[:4] == yr_q and str(t.get("type_flux") or "").upper() == "ENTREE" and str(t.get("compte_syscohada") or "").startswith("7"))
+                                                    ch_m = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_q if _is_valid_tx_bilan(t) and str(t.get("date_operation") or "")[:7] == ym_q and str(t.get("type_flux") or "").upper() == "SORTIE" and str(t.get("compte_syscohada") or "").startswith("6"))
+                                                    ch_an = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_q if _is_valid_tx_bilan(t) and str(t.get("date_operation") or "")[:4] == yr_q and str(t.get("type_flux") or "").upper() == "SORTIE" and str(t.get("compte_syscohada") or "").startswith("6"))
                                                     rep = (
-                                                        f"Ce mois-ci : chiffre d'affaires {ca_m} francs, charges {ch_m} francs, résultat estimé {ca_m - ch_m} francs. "
+                                                        f"Chiffre d'affaires total / État ({yr_q}) : {ca_an} francs (charges {ch_an} francs, résultat {ca_an - ch_an} francs). "
+                                                        f"Ce mois-ci ({ym_q}) : chiffre d'affaires {ca_m} francs, charges {ch_m} francs, résultat estimé {ca_m - ch_m} francs. "
                                                         f"Trésorerie totale : {int(soldes_q.get('total_tresorerie') or 0)} francs "
                                                         f"(Espèces {int(soldes_q.get('caisse_571') or 0)} F, Wave Business {int(soldes_q.get('wave_5212') or 0)} F, OM Business {int(soldes_q.get('orange_5213') or 0)} F)."
                                                     )
