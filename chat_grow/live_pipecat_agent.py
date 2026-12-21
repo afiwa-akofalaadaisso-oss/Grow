@@ -3853,9 +3853,10 @@ async def run_gemini_native_live_session(
                                                         }
                                                         if len(ech_c) == 10 and ech_c[4] == "-":
                                                             op_car["date_echeance"] = ech_c
+                                                        ram_dc_id = f"ram_dc_{int(__import__('time').time())}"
                                                         if cpt_c in ("411", "401") and isinstance(live_ob_cache.get("dettes"), list):
                                                             live_ob_cache["dettes"].insert(0, {
-                                                                "id": f"ram_dc_{int(__import__('time').time())}",
+                                                                "id": ram_dc_id,
                                                                 "type": "CREANCE_CLIENT" if cpt_c == "411" else "DETTE_FOURNISSEUR",
                                                                 "tiers_nom": tiers_c,
                                                                 "libelle": lib_c,
@@ -3893,31 +3894,60 @@ async def run_gemini_native_live_session(
                                                         async def _persist_carnet_bg():
                                                             try:
                                                                 await asyncio.to_thread(finaliser_operation_locale, phone, demande_c, op_car, _lang_live)
+                                                                if cpt_c in ("401", "411") and tiers_c and mnt_c > 0:
+                                                                    try:
+                                                                        from chat_grow.main import creer_fiche_carnet_depuis_live
+                                                                        created_dc = await asyncio.to_thread(
+                                                                            creer_fiche_carnet_depuis_live,
+                                                                            phone,
+                                                                            "DETTE_FOURNISSEUR" if cpt_c == "401" else "CREANCE_CLIENT",
+                                                                            tiers_c,
+                                                                            mnt_c,
+                                                                            lib_c,
+                                                                            ech_c,
+                                                                        )
+                                                                        if isinstance(created_dc, dict) and created_dc.get("id") and isinstance(live_ob_cache.get("dettes"), list):
+                                                                            for _dc_item in live_ob_cache["dettes"]:
+                                                                                if isinstance(_dc_item, dict) and _dc_item.get("id") == ram_dc_id:
+                                                                                    _dc_item["id"] = str(created_dc["id"])
+                                                                                    break
+                                                                    except Exception as e_dc_ins:
+                                                                        print(f"[DIRECT CARNET DETTES_CREANCES ERR] {e_dc_ins}")
                                                                 if need_justif_c:
-                                                                    from chat_grow.notifications_push import enregistrer_et_pousser_notification
-                                                                    await enregistrer_et_pousser_notification(
-                                                                        phone,
-                                                                        {
-                                                                            "category": "RAPPEL",
-                                                                            "severity": "WARNING",
-                                                                            "title": f"Justificatif manquant • {lib_full_c}",
-                                                                            "body": f"Opération ({cpt_c}) de {mnt_c} FCFA ({src_eff_c.replace('_', ' ')}) en attente de photo ou justificatif.",
-                                                                            "action": {
-                                                                                "type": "UPLOAD_JUSTIFICATIF_DEPENSE",
-                                                                                "libelle": lib_full_c,
-                                                                                "montant_fcfa": mnt_c,
-                                                                                "source": src_eff_c.replace("_", " "),
-                                                                                "view": "carnets",
-                                                                                "label": "Ajouter justificatif",
-                                                                            },
-                                                                        },
-                                                                        get_onboarding_state,
-                                                                        update_onboarding_state,
-                                                                    )
-                                                                await _refresh_live_ob_cache()
-                                                                await _push_ui_ev({"type": "ui_synced", "target_tab": "carnets"})
+                                                                    try:
+                                                                        from chat_grow.notifications_push import enregistrer_et_pousser_notification
+                                                                        await asyncio.wait_for(
+                                                                            enregistrer_et_pousser_notification(
+                                                                                phone,
+                                                                                {
+                                                                                    "category": "RAPPEL",
+                                                                                    "severity": "WARNING",
+                                                                                    "title": f"Justificatif manquant • {lib_full_c}",
+                                                                                    "body": f"Opération ({cpt_c}) de {mnt_c} FCFA ({src_eff_c.replace('_', ' ')}) en attente de photo ou justificatif.",
+                                                                                    "action": {
+                                                                                        "type": "UPLOAD_JUSTIFICATIF_DEPENSE",
+                                                                                        "libelle": lib_full_c,
+                                                                                        "montant_fcfa": mnt_c,
+                                                                                        "source": src_eff_c.replace("_", " "),
+                                                                                        "view": "carnets",
+                                                                                        "label": "Ajouter justificatif",
+                                                                                    },
+                                                                                },
+                                                                                get_onboarding_state,
+                                                                                update_onboarding_state,
+                                                                            ),
+                                                                            timeout=4.0,
+                                                                        )
+                                                                    except Exception as e_cnot:
+                                                                        print(f"[DIRECT CARNET NOTIF ERR] {e_cnot}")
                                                             except Exception as e_cbg:
                                                                 print(f"[DIRECT CARNET BG ERR] {e_cbg}")
+                                                            finally:
+                                                                try:
+                                                                    await _refresh_live_ob_cache()
+                                                                except Exception:
+                                                                    pass
+                                                                await _push_ui_ev({"type": "ui_synced", "target_tab": "carnets"})
 
                                                         asyncio.create_task(_persist_carnet_bg())
                                                         lbl_op_fr = {
@@ -4035,23 +4065,33 @@ async def run_gemini_native_live_session(
                                                                             sp_p, str(ent_p["id"]), dette_id_r, mnt_eff_r, src_eff_r
                                                                         )
                                                                     if is_fourn_r:
-                                                                        from chat_grow.notifications_push import enregistrer_et_pousser_notification
-                                                                        await enregistrer_et_pousser_notification(
-                                                                            phone,
-                                                                            {
-                                                                                "category": "RAPPEL",
-                                                                                "severity": "WARNING",
-                                                                                "title": f"Justificatif manquant • Règlement {tiers_nom_r}",
-                                                                                "body": f"Paiement fournisseur de {mnt_eff_r} FCFA ({src_eff_r.replace('_', ' ')}) en attente de reçu fournisseur.",
-                                                                                "action": {"type": "UPLOAD_JUSTIFICATIF_DEPENSE", "libelle": f"Règlement {tiers_nom_r}", "montant_fcfa": mnt_eff_r, "source": src_eff_r.replace("_", " "), "view": "carnets", "label": "Ajouter justificatif"},
-                                                                            },
-                                                                            get_onboarding_state, update_onboarding_state,
-                                                                        )
+                                                                        try:
+                                                                            from chat_grow.notifications_push import enregistrer_et_pousser_notification
+                                                                            await asyncio.wait_for(
+                                                                                enregistrer_et_pousser_notification(
+                                                                                    phone,
+                                                                                    {
+                                                                                        "category": "RAPPEL",
+                                                                                        "severity": "WARNING",
+                                                                                        "title": f"Justificatif manquant • Règlement {tiers_nom_r}",
+                                                                                        "body": f"Paiement fournisseur de {mnt_eff_r} FCFA ({src_eff_r.replace('_', ' ')}) en attente de reçu fournisseur.",
+                                                                                        "action": {"type": "UPLOAD_JUSTIFICATIF_DEPENSE", "libelle": f"Règlement {tiers_nom_r}", "montant_fcfa": mnt_eff_r, "source": src_eff_r.replace("_", " "), "view": "carnets", "label": "Ajouter justificatif"},
+                                                                                    },
+                                                                                    get_onboarding_state, update_onboarding_state,
+                                                                                ),
+                                                                                timeout=4.0,
+                                                                            )
+                                                                        except Exception as e_rnot:
+                                                                            print(f"[DIRECT REGL NOTIF ERR] {e_rnot}")
                                                                     invalidate_dashboard_cache(phone=phone)
-                                                                    await _refresh_live_ob_cache()
-                                                                    await _push_ui_ev({"type": "ui_synced", "target_tab": "carnets"})
                                                                 except Exception as e_rbg:
                                                                     print(f"[DIRECT REGL BG ERR] {e_rbg}")
+                                                                finally:
+                                                                    try:
+                                                                        await _refresh_live_ob_cache()
+                                                                    except Exception:
+                                                                        pass
+                                                                    await _push_ui_ev({"type": "ui_synced", "target_tab": "carnets"})
                                                             asyncio.create_task(_persist_regl_bg())
                                                             rest_txt = "soldé à zéro" if nouv_r == 0 else f"il reste {nouv_r} francs"
                                                             if is_fourn_r:

@@ -2468,11 +2468,59 @@ def _inscrire_creation_carnet_au_journal(sp, entreprise_id: str, item_row: dict,
             "source_paiement": "CREDIT",
             "statut_validation": "VALIDE_PME",
         })
-        invalidate_dashboard_cache(entreprise_id=entreprise_id)
+        invalidate_dashboard_cache(entreprise_id=ent_id)
         return True
     except Exception as e_jc:
         print(f"Info inscription création carnet au journal : {e_jc}")
         return False
+
+
+def creer_fiche_carnet_depuis_live(
+    phone: str,
+    type_carnet: str,
+    tiers_nom: str,
+    montant_fcfa: int,
+    motif: str = "",
+    date_echeance: str = "",
+) -> dict | None:
+    """Crée la fiche dans `dettes_creances` lors d'un enregistrement vocal Live (401/411)."""
+    sp = get_supabase()
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    tiers_clean = str(tiers_nom or "").strip()
+    init_m = int(round(float(montant_fcfa or 0)))
+    if not sp or not clean_p or not tiers_clean or init_m <= 0:
+        return None
+    ent = get_or_create_entreprise(sp, clean_p) or {}
+    ent_id = ent.get("id")
+    if not ent_id:
+        return None
+    typ = "DETTE_FOURNISSEUR" if str(type_carnet or "").upper() == "DETTE_FOURNISSEUR" else "CREANCE_CLIENT"
+    today_iso = datetime.now().strftime("%Y-%m-%d")
+    meta = {
+        "motif": str(motif or "").strip(),
+        "date_debut": today_iso,
+        "paiements": [],
+        "date_cloture": None,
+        "journal_inscrit": False,
+        "journal_creation_inscrit": True,
+    }
+    row_to_ins = {
+        "entreprise_id": ent_id,
+        "type": typ,
+        "tiers_nom": tiers_clean,
+        "montant_initial_fcfa": init_m,
+        "montant_restant_fcfa": init_m,
+        "frequence_relance_jours": 3,
+        "statut": "EN_COURS",
+        "notes": json.dumps(meta, ensure_ascii=False),
+    }
+    ech_clean = str(date_echeance or "").strip()[:10]
+    if len(ech_clean) == 10 and ech_clean[4] == "-":
+        row_to_ins["date_echeance"] = ech_clean
+    ins = sp.table("dettes_creances").insert(row_to_ins).execute()
+    created = ins.data[0] if (ins and ins.data) else row_to_ins
+    invalidate_dashboard_cache(entreprise_id=ent_id, phone=clean_p)
+    return created
 
 
 def _inscrire_paiement_partiel_carnet_au_journal(
