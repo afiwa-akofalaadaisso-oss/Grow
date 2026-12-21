@@ -4232,29 +4232,51 @@ class _LiveKitWsAdapter:
     async def _audio_pump(self):
         from livekit import rtc
         import numpy as np
+        loop = asyncio.get_running_loop()
         while not self._closed:
             try:
+                t_get0 = loop.time()
                 item = await self._out_q.get()
                 if item is None:
                     break
-                gen, blk = item
-                if gen != self._gen_id or self._closed:
+                if (loop.time() - t_get0) >= 0.060:
                     self._cold_start = True
-                    continue
-                if self._cold_start:
-                    self._cold_start = False
-                    s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
-                    n_ramp = min(480, s_arr.size)
-                    if n_ramp > 0:
-                        s_arr[:n_ramp] *= np.linspace(0.0, 1.0, n_ramp, dtype=np.float32)
-                    blk = s_arr.astype(np.int16).tobytes()
-                af = rtc.AudioFrame(
-                    data=blk,
-                    sample_rate=48000,
-                    num_channels=1,
-                    samples_per_channel=960,
-                )
-                await self._audio_source.capture_frame(af)
+                prebuf = [item]
+                if self._cold_start and item[0] == self._gen_id:
+                    t_end = loop.time() + 0.180
+                    while len(prebuf) < 9 and not self._closed:
+                        rem_t = t_end - loop.time()
+                        if rem_t <= 0:
+                            break
+                        try:
+                            nxt = await asyncio.wait_for(self._out_q.get(), timeout=rem_t)
+                            if nxt is None or nxt[0] != self._gen_id:
+                                prebuf.append(nxt)
+                                break
+                            prebuf.append(nxt)
+                        except asyncio.TimeoutError:
+                            break
+                for p_item in prebuf:
+                    if p_item is None:
+                        return
+                    gen, blk = p_item
+                    if gen != self._gen_id or self._closed:
+                        self._cold_start = True
+                        continue
+                    if self._cold_start:
+                        self._cold_start = False
+                        s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
+                        n_ramp = min(480, s_arr.size)
+                        if n_ramp > 0:
+                            s_arr[:n_ramp] *= np.linspace(0.0, 1.0, n_ramp, dtype=np.float32)
+                        blk = s_arr.astype(np.int16).tobytes()
+                    af = rtc.AudioFrame(
+                        data=blk,
+                        sample_rate=48000,
+                        num_channels=1,
+                        samples_per_channel=960,
+                    )
+                    await self._audio_source.capture_frame(af)
             except asyncio.CancelledError:
                 break
             except Exception as e_ap:
@@ -4334,6 +4356,7 @@ class _LiveKitWsAdapter:
             blk = bytes(self._pcm_rem[:frame_bytes])
             self._pcm_rem.clear()
             self._out_q.put_nowait((gen, blk))
+            self._cold_start = True
 
     async def receive(self) -> dict:
         if self._closed:
