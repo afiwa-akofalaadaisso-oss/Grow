@@ -1885,10 +1885,10 @@ async def run_gemini_native_live_session(
             _past_nat, _ob_init = [], {}
     else:
         try:
-            _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=0.45)
+            _past_nat, _ob_init = await asyncio.wait_for(_preload_live_ctx(phone, sid), timeout=1.5)
         except Exception:
             _past_nat, _ob_init = [], {}
-    _txs_init = list((_ob_init or {}).pop("_preloaded_txs", []) or []) if isinstance(_ob_init, dict) else []
+    _txs_init = list((_ob_init or {}).pop("_preloaded_txs", []) or []) if isinstance(_ob_init, dict) and _ob_init else None
     live_ob_cache = {"state": _ob_init, "soldes": None, "txs": _txs_init, "notifs": None, "immo_calc": None, "dettes": []}
     _stock_cache_ts = time.monotonic()
     _clean_phone_key = re.sub(r"\D", "", str(phone or ""))
@@ -3480,7 +3480,7 @@ async def run_gemini_native_live_session(
 
                                                 ob_q = await _ensure_fresh_stock_ob()
                                                 txs_q = live_ob_cache.get("txs")
-                                                if not isinstance(ob_q, dict) or not isinstance(txs_q, list):
+                                                if not ob_q or txs_q is None:
                                                     ob_q, txs_q = await _get_live_ob_and_txs()
 
                                                 now_q = _dt_q.now()
