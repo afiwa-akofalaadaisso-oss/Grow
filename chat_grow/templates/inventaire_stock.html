@@ -83,17 +83,27 @@
         }
 
         @media (min-width: 768px) {
+            .table-scroll {
+                border: 1px solid #cbd5e1;
+                border-radius: 14px;
+                overflow-x: auto;
+            }
             #stockTableBody tr {
-                border-bottom: 1px solid #d1d5db;
+                border-bottom: 1px solid #cbd5e1;
+            }
+            #stockTableBody tr:last-child {
+                border-bottom: none;
             }
             #stockTableBody td {
-                border-right: 1px solid #e5e7eb;
+                border-right: 1px solid #cbd5e1;
+                padding: 10px 10px;
+                vertical-align: middle;
             }
             #stockTableBody td:last-child {
                 border-right: none;
             }
             .table-scroll thead th {
-                border-right: 1px solid #332e30;
+                border-right: 1px solid #4b5563;
             }
             .table-scroll thead th:last-child {
                 border-right: none;
