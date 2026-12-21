@@ -1987,8 +1987,34 @@ async def run_gemini_native_live_session(
             pass
 
     asyncio.create_task(_refresh_live_ob_cache())
+    _active_gemini_sess = None
+
+    async def _sync_and_notify_gemini():
+        await _refresh_live_ob_cache()
+        s_ref = _active_gemini_sess
+        if s_ref is None or client_disconnected:
+            return
+        try:
+            from chat_grow.stock_catalogue import charger_catalogue_stock
+            arts_s, _, _ = charger_catalogue_stock(live_ob_cache.get("state") or {})
+            stk_txt = ", ".join(f"{a.get('produit')}: {_fmt_stock_qty_naturel(a)}" for a in arts_s[:15]) if arts_s else "aucun produit"
+            dets_s = [d for d in (live_ob_cache.get("dettes") or []) if str(d.get("statut") or "").upper() not in ("SOLDE", "ANNULE") and float(d.get("montant_restant_fcfa") or 0) > 0]
+            tot_cr = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in dets_s if str(d.get("type") or "").upper() != "DETTE_FOURNISSEUR")
+            tot_dt = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in dets_s if str(d.get("type") or "").upper() == "DETTE_FOURNISSEUR")
+            sld = live_ob_cache.get("soldes") or {}
+            msg_sys = (
+                f"[SYSTÈME - DONNÉES ACTUALISÉES] Oublie tes anciennes valeurs. Données exactes actuelles : "
+                f"Stock ({len(arts_s)} articles : {stk_txt}). "
+                f"Crédits clients (411) : {tot_cr} F, Dettes fournisseurs (401) : {tot_dt} F ({len(dets_s)} fiches actives). "
+                f"Trésorerie totale : {int(sld.get('total_tresorerie') or 0)} F (Espèces {int(sld.get('caisse_571') or 0)} F, Wave Business {int(sld.get('wave_5212') or 0)} F, OM Business {int(sld.get('orange_5213') or 0)} F). "
+                f"Ne réponds pas à ce message système, utilise ces nouvelles valeurs dès la prochaine question."
+            )
+            await s_ref.send_realtime_input(text=msg_sys)
+        except Exception as e_sn:
+            print(f"[SYNC GEMINI NOTIFY INFO] {e_sn}")
+
     if _clean_phone_key:
-        _ACTIVE_LIVE_REFRESHERS[_clean_phone_key] = _refresh_live_ob_cache
+        _ACTIVE_LIVE_REFRESHERS[_clean_phone_key] = _sync_and_notify_gemini
 
     def _rechercher_produit_ram(requete_vocale: str, catalogue_ram: list, seuil: int = 72):
         """Recherche floue en RAM (< 1 ms) tolérante aux erreurs STT sur le catalogue."""
@@ -2508,6 +2534,7 @@ async def run_gemini_native_live_session(
             session_had_traffic = False
             try:
                 async with cli.aio.live.connect(model="gemini-3.1-flash-live-preview", config=cfg) as sess:
+                    _active_gemini_sess = sess
                     consecutive_failures = 0
                     if not sent_init_events:
                         await websocket.send_text(json.dumps({"type": "session", "session_id": sid}))
@@ -4262,13 +4289,14 @@ async def run_gemini_native_live_session(
                     break
                 await asyncio.sleep(0.35)
             finally:
+                _active_gemini_sess = None
                 for _pt_fc in list(pending_tool_tasks):
                     if not _pt_fc.done():
                         _pt_fc.cancel()
     except Exception as e_gn:
         print(f"[GEMINI NATIVE LIVE ERR] {e_gn}")
     finally:
-        if _clean_phone_key and _ACTIVE_LIVE_REFRESHERS.get(_clean_phone_key) is _refresh_live_ob_cache:
+        if _clean_phone_key and _ACTIVE_LIVE_REFRESHERS.get(_clean_phone_key) is _sync_and_notify_gemini:
             _ACTIVE_LIVE_REFRESHERS.pop(_clean_phone_key, None)
         gc.collect()
 
