@@ -15301,9 +15301,8 @@
                         }
                     } catch (_) { }
                 };
-                _syncAllMenusFromLive();
                 clearTimeout(window._gvlLiveMenusTimer);
-                window._gvlLiveMenusTimer = setTimeout(_syncAllMenusFromLive, 1800);
+                window._gvlLiveMenusTimer = setTimeout(_syncAllMenusFromLive, 1500);
                 _gvlShowProofTicket(msg);
             }
 
