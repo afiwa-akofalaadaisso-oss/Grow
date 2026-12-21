@@ -2880,8 +2880,8 @@ async def run_gemini_native_live_session(
                                                     "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
                                                 }
                                                 src_v = src_map.get(mode_raw, "")
-                                                if src_v and not awaiting_channel_clarification and not _user_explicitly_named_channel(src_v) and not "".join(u_buf).strip():
-                                                    await asyncio.sleep(0.35)
+                                                if src_v and not awaiting_channel_clarification and not _user_explicitly_named_channel(src_v):
+                                                    await asyncio.sleep(0.45)
                                                 _ch_ok_v = bool(src_v) and (
                                                     awaiting_channel_clarification
                                                     or _user_explicitly_named_channel(src_v)
@@ -3055,8 +3055,8 @@ async def run_gemini_native_live_session(
                                                 }
                                                 src_d = src_map_d.get(mode_raw_d, "")
                                                 is_caisse_ext = (src_d == "CAISSE_EXTERIEURE") or (dep_treso_arg is False)
-                                                if (not is_caisse_ext) and src_d and not awaiting_channel_clarification and not _user_explicitly_named_channel(src_d) and not "".join(u_buf).strip():
-                                                    await asyncio.sleep(0.35)
+                                                if (not is_caisse_ext) and src_d and not awaiting_channel_clarification and not _user_explicitly_named_channel(src_d):
+                                                    await asyncio.sleep(0.45)
                                                 _ch_ok_d = is_caisse_ext or (
                                                     bool(src_d) and (
                                                         awaiting_channel_clarification
