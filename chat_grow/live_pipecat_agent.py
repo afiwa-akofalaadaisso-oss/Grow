@@ -4529,6 +4529,21 @@ async def run_livekit_agent_room(
         _LIVEKIT_ROOM_STATUS[room_name] = {"step": "track_published", "error": None, "ts": time.time()}
         stream_tasks.append(asyncio.create_task(_send_quota_bg()))
 
+        async def _warmup_lk_track():
+            try:
+                _sil = b"\x00" * 1920
+                for _ in range(15):
+                    if adapter._closed or not adapter._out_q.empty():
+                        break
+                    await audio_source.capture_frame(
+                        rtc.AudioFrame(data=_sil, sample_rate=48000, num_channels=1, samples_per_channel=960)
+                    )
+                    await asyncio.sleep(0.020)
+            except Exception:
+                pass
+
+        stream_tasks.append(asyncio.create_task(_warmup_lk_track()))
+
         # Lancer uniquement Gemini Live natif sur l'adaptateur LiveKit
         await run_gemini_native_live_session(
             adapter, phone, session_id=sid_resolved, preloaded_ctx_task=preload_task
