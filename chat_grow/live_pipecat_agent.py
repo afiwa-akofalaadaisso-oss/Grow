@@ -4263,21 +4263,9 @@ class _LiveKitWsAdapter:
                         self._cold_start = True
                         continue
                     if self._cold_start or (idx_p == 0 and mid_gap):
-                        _is_cs = self._cold_start
-                        if _is_cs:
-                            _sil_blk = b"\x00" * 1920
-                            for _ in range(4):
-                                await self._audio_source.capture_frame(
-                                    rtc.AudioFrame(
-                                        data=_sil_blk,
-                                        sample_rate=48000,
-                                        num_channels=1,
-                                        samples_per_channel=960,
-                                    )
-                                )
                         self._cold_start = False
                         s_arr = np.frombuffer(blk, dtype="<i2").astype(np.float32)
-                        n_ramp = min(960 if _is_cs else 480, s_arr.size)
+                        n_ramp = min(480, s_arr.size)
                         if n_ramp > 0:
                             s_arr[:n_ramp] *= np.linspace(0.0, 1.0, n_ramp, dtype=np.float32)
                         blk = s_arr.astype(np.int16).tobytes()
@@ -4303,7 +4291,6 @@ class _LiveKitWsAdapter:
             async with self._send_lock:
                 self._gen_id += 1
                 self._pcm_rem.clear()
-                self._in_odd_byte = b""
                 self._last_pcm_sample = 0
                 while not self._out_q.empty():
                     try:
@@ -4357,7 +4344,6 @@ class _LiveKitWsAdapter:
             return
         async with self._send_lock:
             self._last_pcm_sample = 0
-            self._in_odd_byte = b""
             if not self._pcm_rem:
                 return
             self._ensure_pump()
