@@ -2339,6 +2339,9 @@
                                         <i class="fa-solid fa-coins"></i> ${isFTab ? 'Payer' : 'Encaisser'}
                                     </button>
                                 ` : ''}
+                                <button type="button" class="btn-secondary" onclick="openCarnetReceipt('${esc(it.id)}')" title="Voir, imprimer ou envoyer le reçu">
+                                    <i class="fa-solid fa-receipt"></i> Reçu
+                                </button>
                                 <button type="button" class="btn-secondary" onclick="openFormModal('${esc(it.id)}')">
                                     <i class="fa-solid fa-pen"></i> Modifier
                                 </button>
@@ -2347,6 +2350,22 @@
                     </div>
                 `;
             }).join('');
+        }
+
+        function openCarnetReceipt(id) {
+            const it = ALL_ITEMS.find(x => String(x.id) === String(id));
+            if (!it) return;
+            const isF = (it.type_tiers === 'FOURNISSEUR' || ACTIVE_TAB === 'fournisseurs');
+            const ref = `REC-${isF ? 'DET' : 'CRE'}-${String(it.id || '').slice(0, 8).toUpperCase() || '001'}`;
+            const lib = `${isF ? 'Dette fournisseur' : 'Créance client'} : ${it.tiers_nom || 'Tiers'} — ${it.motif || (isF ? 'Fourniture' : 'Crédit marchandise')} (Payé : ${fmtDot(it.montant_paye_fcfa)} F / Reste : ${fmtDot(it.montant_restant_fcfa)} F)`;
+            const mnt = `${Number(it.montant_initial_fcfa || 0)} FCFA`;
+            const dt = fmtDateFR(it.date_debut) || todayISO();
+            const cpt = isF ? '401100 - Dettes Fournisseurs' : '411100 - Clients / Créances';
+            if (window.parent && window.parent !== window && typeof window.parent.ouvrirPieceComptableModal === 'function') {
+                window.parent.ouvrirPieceComptableModal(ref, lib, mnt, dt, cpt, it.tiers_nom || '', '', 'CREDIT', 'CREDIT', '', '');
+            } else {
+                alert(`${lib}\nMontant : ${fmtDot(it.montant_initial_fcfa)} FCFA`);
+            }
         }
 
         function updateLiveReste() {

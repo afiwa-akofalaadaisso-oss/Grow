@@ -2970,7 +2970,7 @@
                         <div class="text-[10px] text-slate-500" id="pcTicketNineaRccm">NINEA : Non identifié &bull; RCCM
                             : Non identifié
                         </div>
-                        <div class="text-[9.5px] text-slate-400 font-bold tracking-widest uppercase mt-1">PIÈCE
+                        <div class="text-[9.5px] text-slate-400 font-bold tracking-widest uppercase mt-1" id="pcTicketDocType">PIÈCE
                             PROBATOIRE ARTICLE 24 SYSCOHADA</div>
                     </div>
 
@@ -5661,8 +5661,17 @@
             const dateEl = document.getElementById('pcModalDate');
             if (dateEl) dateEl.textContent = date || '';
 
-            // 5. Règle stricte 8 Piliers (hors Ventes 7xx) : Growth ne génère JAMAIS de faux reçu !
-            const isNonVentePiece = !cptCode.startsWith('7') || origCode === 'ATTENTE_PREUVE_ESPECES' || origCode === 'ATTENTE_PREUVE_104';
+            // 5. Règle stricte 8 Piliers (hors Ventes 7xx, Créances 411, Dettes 401, Avances 419/409) : Growth ne génère JAMAIS de faux reçu pour les charges 6xx/104 !
+            const isTicketAllowed = cptCode.startsWith('7') || cptCode.startsWith('411') || cptCode.startsWith('401') || cptCode.startsWith('419') || cptCode.startsWith('409');
+            const isNonVentePiece = !isTicketAllowed || origCode === 'ATTENTE_PREUVE_ESPECES' || origCode === 'ATTENTE_PREUVE_104';
+            const docTypeEl = document.getElementById('pcTicketDocType');
+            if (docTypeEl) {
+                if (cptCode.startsWith('411')) docTypeEl.textContent = 'REÇU DE CRÉANCE CLIENT (411) • SYSCOHADA';
+                else if (cptCode.startsWith('401')) docTypeEl.textContent = 'REÇU DE DETTE FOURNISSEUR (401) • SYSCOHADA';
+                else if (cptCode.startsWith('419')) docTypeEl.textContent = "REÇU D'AVANCE CLIENT (4191) • SYSCOHADA";
+                else if (cptCode.startsWith('409')) docTypeEl.textContent = "REÇU D'AVANCE FOURNISSEUR (4091) • SYSCOHADA";
+                else docTypeEl.textContent = 'REÇU DE VENTE • ARTICLE 24 SYSCOHADA';
+            }
             if (isNonVentePiece) {
                 if (ticketPrintEl) ticketPrintEl.classList.add('hidden');
                 if (!hasValidUrl) {
@@ -6101,6 +6110,50 @@
             if (modalEl) modalEl.style.display = 'none';
             document.body.style.overflow = '';
         }
+
+        window._autoOpenReceiptFromChatIfRequested = async function (userMsg, phone) {
+            const txt = String(userMsg || '').trim();
+            if (!/(voir|affiche|afficher|montre|montrer|imprime|imprimer|ouvre|ouvrir|donne|genere|génère).{0,25}(re[cç]u|ticket)/i.test(txt)) {
+                return;
+            }
+            try {
+                if (phone && typeof connecterParTelephone === 'function') {
+                    await connecterParTelephone(phone);
+                }
+            } catch (_) { }
+            const pme = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE[currentPmeKey]) ? PME_DATABASE[currentPmeKey] : null;
+            const list = (pme && Array.isArray(pme.ecritures)) ? pme.ecritures : [];
+            const eligible = list.filter(ec => {
+                const c = String(ec.compte || '').replace(/[^0-9]/g, '');
+                return c.startsWith('7') || c.startsWith('411') || c.startsWith('401') || c.startsWith('419') || c.startsWith('409');
+            });
+            if (!eligible.length) return;
+            const stop = new Set(['je', 'veux', 'voir', 'affiche', 'afficher', 'montre', 'montrer', 'imprimer', 'imprime', 'ouvre', 'ouvrir', 'le', 'la', 'du', 'de', 'des', 'mon', 'recu', 'reçu', 'ticket', 'pour', 'client', 'vente', 'dette', 'creance', 'créance']);
+            const kws = txt.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !stop.has(w));
+            let picked = null;
+            if (kws.length) {
+                picked = eligible.find(ec => {
+                    const hay = `${ec.libelle || ''} ${ec.tiers || ''} ${ec.ref || ''}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                    return kws.some(k => hay.includes(k));
+                });
+            }
+            if (!picked) picked = eligible[0];
+            if (!picked || typeof ouvrirPieceComptableModal !== 'function') return;
+            const mnt = (picked.montant_fcfa !== undefined ? picked.montant_fcfa : (picked.montant || 0)) + ' FCFA';
+            ouvrirPieceComptableModal(
+                picked.ref || picked.id || 'RECU',
+                picked.libelle || 'Opération commerciale',
+                mnt,
+                picked.date || picked.date_operation || '',
+                picked.compte || '701',
+                picked.tiers || '',
+                picked.preuve || '',
+                picked.source || '',
+                picked.origine_preuve || '',
+                picked.ligne_releve || '',
+                picked.ref_operateur || ''
+            );
+        };
 
         // Modale Changement Téléphone avec Vérification OTP WhatsApp
         let _otpPendingPhone = '';
@@ -10339,6 +10392,9 @@
                         if (typeof window._playGrowthResponseSound === 'function') window._playGrowthResponseSound();
                         _renderAppChatMessages(_currentAppChatList, false);
                         _refreshActiveAppDataAfterChat();
+                        if (typeof window._autoOpenReceiptFromChatIfRequested === 'function') {
+                            window._autoOpenReceiptFromChatIfRequested(msg, ph);
+                        }
                     } else {
                         if (typeof window._playGrowthResponseSound === 'function') window._playGrowthResponseSound();
                         _currentAppChatList.push({ role: 'growth', text: (data && data.message) || "Erreur temporaire. Réessayez." });
