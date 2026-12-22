@@ -9314,7 +9314,7 @@ async def api_livekit_token(request: Request, payload: Dict[str, Any]):
 
     _now_lk = time.time()
     _recent_429 = any(
-        (_now_lk - float((st or {}).get("ts") or 0)) < 1800.0
+        (_now_lk - float((st or {}).get("ts") or 0)) < 180.0
         and ("429" in str((st or {}).get("error") or "") or "limit exceeded" in str((st or {}).get("error") or "").lower())
         for st in list(_LIVEKIT_ROOM_STATUS.values())
     )
