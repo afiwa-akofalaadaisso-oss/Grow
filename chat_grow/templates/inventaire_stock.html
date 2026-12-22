@@ -1528,15 +1528,12 @@
 
         function formatMargeCellHtml(r) {
             const { margeEntier, margePesee } = computeRowMarge(r);
-            const fmtM = (d, preferGreen = false) => {
-                const cls = d < 0 ? 'text-rose-600' : (d === 0 ? 'text-[#64748b]' : (preferGreen ? 'text-emerald-600' : 'text-[#ea580c]'));
-                return `<span class="font-extrabold ${cls}">${d >= 0 ? '+' : ''}${fmtFcfa(d)}</span>`;
-            };
+            const fmtM = (d) => `<span class="font-bold ${d >= 0 ? 'text-[#9a3412]' : 'text-red-600'}">${d >= 0 ? '+' : ''}${fmtFcfa(d)}</span>`;
             if (margeEntier !== null && margePesee !== null) {
-                return `<div class="flex flex-col items-end leading-tight text-[10.5px]"><span class="text-[#475569]">Lot: ${fmtM(margeEntier, true)}</span><span class="text-[#475569]">Pesée: ${fmtM(margePesee, true)}</span></div>`;
+                return `<div class="flex flex-col items-end leading-tight text-[10.5px]"><span>Lot: ${fmtM(margeEntier)}</span><span>Pesée: ${fmtM(margePesee)}</span></div>`;
             }
-            if (margeEntier !== null) return fmtM(margeEntier, false);
-            if (margePesee !== null) return `<div class="flex flex-col items-end leading-tight"><span>${fmtM(margePesee, true)}</span><span class="text-[9.5px] font-semibold text-[#5f5b5d]">Pesée</span></div>`;
+            if (margeEntier !== null) return fmtM(margeEntier);
+            if (margePesee !== null) return `<div class="flex flex-col items-end leading-tight"><span>${fmtM(margePesee)}</span><span class="text-[9.5px] font-semibold text-[#5f5b5d]">Pesée</span></div>`;
             return '<span class="text-[#5f5b5d]">—</span>';
         }
 
@@ -1952,7 +1949,7 @@
                 }
                 if (r.mode_vente === 'DETAIL') {
                     const pvdTxt = r.prix_vente_detail ? ` &bull; Détail: ${fmtFcfa(r.prix_vente_detail)}/${r.quantite_base_detail || 1} ${esc(r.unite_detail || cUnit || '')}` : '';
-                    detailHint = `<div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#fff7ed] border border-[#fed7aa] text-[10px] text-[#c2410c] font-bold mt-1"><i class="fa-solid fa-circle-info text-[#ea580c]"></i><span>Mode: Détail ${detailHint ? '(' + detailHint + ')' : ''}${pvdTxt}</span></div>`;
+                    detailHint = `<div class="text-[10px] text-[#9a3412] font-bold mt-1">Mode: Détail ${detailHint ? '(' + detailHint + ')' : ''}${pvdTxt}</div>`;
                 } else if (r.mode_vente === 'ENTIER') {
                     detailHint = `<div class="text-[10px] text-[#5f5b5d] font-semibold mt-1">Mode: Contenant entier ${detailHint ? '(' + detailHint + ')' : ''}</div>`;
                 } else if (detailHint) {
@@ -2018,7 +2015,7 @@
                     </td>
                     <td class="${mobHideCls} col-span-12 min-w-0 md:py-5 md:px-2 md:align-top order-8 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Catégorie</span>
-                        <input type="text" class="input-cell !bg-[#fff7ed] !border-[#fed7aa] !text-[#c2410c] font-bold placeholder:!text-[#ea580c]/55" placeholder="Ex: Alimentation"
+                        <input type="text" class="input-cell" placeholder="Ex: Alimentation"
                             value="${esc(r.categorie)}" oninput="onCellInput(${idx}, 'categorie', this.value)">
                     </td>
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-5 md:px-2 md:align-top order-4 md:order-none md:table-cell">
@@ -2037,7 +2034,7 @@
                         <div class="md:hidden min-h-[20px] flex items-center justify-between gap-1 mb-1">
                             <span class="text-[11px] font-bold text-[#5f5b5d] truncate">${r._achatMode === 'TOTAL' ? 'Achat total' : `Achat / <span id="achatUnitLbl_${idx}">${esc(uCur)}</span>`} <span class="text-[#c2410c]">*</span></span>
                             <button type="button" onclick="toggleAchatMode(${idx})"
-                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#ea580c] border-[#c2410c] text-white' : 'bg-[#fff7ed] border-[#fed7aa] text-[#c2410c] hover:bg-[#ffedd5]'}"
+                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
                                 title="Basculer entre prix d'1 unité et coût total du lot">
                                 ${r._achatMode === 'TOTAL' ? 'Total lot' : 'Unit.'}
                             </button>
@@ -2049,7 +2046,7 @@
                         <div class="flex items-center justify-between gap-1 mt-1">
                             <div id="achatHint_${idx}" class="text-[10px] font-semibold text-[#5f5b5d] truncate">${pa !== null && q > 0 ? (r._achatMode === 'TOTAL' ? `= ${fmtFcfa(pa)} / ${esc(uCur)}` : (q > 1 ? `Lot : ${fmtFcfa(q * pa)}` : `/ ${esc(uCur)}`)) : (r._achatMode === 'TOTAL' ? 'Divisé par qté' : `/ ${esc(uCur)}`)}</div>
                             <button type="button" onclick="toggleAchatMode(${idx})"
-                                class="hidden md:inline-flex px-1.5 py-0.5 rounded-md text-[9.5px] font-bold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#ea580c] border-[#c2410c] text-white' : 'bg-[#fff7ed] border-[#fed7aa] text-[#c2410c] hover:bg-[#ffedd5]'}"
+                                class="hidden md:inline-flex px-1.5 py-0.5 rounded-md text-[9.5px] font-bold border transition cursor-pointer shrink-0 ${r._achatMode === 'TOTAL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-white border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
                                 title="Basculer entre prix d'1 unité et coût total du lot">
                                 ${r._achatMode === 'TOTAL' ? 'Total lot' : 'Unit.'}
                             </button>
@@ -2059,9 +2056,9 @@
                         <div class="md:hidden min-h-[20px] flex items-center justify-between gap-1 mb-1">
                             <span class="text-[11px] font-bold text-[#5f5b5d] truncate">Vente / ${esc(uCur)}</span>
                             <button type="button" onclick="toggleVenteDetailMode(${idx})"
-                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r.mode_vente === 'DETAIL' ? 'bg-emerald-600 border-emerald-700 text-white' : 'bg-[#fff7ed] border-[#fed7aa] text-[#c2410c] hover:bg-[#ffedd5]'}"
+                                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold border transition cursor-pointer shrink-0 ${r.mode_vente === 'DETAIL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-[#f5f6f8] border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
                                 title="Activer si vous vendez aussi ce produit par pesée ou au détail (ex: 1 kg à 500 F)">
-                                ${r.mode_vente === 'DETAIL' ? '<i class="fa-solid fa-check mr-0.5"></i>Pesée: Oui' : 'Pesée ?'}
+                                ${r.mode_vente === 'DETAIL' ? 'Pesée: Oui' : 'Pesée ?'}
                             </button>
                         </div>
                         <input type="number" step="any" min="0" class="input-cell md:text-right font-semibold" placeholder="Prix ${esc(uCur)} (opt.)"
@@ -2071,9 +2068,9 @@
                         <div class="hidden md:flex items-center justify-between gap-1 mt-1">
                             <span class="text-[10px] font-medium text-[#5f5b5d]">/ ${esc(uCur)}</span>
                             <button type="button" onclick="toggleVenteDetailMode(${idx})"
-                                class="px-1.5 py-0.5 rounded-md text-[9.5px] font-bold border transition cursor-pointer shrink-0 ${r.mode_vente === 'DETAIL' ? 'bg-emerald-600 border-emerald-700 text-white' : 'bg-[#fff7ed] border-[#fed7aa] text-[#c2410c] hover:bg-[#ffedd5]'}"
+                                class="px-1.5 py-0.5 rounded-md text-[9.5px] font-bold border transition cursor-pointer shrink-0 ${r.mode_vente === 'DETAIL' ? 'bg-[#c2410c] border-[#9a3412] text-white' : 'bg-white border-[#e5e7eb] text-[#5f5b5d] hover:text-[#110f10]'}"
                                 title="Activer si vous vendez aussi ce produit par pesée ou au détail (ex: 1 kg à 500 F)">
-                                ${r.mode_vente === 'DETAIL' ? '<i class="fa-solid fa-check mr-0.5"></i>Pesée: Oui' : 'Pesée ?'}
+                                ${r.mode_vente === 'DETAIL' ? 'Pesée: Oui' : 'Pesée ?'}
                             </button>
                         </div>
                         ${r.mode_vente === 'DETAIL' ? `
@@ -2147,7 +2144,7 @@
                     <td class="${mobHideCls} col-span-6 min-w-0 md:py-5 md:px-2 md:align-top text-right md:text-center order-2 md:order-none md:table-cell">
                         <div class="inline-flex items-center justify-end gap-1.5">
                             ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="md:hidden text-[#5f5b5d] hover:text-[#9a3412] px-1.5 py-0.5 rounded-md bg-[#fff7ed] cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-xs"></i></button>` : ''}
-                            <button type="button" onclick="removeRow(${idx})" class="w-7 h-7 rounded-lg bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center justify-center transition cursor-pointer shadow-2xs" title="Supprimer cette ligne">
+                            <button type="button" onclick="removeRow(${idx})" class="w-7 h-7 rounded-lg bg-[#110f10] hover:bg-[#262224] text-white inline-flex items-center justify-center transition cursor-pointer shadow-2xs" title="Supprimer cette ligne">
                                 <i class="fa-solid fa-trash-can text-[11px]"></i>
                             </button>
                         </div>
