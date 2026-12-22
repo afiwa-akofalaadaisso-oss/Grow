@@ -15805,7 +15805,7 @@
             };
 
             function _gvlHandleUiAction(msg) {
-                // Carte de Preuve Instantanée immédiate ; la synchro des 6 menus attend le signal serveur ui_synced (post-Supabase).
+                // Carte de Preuve Instantanée immédiate ; bascule automatique vers l'endroit exact du site si target_tab est présent.
                 _gvlLastUiAction = msg;
                 if (msg && msg.action_type === 'show_receipt' && msg.receipt && typeof ouvrirPieceComptableModal === 'function') {
                     const r = msg.receipt;
@@ -15826,6 +15826,24 @@
                         setTimeout(() => { try { imprimerTicketSeul(); } catch (_) { } }, 350);
                     }
                     return;
+                }
+                const validTabs = ['journal', 'stock', 'carnets', 'etats'];
+                const targetTab = String((msg && msg.target_tab) || '').toLowerCase();
+                if (validTabs.includes(targetTab)) {
+                    if (_gvlActive && !_gvlMinimized && typeof window.reduireModeVocalLive === 'function') {
+                        try { window.reduireModeVocalLive(); } catch (_) { }
+                    }
+                    if (typeof window.switchPmeTopView === 'function') {
+                        const opts = {};
+                        if (msg.focus) opts.focus = msg.focus;
+                        if (msg.produit) opts.produit = msg.produit;
+                        if (msg.carnet_filter === '401') opts.tab = 'fournisseurs';
+                        else if (msg.carnet_filter === '411') opts.tab = 'clients';
+                        if (msg.carnet_mode === 'single' && Array.isArray(msg.carnet_items) && msg.carnet_items[0] && msg.carnet_items[0].id) {
+                            opts.focus = msg.carnet_items[0].id;
+                        }
+                        try { window.switchPmeTopView(targetTab, Object.keys(opts).length ? opts : undefined); } catch (_) { }
+                    }
                 }
                 _gvlUpdatePointFlash(msg);
                 _gvlShowProofTicket(msg);
