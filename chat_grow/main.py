@@ -27,6 +27,7 @@ import logging
 
 logger = logging.getLogger("growth")
 from fastapi import FastAPI, Request, HTTPException, Query, Body, File, UploadFile, Form, WebSocket
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import PlainTextResponse, HTMLResponse, FileResponse, RedirectResponse, Response, JSONResponse
 from archive_legale import (
     creer_archive_annuelle_zip,
@@ -271,6 +272,7 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"), override=True)
 
 app = FastAPI(title="Growth MVP - Assistant Comptable SYSCOHADA WhatsApp")
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 STATIC_DIR = os.path.join(BASE_DIR, "static")
 TEMPLATES_DIR = os.path.join(BASE_DIR, "templates")
 from fastapi.templating import Jinja2Templates
