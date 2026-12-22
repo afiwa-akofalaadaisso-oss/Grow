@@ -2752,7 +2752,7 @@ async def run_gemini_native_live_session(
             return False
         s_u = str(src_code or "").upper()
         if s_u in ("WAVE", "WAVE_BUSINESS"):
-            return bool(re.search(r"\b(?:wave|wef|wéf)\b", txt_ch))
+            return bool(re.search(r"\b(?:wave|wef|wéf|web\s+business|oueve|ouef)\b", txt_ch))
         if s_u in ("ORANGE_MONEY", "ORANGE_BUSINESS"):
             return bool(re.search(r"\b(?:orange|om|o\.m)\b", txt_ch))
         if s_u == "BANQUE":
