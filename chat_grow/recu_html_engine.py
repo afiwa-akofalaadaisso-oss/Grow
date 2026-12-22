@@ -541,7 +541,7 @@ def generer_recu_html_pdf_et_png(html_template: str, config_ent: Dict[str, Any],
     client_nom = str(details.get("client_nom") or "Client")
     doc_pref = "Devis" if str(details.get("type_document") or "").upper() == "DEVIS" else "Recu"
     base_pdf = build_receipt_filename(nom_ent, client_nom, "pdf", str(details.get("date_recu") or ""), prefix=doc_pref)
-    uid4 = hashlib.md5(f"{ref_code}{os.getpid()}{datetime.now().timestamp()}".encode("utf-8")).hexdigest()[:4]
+    uid4 = hashlib.md5(f"{ref_code}{os.getpid()}{datetime.now().timestamp()}".encode("utf-8"), usedforsecurity=False).hexdigest()[:4]
     out_pdf = str(docs_dir / f"{base_pdf[:-4]}_{uid4}.pdf")
     out_png = str(imgs_dir / f"{base_pdf[:-4]}_{uid4}.png")
 

@@ -421,7 +421,7 @@ def _ensure_logo_path(config_ent: Dict[str, Any]) -> str:
             import base64, tempfile
             raw = base64.b64decode(b64)
             os.makedirs(tempfile.gettempdir(), exist_ok=True)
-            out_tmp = os.path.join(tempfile.gettempdir(), f"growth_logo_{hashlib.md5(raw).hexdigest()[:10]}.png")
+            out_tmp = os.path.join(tempfile.gettempdir(), f"growth_logo_{hashlib.md5(raw, usedforsecurity=False).hexdigest()[:10]}.png")
             if not os.path.exists(out_tmp):
                 with open(out_tmp, "wb") as f_lg:
                     f_lg.write(raw)

@@ -7287,7 +7287,7 @@ def _resolve_account_key_for_login(raw_phone: str = "", nom_entreprise: str = ""
         except Exception:
             pass
         import hashlib
-        digest_int = int(hashlib.sha1(nom_low.encode("utf-8")).hexdigest()[:12], 16)
+        digest_int = int(hashlib.sha1(nom_low.encode("utf-8"), usedforsecurity=False).hexdigest()[:12], 16)
         new_key = "88" + str(digest_int % 10_000_000_000).zfill(10)
         update_onboarding_state(new_key, "nom_entreprise", nom_clean)
         return True, new_key, nom_clean, ""
@@ -10796,7 +10796,7 @@ async def _pousser_notification_stock_async(clean_phone: str, alertes: list):
             },
             get_onboarding_state,
             update_onboarding_state,
-            dedup_key=f"stk_{hashlib.sha1(dedup_tag.encode('utf-8')).hexdigest()[:10]}",
+            dedup_key=f"stk_{hashlib.sha1(dedup_tag.encode('utf-8'), usedforsecurity=False).hexdigest()[:10]}",
             dedup_seconds=60,
         )
     except Exception as e_stk_n:

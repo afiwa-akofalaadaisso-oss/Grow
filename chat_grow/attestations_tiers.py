@@ -297,9 +297,13 @@ def generer_pdf_dossier_assureur(
         story.append(Paragraph("3. Annexe Photographique Probante (Photos Originales Scellées Art. 24)", st_h2))
         for tag, item in photos_annexe[:6]:
             try:
-                req = urllib.request.Request(item["url"], headers={"User-Agent": "Growth-PDF/1.0"})
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    img_bytes = resp.read()
+                _u_img = str(item["url"] or "").strip()
+                if not _u_img.startswith(("http://", "https://")):
+                    raise ValueError("Schéma URL non autorisé")
+                import requests as _req_img
+                _r_img = _req_img.get(_u_img, headers={"User-Agent": "Growth-PDF/1.0"}, timeout=10)
+                _r_img.raise_for_status()
+                img_bytes = _r_img.content
                 bio = io.BytesIO(img_bytes)
                 rl_img = RLImage(bio)
                 # Conserver le ratio dans une boîte max 11cm x 8cm
@@ -341,9 +345,10 @@ def _charger_image_bytes(url_or_path: str) -> Optional[bytes]:
         with open(src, "rb") as f_abs:
             return f_abs.read()
     if src.startswith("http://") or src.startswith("https://"):
-        req = urllib.request.Request(src, headers={"User-Agent": "Growth-PDF/1.0"})
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return resp.read()
+        import requests as _req_img
+        _r_img = _req_img.get(src, headers={"User-Agent": "Growth-PDF/1.0"}, timeout=10)
+        _r_img.raise_for_status()
+        return _r_img.content
     return None
 
 

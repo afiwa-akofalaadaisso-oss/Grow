@@ -2220,7 +2220,7 @@ def _collecter_pieces_justificatives_entreprise(clean_p: str) -> tuple:
         if dedup_k in seen_urls:
             return
         seen_urls.add(dedup_k)
-        pid = hashlib.md5(dedup_k.encode("utf-8", errors="ignore")).hexdigest()[:12]
+        pid = hashlib.md5(dedup_k.encode("utf-8", errors="ignore"), usedforsecurity=False).hexdigest()[:12]
         is_pdf = dedup_k.lower().endswith(".pdf")
         pieces.append({
             "id": pid,
