@@ -5661,6 +5661,9 @@
                 else if (cptCode.startsWith('409')) docTypeEl.textContent = "REÇU D'AVANCE FOURNISSEUR (4091) • SYSCOHADA";
                 else docTypeEl.textContent = 'REÇU DE VENTE • ARTICLE 24 SYSCOHADA';
             }
+            if (!isNonVentePiece && origineBox) {
+                origineBox.classList.add('hidden');
+            }
             if (isNonVentePiece) {
                 if (ticketPrintEl) ticketPrintEl.classList.add('hidden');
                 if (!hasValidUrl) {
