@@ -14589,6 +14589,10 @@
                 }
                 _gvlLkConnectingPromise = (async () => {
                     try {
+                        try {
+                            const skipUntil = Number(sessionStorage.getItem('growth_lk_skip_until') || '0');
+                            if (skipUntil && Date.now() < skipUntil) return false;
+                        } catch (_) { }
                         if (_gvlLkRoom) {
                             try { _gvlLkRoom.disconnect(); } catch (_) { }
                             _gvlLkRoom = null;
@@ -14607,7 +14611,10 @@
                             body: JSON.stringify({ phone: ph, session_id: sid, voice_engine: liveEng })
                         });
                         const d = await resp.json();
-                        if (!d || d.status !== 'ok' || !d.token || !d.url) return false;
+                        if (!d || d.status !== 'ok' || !d.token || !d.url) {
+                            try { sessionStorage.setItem('growth_lk_skip_until', String(Date.now() + 600000)); } catch (_) { }
+                            return false;
+                        }
                         const LK = window.LivekitClient;
                         const room = new LK.Room({
                             adaptiveStream: false,
@@ -14686,11 +14693,12 @@
                                         let doneLk = false;
                                         const finLk = () => { if (!doneLk) { doneLk = true; resLk(); } };
                                         room.once(LK.RoomEvent.ParticipantConnected, finLk);
-                                        setTimeout(finLk, 2000);
+                                        setTimeout(finLk, 900);
                                     });
                                 }
                                 if (!_gvlLkReady && (!room.remoteParticipants || room.remoteParticipants.size === 0)) {
                                     console.warn('[LIVEKIT AGENT NOT JOINED -> CLEAN FALLBACK WS WITH MIC]');
+                                    try { sessionStorage.setItem('growth_lk_skip_until', String(Date.now() + 600000)); } catch (_) { }
                                     try { room.disconnect(); } catch (_) { }
                                     if (_gvlLkRoom === room) _gvlLkRoom = null;
                                     _gvlLkReady = false;
