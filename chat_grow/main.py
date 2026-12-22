@@ -1124,9 +1124,9 @@ def _register_device_trial(device_id: str, phone: str) -> None:
 
 
 def _check_and_init_voice_quota(phone: str, device_id: str = "") -> dict:
-    """Initialise (une seule fois) les 15 min gratuites et vérifie le solde vocal restant côté serveur."""
+    """Initialise (une seule fois) les 15 min gratuites et vérifie le solde vocal restant (RAM/SQLite < 2 ms)."""
     clean_p = re.sub(r"\D", "", str(phone or ""))
-    st = get_onboarding_state(clean_p, force_db=True) or {}
+    st = get_onboarding_state(clean_p, force_db=False) or {}
     rem_raw = st.get("voice_seconds_remaining")
     tot_raw = st.get("voice_quota_total_sec")
     dev = re.sub(r"[^a-zA-Z0-9_\-:.]", "", str(device_id or "").strip())[:120]
@@ -11711,12 +11711,12 @@ async def api_valider_abonnement_client(request: Request, payload: dict = Body(.
 
 
 @app.get("/api/pme/abonnement/statut")
-async def api_pme_abonnement_statut(phone: str = "", device_id: str = ""):
-    """Retourne l'état d'abonnement, du quota vocal 15 min / 300 min et du verrouillage d'accès."""
+async def api_pme_abonnement_statut(phone: str = "", device_id: str = "", refresh: int = 0):
+    """Retourne l'état d'abonnement, du quota vocal 15 min / 300 min et du verrouillage d'accès (RAM/SQLite < 2 ms)."""
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
         return {"status": "no_phone", "est_abonne": False, "locked": False, "essai_7j_utilise": False}
-    ob = get_onboarding_state(clean_p, force_db=True) or {}
+    ob = get_onboarding_state(clean_p, force_db=bool(refresh)) or {}
     info = obtenir_info_abonnement(clean_p)
     q_st = await asyncio.to_thread(_check_and_init_voice_quota, clean_p, device_id)
     etape = str(ob.get("etape") or "NOUVEAU")
