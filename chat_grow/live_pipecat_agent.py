@@ -2744,6 +2744,24 @@ async def run_gemini_native_live_session(
     awaiting_channel_clarification = False
     g_buf: list = []
 
+    def _get_channel_balance(soldes_dict: dict, src_code: str) -> float:
+        if not isinstance(soldes_dict, dict):
+            return 0.0
+        s_u = str(src_code or "").upper().strip()
+        if s_u.startswith("CUSTOM_"):
+            ck = s_u[7:].lower()
+            c_item = next((c for c in (soldes_dict.get("custom_channels") or []) if str(c.get("key") or "").lower() == ck), None)
+            return float((c_item or {}).get("solde") or 0.0)
+        k_map_b = {
+            "ESPECES": "caisse_571",
+            "WAVE": "wave_5212",
+            "WAVE_BUSINESS": "wave_5212",
+            "ORANGE_MONEY": "orange_5213",
+            "ORANGE_BUSINESS": "orange_5213",
+            "BANQUE": "banque_5211",
+        }
+        return float(soldes_dict.get(k_map_b.get(s_u, "caisse_571"), 0) or 0.0)
+
     def _user_explicitly_named_channel(src_code: str) -> bool:
         txt_ch = re.sub(r"\s+", " ", " ".join(recent_user_turns + ["".join(u_buf)])).lower()
         if not txt_ch:
@@ -3619,16 +3637,12 @@ async def run_gemini_native_live_session(
                                                                 can_proceed = True
                                                                 if not is_init_eff and depuis_tg is True:
                                                                     ob_i, txs_i = await _get_live_ob_and_txs()
-                                                                    soldes_i = calculer_soldes_canaux_smt(txs_i)
-                                                                    bal_map_i = {
-                                                                        "ESPECES": float(soldes_i.get("caisse_571", 0)),
-                                                                        "WAVE": float(soldes_i.get("wave_5212", 0)),
-                                                                        "WAVE_BUSINESS": float(soldes_i.get("wave_5212", 0)),
-                                                                        "ORANGE_MONEY": float(soldes_i.get("orange_5213", 0)),
-                                                                        "ORANGE_BUSINESS": float(soldes_i.get("orange_5213", 0)),
-                                                                        "BANQUE": float(soldes_i.get("banque_5211", 0)),
-                                                                    }
-                                                                    dispo_i = int(round(bal_map_i.get(src_i, 0)))
+                                                                    soldes_i = live_ob_cache.get("soldes") or calculer_soldes_canaux_smt(
+                                                                        txs_i,
+                                                                        soldes_initiaux=(ob_i or {}).get("soldes_initiaux_canaux"),
+                                                                        custom_channels=(ob_i or {}).get("canaux_tresorerie_custom"),
+                                                                    )
+                                                                    dispo_i = int(round(_get_channel_balance(soldes_i, src_i)))
                                                                     if dispo_i < mnt_i:
                                                                         can_proceed = False
                                                                         rep = (
@@ -4265,12 +4279,7 @@ async def run_gemini_native_live_session(
                                                             soldes_initiaux=ob_c.get("soldes_initiaux_canaux"),
                                                             custom_channels=ob_c.get("canaux_tresorerie_custom"),
                                                         )
-                                                        bal_c = {
-                                                            "ESPECES": float(soldes_c.get("caisse_571", 0)),
-                                                            "WAVE_BUSINESS": float(soldes_c.get("wave_5212", 0)),
-                                                            "ORANGE_BUSINESS": float(soldes_c.get("orange_5213", 0)),
-                                                            "BANQUE": float(soldes_c.get("banque_5211", 0)),
-                                                        }.get(src_eff_c, 0)
+                                                        bal_c = _get_channel_balance(soldes_c, src_eff_c)
                                                         if int(round(bal_c)) < mnt_c:
                                                             can_save_c = False
                                                             rep = (
@@ -4480,12 +4489,7 @@ async def run_gemini_native_live_session(
                                                             soldes_r = live_ob_cache.get("soldes") or calculer_soldes_canaux_smt(
                                                                 txs_r, soldes_initiaux=ob_r.get("soldes_initiaux_canaux"), custom_channels=ob_r.get("canaux_tresorerie_custom")
                                                             )
-                                                            bal_r = {
-                                                                "ESPECES": float(soldes_r.get("caisse_571", 0)),
-                                                                "WAVE_BUSINESS": float(soldes_r.get("wave_5212", 0)),
-                                                                "ORANGE_BUSINESS": float(soldes_r.get("orange_5213", 0)),
-                                                                "BANQUE": float(soldes_r.get("banque_5211", 0)),
-                                                            }.get(src_eff_r, 0)
+                                                            bal_r = _get_channel_balance(soldes_r, src_eff_r)
                                                             if int(round(bal_r)) < mnt_eff_r:
                                                                 can_pay_r = False
                                                                 rep = (
