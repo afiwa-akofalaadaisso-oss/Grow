@@ -1,4 +1,4 @@
-const { app, BrowserWindow, session } = require('electron');
+const { app, BrowserWindow, session, ipcMain } = require('electron');
 const path = require('path');
 
 const GROWTH_URL = 'https://grow-2epo.onrender.com/dashboard';
@@ -23,6 +23,7 @@ function createWindow() {
     autoHideMenuBar: true,
     backgroundColor: '#ffffff',
     webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -55,6 +56,48 @@ app.whenReady().then(async () => {
   });
 
   createWindow();
+
+  ipcMain.handle('growth:print-silent', async (_event, htmlContent) => {
+    if (!htmlContent || typeof htmlContent !== 'string') {
+      return { ok: false, reason: 'empty' };
+    }
+    return await new Promise((resolve) => {
+      const pWin = new BrowserWindow({
+        show: false,
+        width: 320,
+        height: 600,
+        webPreferences: {
+          contextIsolation: true,
+          nodeIntegration: false,
+          sandbox: true,
+        },
+      });
+      let settled = false;
+      const done = (res) => {
+        if (settled) return;
+        settled = true;
+        try { if (!pWin.isDestroyed()) pWin.close(); } catch (_) {}
+        resolve(res);
+      };
+      pWin.webContents.once('did-finish-load', () => {
+        setTimeout(() => {
+          try {
+            pWin.webContents.print(
+              { silent: true, printBackground: true, margins: { marginType: 'none' } },
+              (success, failureReason) => done({ ok: Boolean(success), reason: failureReason || '' })
+            );
+          } catch (e) {
+            done({ ok: false, reason: String(e && e.message ? e.message : e) });
+          }
+        }, 250);
+      });
+      pWin.webContents.once('did-fail-load', (_e, _c, desc) => done({ ok: false, reason: desc || 'load_failed' }));
+      pWin.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(htmlContent)).catch((e) => {
+        done({ ok: false, reason: String(e && e.message ? e.message : e) });
+      });
+      setTimeout(() => done({ ok: false, reason: 'timeout' }), 12000);
+    });
+  });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

@@ -5810,6 +5810,81 @@
                 ? `<div class="photo-block"><div class="photo-title">PHOTO JUSTIFICATIVE ORIGINALE</div><img id="printProofImg" src="${photoSrc}" alt="Photo justificative" /></div>`
                 : '';
 
+            const fullPrintHtml = `
+                <!DOCTYPE html>
+                <html lang="fr">
+                <head>
+                    <meta charset="UTF-8">
+                    <title>Reçu - Growth</title>
+                    <style>
+                        @page {
+                            size: ${includePhoto ? 'A4 portrait' : '80mm auto'};
+                            margin: ${includePhoto ? '12mm' : '4mm'};
+                        }
+                        body {
+                            margin: 0;
+                            padding: 0;
+                            background: #ffffff;
+                            font-family: 'Courier New', Courier, monospace;
+                            color: #0f172a;
+                            font-size: 11.5px;
+                            line-height: 1.35;
+                        }
+                        .wrap { max-width: ${includePhoto ? '540px' : '100%'}; margin: 0 auto; }
+                        .ticket { border: 1px dashed #94a3b8; border-radius: 6px; padding: 12px; background: #ffffff; box-sizing: border-box; }
+                        .photo-block { margin-top: 12px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; text-align: center; page-break-inside: avoid; }
+                        .photo-title { font-size: 10px; font-weight: 800; color: #475569; margin-bottom: 6px; }
+                        .photo-block img { max-width: 100%; max-height: 520px; object-fit: contain; }
+                        .ligne-box { margin-top: 10px; border: 1px solid #a7f3d0; background: #ecfdf5; border-radius: 8px; padding: 8px 10px; font-size: 10.5px; }
+                        .ligne-title { font-size: 9.5px; font-weight: 800; color: #065f46; margin-bottom: 3px; }
+                        .text-center { text-align: center; }
+                        .text-right { text-align: right; }
+                        .pb-3 { padding-bottom: 8px; }
+                        .pt-3 { padding-top: 8px; }
+                        .py-3 { padding-top: 8px; padding-bottom: 8px; }
+                        .border-b { border-bottom: 1px dashed #94a3b8; }
+                        .font-black { font-weight: 900; }
+                        .font-bold { font-weight: 700; }
+                        .font-semibold { font-weight: 600; }
+                        .uppercase { text-transform: uppercase; }
+                        .text-xl { font-size: 16px; }
+                        .text-lg { font-size: 15px; }
+                        .text-sm { font-size: 13px; }
+                        .text-xs { font-size: 11px; }
+                        .flex { display: flex; }
+                        .justify-center { justify-content: center; }
+                        .justify-between { justify-content: space-between; }
+                        .space-y-1\\.5 > * + * { margin-top: 4px; }
+                        .space-y-2 > * + * { margin-top: 6px; }
+                        .hidden { display: none !important; }
+                    </style>
+                </head>
+                <body>
+                    <div class="wrap">
+                        <div class="ticket">${ticketEl.innerHTML}</div>
+                        ${ligneHtml}
+                        ${photoHtml}
+                    </div>
+                </body>
+                </html>
+            `;
+
+            // 1. Impression silencieuse directe dans le .exe Electron
+            if (!includePhoto && window.GrowthDesktop && typeof window.GrowthDesktop.printSilentReceipt === 'function') {
+                window.GrowthDesktop.printSilentReceipt(fullPrintHtml).then((res) => {
+                    if (!res || !res.ok) {
+                        // Repli dialogue standard si imprimante non prête
+                        _fallbackPrintFrame(fullPrintHtml, includePhoto);
+                    }
+                }).catch(() => _fallbackPrintFrame(fullPrintHtml, includePhoto));
+                return;
+            }
+
+            // 2. Android / iPhone / Navigateur Web : impression directe ou dialogue natif (AirPrint iOS / Android Print)
+            _fallbackPrintFrame(fullPrintHtml, includePhoto);
+        }
+
+        function _fallbackPrintFrame(fullPrintHtml, includePhoto) {
             const printFrame = document.createElement('iframe');
             printFrame.style.position = 'fixed';
             printFrame.style.right = '0';
@@ -5821,118 +5896,7 @@
 
             const doc = printFrame.contentWindow.document;
             doc.open();
-            doc.write(`
-                <!DOCTYPE html>
-                <html lang="fr">
-                <head>
-                    <meta charset="UTF-8">
-                    <title>Pièce Justificative - Growth</title>
-                    <style>
-                        @page {
-                            size: ${includePhoto ? 'A4 portrait' : '80mm auto'};
-                            margin: ${includePhoto ? '12mm' : '5mm'};
-                        }
-                        body {
-                            margin: 0;
-                            padding: 0;
-                            background: #ffffff;
-                            font-family: 'Courier New', Courier, monospace;
-                            color: #0f172a;
-                            font-size: 11.5px;
-                            line-height: 1.35;
-                        }
-                        .wrap {
-                            max-width: ${includePhoto ? '540px' : '100%'};
-                            margin: 0 auto;
-                        }
-                        .ticket {
-                            border: 1px dashed #94a3b8;
-                            border-radius: 8px;
-                            padding: 14px;
-                            background: #ffffff;
-                            box-sizing: border-box;
-                        }
-                        .photo-block {
-                            margin-top: 14px;
-                            border: 1px solid #cbd5e1;
-                            border-radius: 10px;
-                            padding: 10px;
-                            text-align: center;
-                            page-break-inside: avoid;
-                        }
-                        .photo-title {
-                            font-size: 10px;
-                            font-weight: 800;
-                            color: #475569;
-                            letter-spacing: 0.06em;
-                            margin-bottom: 8px;
-                        }
-                        .photo-block img {
-                            max-width: 100%;
-                            max-height: 520px;
-                            object-fit: contain;
-                            border-radius: 6px;
-                        }
-                        .ligne-box {
-                            margin-top: 10px;
-                            border: 1px solid #a7f3d0;
-                            background: #ecfdf5;
-                            border-radius: 8px;
-                            padding: 8px 10px;
-                            font-size: 10.5px;
-                        }
-                        .ligne-title {
-                            font-size: 9.5px;
-                            font-weight: 800;
-                            color: #065f46;
-                            margin-bottom: 3px;
-                        }
-                        .text-center { text-align: center; }
-                        .pb-3 { padding-bottom: 8px; }
-                        .pt-3 { padding-top: 8px; }
-                        .py-3 { padding-top: 8px; padding-bottom: 8px; }
-                        .border-b { border-bottom: 1px dashed #cbd5e1; }
-                        .border-t { border-top: 1px solid #e2e8f0; }
-                        .font-black { font-weight: 900; }
-                        .font-bold { font-weight: 700; }
-                        .font-semibold { font-weight: 600; }
-                        .uppercase { text-transform: uppercase; }
-                        .text-sm { font-size: 13px; }
-                        .text-xs { font-size: 11px; }
-                        .text-lg { font-size: 16px; }
-                        .text-slate-900 { color: #0f172a; }
-                        .text-slate-800 { color: #1e293b; }
-                        .text-slate-700 { color: #334155; }
-                        .text-slate-600 { color: #475569; }
-                        .text-slate-500 { color: #64748b; }
-                        .text-slate-400 { color: #94a3b8; }
-                        .text-teal-800 { color: #115e59; }
-                        .text-emerald-700 { color: #047857; }
-                        .flex { display: flex; }
-                        .justify-between { justify-content: space-between; }
-                        .items-center { align-items: center; }
-                        .items-start { align-items: flex-start; }
-                        .space-y-0\\.5 > * + * { margin-top: 2px; }
-                        .space-y-2 > * + * { margin-top: 6px; }
-                        .pme-hidden-by-chat {
-            display: none !important;
-        }
-        #appChatWheelScroller::-webkit-scrollbar {
-            display: none;
-        }
-    </style>
-                </head>
-                <body>
-                    <div class="wrap">
-                        <div class="ticket">
-                            ${ticketEl.innerHTML}
-                        </div>
-                        ${ligneHtml}
-                        ${photoHtml}
-                    </div>
-                </body>
-                </html>
-            `);
+            doc.write(fullPrintHtml);
             doc.close();
 
             let printed = false;
@@ -13333,38 +13297,60 @@
         </div>
     </div>
 
-    <!-- CARTE DE PREUVE INSTANTANÉE WAVE-STYLE (#gvlProofTicket) -->
+    <!-- SCÈNE VIVANTE 8 PILIERS (#gvlProofTicket) : Orbe Orange à gauche + Carte Vivante animée à droite -->
     <div id="gvlProofTicket"
-        class="hidden fixed left-1/2 -translate-x-1/2 z-[220] w-[92vw] max-w-md rounded-2xl bg-[#110f10]/95 border-2 border-emerald-500/80 px-4 py-3.5 text-white shadow-2xl backdrop-blur-md transition-all duration-300 translate-y-4 opacity-0"
+        class="hidden fixed left-1/2 -translate-x-1/2 z-[220] w-[94vw] max-w-lg rounded-2xl bg-[#110f10]/95 border-2 border-[#ea580c]/85 p-3.5 text-white shadow-2xl backdrop-blur-md transition-all duration-300 translate-y-4 opacity-0"
         style="bottom: calc(env(safe-area-inset-bottom, 0px) + 104px);"
         ontouchstart="if(window._gvlProofPause)window._gvlProofPause(true)"
         ontouchend="if(window._gvlProofPause)window._gvlProofPause(false)"
         onmouseenter="if(window._gvlProofPause)window._gvlProofPause(true)"
         onmouseleave="if(window._gvlProofPause)window._gvlProofPause(false)">
-        <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2 mb-1">
-                    <span id="gvlProofPicto" class="hidden"></span>
-                    <span id="gvlProofItem" class="text-xs font-bold text-white/95 truncate">Opération enregistrée</span>
-                    <span id="gvlProofCanal" class="ml-auto shrink-0 inline-flex items-center px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold text-white">Espèces</span>
+        <div class="flex items-stretch gap-3">
+            <!-- Colonne gauche : Orbe Orange Growth Live animé -->
+            <div class="w-20 sm:w-24 shrink-0 rounded-xl bg-gradient-to-b from-[#ea580c]/20 to-[#110f10] border border-[#ea580c]/40 flex flex-col items-center justify-center p-2 text-center gap-1.5">
+                <div class="relative w-11 h-11 flex items-center justify-center">
+                    <span class="absolute inset-0 rounded-full bg-[#ea580c]/30 animate-ping"></span>
+                    <span class="relative w-9 h-9 rounded-full bg-gradient-to-br from-[#fb923c] to-[#c2410c] shadow-lg flex items-center justify-center text-white text-xs">
+                        <i id="gvlLivingOrbIcon" class="fa-solid fa-wave-square"></i>
+                    </span>
                 </div>
-                <p id="gvlProofAmount" class="text-2xl font-black tracking-tight leading-none text-white">+0 FCFA</p>
-                <p id="gvlProofImpact" class="hidden mt-1.5 text-[11px] font-medium text-emerald-300 truncate"></p>
+                <span id="gvlLivingPillarTag" class="text-[9px] font-black uppercase tracking-wider text-[#fed7aa] leading-tight">Growth Live</span>
             </div>
-        </div>
-        <div class="mt-3 pt-2.5 border-t border-white/10 flex items-center gap-2">
-            <button type="button" id="gvlProofUndoBtn" onclick="annulerDerniereActionLive()"
-                class="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold active:scale-95 transition cursor-pointer">
-                Annuler
-            </button>
-            <button type="button" id="gvlProofRecuBtn" onclick="demanderRecuDerniereActionLive()"
-                class="flex-1 py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold active:scale-95 transition cursor-pointer">
-                Reçu
-            </button>
-            <button type="button" id="gvlProofVoirBtn" onclick="voirOngletDerniereActionLive()"
-                class="flex-1 py-1.5 px-2.5 rounded-xl bg-white text-[#110f10] hover:bg-white/90 text-[11px] font-black active:scale-95 transition cursor-pointer">
-                Voir →
-            </button>
+
+            <!-- Colonne droite : Carte Vivante métier en direct -->
+            <div class="min-w-0 flex-1 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center gap-2 mb-1">
+                        <span id="gvlProofPicto" class="hidden"></span>
+                        <span id="gvlProofItem" class="text-xs font-extrabold text-white truncate">Opération enregistrée</span>
+                        <span id="gvlProofCanal" class="ml-auto shrink-0 inline-flex items-center px-2 py-0.5 rounded-full bg-[#ea580c]/25 border border-[#fb923c]/40 text-[10px] font-bold text-[#fed7aa]">Espèces</span>
+                    </div>
+                    <p id="gvlProofAmount" class="text-xl sm:text-2xl font-black tracking-tight leading-none text-white">+0 FCFA</p>
+                    <p id="gvlProofImpact" class="hidden mt-1.5 text-[11px] font-semibold text-emerald-300 truncate"></p>
+
+                    <!-- Détail animé spécifique au pilier (Stock -1, Frais 631, Transfert 585, Crédit/Dette 411/401) -->
+                    <div id="gvlLivingDetailBox" class="hidden mt-2 rounded-xl bg-white/5 border border-white/10 p-2 text-[11px] space-y-1.5"></div>
+                </div>
+
+                <div class="mt-2.5 pt-2 border-t border-white/10 flex flex-wrap items-center gap-1.5">
+                    <button type="button" id="gvlProofUndoBtn" onclick="annulerDerniereActionLive()"
+                        class="py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-[10.5px] font-bold active:scale-95 transition cursor-pointer">
+                        Annuler
+                    </button>
+                    <button type="button" id="gvlProofRecuBtn" onclick="demanderRecuDerniereActionLive()"
+                        class="py-1.5 px-2.5 rounded-xl bg-[#ea580c] hover:bg-[#c2410c] text-white text-[10.5px] font-bold active:scale-95 transition cursor-pointer">
+                        Reçu
+                    </button>
+                    <button type="button" id="gvlProofPrintBtn" onclick="if(window._gvlPrintLastReceipt)window._gvlPrintLastReceipt()"
+                        class="hidden py-1.5 px-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[10.5px] font-bold active:scale-95 transition cursor-pointer">
+                        Imprimer
+                    </button>
+                    <button type="button" id="gvlProofVoirBtn" onclick="voirOngletDerniereActionLive()"
+                        class="ml-auto py-1.5 px-3 rounded-xl bg-white text-[#110f10] hover:bg-white/90 text-[10.5px] font-black active:scale-95 transition cursor-pointer">
+                        Voir →
+                    </button>
+                </div>
+            </div>
         </div>
         <input id="gvlJustifCamInput" type="file" accept="image/*" capture="environment" class="hidden"
             onchange="window._gvlUploadJustificatif && window._gvlUploadJustificatif(this)">
@@ -15400,38 +15386,119 @@
                 const isDep = (typ === 'depense' || typ === 'sortie');
                 const isCred = (typ === 'carnet' || typ === 'credit' || typ === 'dette');
                 const isImmo = (typ === 'immobilisation' || typ === 'immo');
-                tk.classList.remove('border-emerald-500/80', 'border-rose-500/80', 'border-amber-500/80', 'border-indigo-500/80');
-                tk.classList.add(isImmo ? 'border-indigo-500/80' : (isDep ? 'border-rose-500/80' : (isCred ? 'border-amber-500/80' : 'border-emerald-500/80')));
+                const isTr = (typ === 'transfert');
+                const isStk = (typ === 'stock' || typ === 'vente');
 
-                const itemStr = String(msg.item_name || msg.libelle || 'Opération enregistrée');
+                tk.classList.remove('border-emerald-500/80', 'border-rose-500/80', 'border-amber-500/80', 'border-indigo-500/80', 'border-[#ea580c]/85', 'max-w-lg', 'max-w-xl');
+                tk.classList.add(isCred ? 'max-w-xl' : 'max-w-lg');
+                tk.classList.add(isImmo ? 'border-indigo-500/80' : (isDep ? 'border-rose-500/80' : (isCred ? 'border-amber-500/80' : 'border-[#ea580c]/85')));
+
+                const tagEl = document.getElementById('gvlLivingPillarTag');
+                const orbIc = document.getElementById('gvlLivingOrbIcon');
+                if (tagEl && orbIc) {
+                    if (isCred) { tagEl.textContent = 'Carnet 411/401'; orbIc.className = 'fa-solid fa-handshake'; }
+                    else if (isImmo) { tagEl.textContent = 'Immo 2xx'; orbIc.className = 'fa-solid fa-building'; }
+                    else if (isTr) { tagEl.textContent = 'Virement 585'; orbIc.className = 'fa-solid fa-arrows-left-right'; }
+                    else if (isDep) { tagEl.textContent = 'Charge 6xx'; orbIc.className = 'fa-solid fa-receipt'; }
+                    else if (typ === 'stock') { tagEl.textContent = 'Stock'; orbIc.className = 'fa-solid fa-boxes-stacked'; }
+                    else { tagEl.textContent = 'Vente & Stock'; orbIc.className = 'fa-solid fa-cash-register'; }
+                }
+
+                const itemStr = String(msg.item_name || msg.title || msg.libelle || 'Opération enregistrée');
                 document.getElementById('gvlProofPicto').textContent = '';
                 document.getElementById('gvlProofItem').textContent = itemStr;
                 document.getElementById('gvlProofCanal').textContent = String(msg.channel || msg.canal || msg.source_paiement || (msg.target_tab || 'Journal')).replace(/_/g, ' ');
 
-                const mntNum = Number(msg.amount || 0);
+                const mntNum = Number(msg.amount || msg.amount_fcfa || 0);
                 const mntFmt = mntNum > 0 ? `${isDep ? '-' : '+'}${Math.round(mntNum).toLocaleString('fr-FR')} FCFA` : 'Enregistré';
                 document.getElementById('gvlProofAmount').textContent = mntFmt;
 
                 const impEl = document.getElementById('gvlProofImpact');
-                const impTxt = msg.stock_impact || msg.stock_summary || msg.impact || (msg.target_tab === 'stock' ? 'Stock mis à jour' : '');
+                const impTxt = msg.stock_impact || msg.stock_summary || msg.impact || '';
                 if (impEl) {
                     if (impTxt) { impEl.textContent = impTxt; impEl.classList.remove('hidden'); }
                     else { impEl.classList.add('hidden'); }
                 }
+
+                // Corps vivant adapté à chacun des 8 piliers
+                const detBox = document.getElementById('gvlLivingDetailBox');
+                if (detBox) {
+                    let detHtml = '';
+                    if (isStk && msg.stock_before !== undefined && msg.stock_before !== null && msg.stock_after !== undefined && msg.stock_after !== null) {
+                        const sb = Number(msg.stock_before), sa = Number(msg.stock_after), sd = Number(msg.stock_delta || 0);
+                        const su = String(msg.stock_unite || '');
+                        detHtml += `<div class="flex items-center justify-between gap-2">
+                            <span class="text-white/75">Stock <strong class="text-white">${String(msg.produit || '')}</strong></span>
+                            <span class="font-mono font-black text-xs"><span class="text-white/60">${sb}</span> <span class="text-rose-400">-${sd}</span> → <span class="text-emerald-300">${sa} ${su}</span></span>
+                        </div>`;
+                    }
+                    if (Number(msg.fee_fcfa || 0) > 0) {
+                        detHtml += `<div class="flex items-center justify-between text-[10.5px]">
+                            <span class="text-amber-300">Frais 631 : -${Math.round(Number(msg.fee_fcfa)).toLocaleString('fr-FR')} F</span>
+                            <span class="text-emerald-300 font-bold">Net : ${Math.round(Number(msg.net_fcfa || mntNum)).toLocaleString('fr-FR')} F</span>
+                        </div>`;
+                    }
+                    if (isTr && msg.source_canal && msg.dest_canal) {
+                        detHtml += `<div class="flex items-center justify-between font-bold">
+                            <span class="text-rose-300">${String(msg.source_canal).replace(/_/g, ' ')} (-${Math.round(mntNum).toLocaleString('fr-FR')} F)</span>
+                            <i class="fa-solid fa-arrow-right text-[#fb923c]"></i>
+                            <span class="text-emerald-300">${String(msg.dest_canal).replace(/_/g, ' ')} (+${Math.round(Number(msg.net_fcfa || mntNum)).toLocaleString('fr-FR')} F)</span>
+                        </div>`;
+                    }
+                    if (isCred && msg.tiers_nom) {
+                        const initM = Number(msg.montant_initial || mntNum || 0);
+                        const payeM = Number(msg.montant_paye || 0);
+                        const restM = Number(msg.montant_restant ?? Math.max(0, initM - payeM));
+                        const pct = initM > 0 ? Math.min(100, Math.round((payeM / initM) * 100)) : 0;
+                        detHtml += `<div class="space-y-1.5">
+                            <div class="flex items-center justify-between"><span class="font-extrabold text-white">${String(msg.tiers_nom)}</span><span class="text-[10px] text-[#fed7aa]">${pct}% réglé</span></div>
+                            <div class="grid grid-cols-3 gap-1.5 text-[10px]">
+                                <div class="rounded-lg bg-white/5 px-2 py-1"><div class="text-white/55">Total</div><div class="font-bold">${initM.toLocaleString('fr-FR')} F</div></div>
+                                <div class="rounded-lg bg-emerald-500/15 px-2 py-1"><div class="text-emerald-300">Payé</div><div class="font-bold text-emerald-200">${payeM.toLocaleString('fr-FR')} F</div></div>
+                                <div class="rounded-lg bg-rose-500/15 px-2 py-1"><div class="text-rose-300">Reste</div><div class="font-bold text-rose-200">${restM.toLocaleString('fr-FR')} F</div></div>
+                            </div>
+                            <div class="h-1.5 w-full rounded-full bg-white/10 overflow-hidden"><div class="h-full bg-emerald-400 transition-all duration-500" style="width:${pct}%"></div></div>
+                        </div>`;
+                    }
+                    if (detHtml) { detBox.innerHTML = detHtml; detBox.classList.remove('hidden'); }
+                    else { detBox.innerHTML = ''; detBox.classList.add('hidden'); }
+                }
+
                 const undoBtn = document.getElementById('gvlProofUndoBtn');
                 if (undoBtn) { undoBtn.disabled = false; undoBtn.textContent = 'Annuler'; }
                 const recuBtn = document.getElementById('gvlProofRecuBtn');
+                const printBtn = document.getElementById('gvlProofPrintBtn');
+                const canReceipt = Boolean(msg.receipt || msg.allow_receipt || (!isDep && !isImmo && !isTr && typ !== 'stock'));
                 if (recuBtn) {
                     recuBtn.disabled = false;
                     recuBtn.textContent = 'Reçu';
-                    recuBtn.classList.toggle('hidden', isDep || isImmo);
+                    recuBtn.classList.toggle('hidden', !canReceipt);
+                }
+                if (printBtn) {
+                    printBtn.classList.toggle('hidden', !canReceipt);
                 }
                 const voirBtn = document.getElementById('gvlProofVoirBtn');
                 if (voirBtn) {
-                    voirBtn.textContent = isImmo ? 'Immobilisations →' : 'Voir →';
+                    voirBtn.textContent = isImmo ? 'Immobilisations →' : (isCred ? 'Carnets →' : 'Voir →');
                 }
                 const justifBar = document.getElementById('gvlProofJustifBar');
                 if (justifBar) justifBar.classList.add('hidden');
+
+                window._gvlPrintLastReceipt = () => {
+                    const r = msg.receipt || {
+                        ref: 'REC-LIVE',
+                        libelle: itemStr,
+                        montant: `${Math.round(mntNum)} FCFA`,
+                        date: '',
+                        compte: isCred ? '411' : '701',
+                        tiers: msg.tiers_nom || '',
+                        source: msg.channel || '',
+                    };
+                    if (typeof ouvrirPieceComptableModal === 'function') {
+                        ouvrirPieceComptableModal(r.ref, r.libelle, r.montant, r.date, r.compte, r.tiers, '', r.source, '', '', '');
+                        setTimeout(() => { try { imprimerTicketSeul(); } catch (_) { } }, 300);
+                    }
+                };
 
                 clearTimeout(window._gvlProofTimer);
                 clearTimeout(window._gvlProofHideCssTimer);
@@ -15447,7 +15514,7 @@
                         if (window._gvlProofPaused) return;
                         tk.classList.add('translate-y-4', 'opacity-0');
                         window._gvlProofHideCssTimer = setTimeout(() => tk.classList.add('hidden'), 300);
-                    }, (isDep || Boolean(msg.require_justificatif)) ? 14000 : 6000);
+                    }, (isDep || Boolean(msg.require_justificatif)) ? 14000 : 8000);
                 };
                 window._gvlProofPause = (p) => {
                     window._gvlProofPaused = Boolean(p);
