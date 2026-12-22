@@ -13314,9 +13314,10 @@
         class="hidden fixed z-[185] pointer-events-auto rounded-2xl overflow-hidden shadow-[0_24px_60px_rgba(17,15,16,0.42)] ring-4 ring-[#ea580c] bg-white transition-transform duration-300 scale-[1.03]"></div>
     <button type="button" id="growthSpotlightCloseBtn"
         onclick="window._clearGrowthSpotlight && window._clearGrowthSpotlight()"
-        class="hidden fixed top-4 right-4 z-[195] w-10 h-10 rounded-full bg-[#110f10] hover:bg-[#c2410c] text-white border border-white/25 shadow-2xl items-center justify-center cursor-pointer transition"
+        class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-[230] px-4 py-2 rounded-full bg-[#110f10] hover:bg-[#c2410c] text-white border border-white/25 shadow-2xl items-center gap-2 text-xs font-extrabold cursor-pointer transition"
         title="Fermer la mise en avant">
-        <i class="fa-solid fa-xmark text-base"></i>
+        <i class="fa-solid fa-xmark text-sm"></i>
+        <span>Fermer</span>
     </button>
 
     <!-- SCÈNE VIVANTE 8 PILIERS (#gvlProofTicket) : Orbe Orange à gauche + Carte Vivante animée à droite -->
@@ -15964,7 +15965,15 @@
                         const q = String(msg.spotlight_query || msg.channel || msg.title || '').toLowerCase().trim();
                         const allCards = Array.from(wrap.querySelectorAll('.etats-kpi-card, .kpi-card, [data-card-key], .rounded-2xl, .rounded-3xl'))
                             .filter(c => c.offsetParent !== null && c.getBoundingClientRect().width > 80 && !c.querySelector('.rounded-2xl'));
-                        const match = q ? allCards.find(c => (c.textContent || '').toLowerCase().includes(q)) : null;
+                        let match = null;
+                        if (q) {
+                            const has = (c, re) => re.test((c.textContent || '').toLowerCase());
+                            if (/\b(orange|om)\b/.test(q)) match = allCards.find(c => has(c, /\b(orange|om)\b/));
+                            else if (/\bwave\b/.test(q)) match = allCards.find(c => has(c, /\bwave\b/));
+                            else if (/\b(espec|espece|espèces|cash|caisse)\b/.test(q)) match = allCards.find(c => has(c, /\b(espèces|especes|caisse)\b/));
+                            else if (/\bbanq/.test(q)) match = allCards.find(c => has(c, /\bbanque\b/));
+                            if (!match) match = allCards.find(c => (c.textContent || '').toLowerCase().includes(q));
+                        }
                         activateSpotlight(match || allCards[0]);
                     }, 220);
                     return;
