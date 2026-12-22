@@ -1226,6 +1226,27 @@ def get_onboarding_state(phone: str, force_db: bool = False) -> dict:
 _ONBOARDING_UPDATE_LOCK = __import__("threading").RLock()
 
 
+def _find_entreprise_row_for_onboarding(sp, clean_p: str):
+    """Trouve la ligne entreprises dans Supabase même si l'indicatif (+221) diffère ou si le numéro est dans donnees_onboarding."""
+    res = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{clean_p}%").limit(1).execute()
+    if res.data:
+        return res.data[0]
+    if len(clean_p) >= 9:
+        res_9 = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{clean_p[-9:]}%").limit(1).execute()
+        if res_9.data:
+            return res_9.data[0]
+    try:
+        res_d = sp.table("entreprises").select("id, donnees_onboarding").ilike("donnees_onboarding::text", f"%{clean_p}%").limit(1).execute()
+        if res_d.data:
+            return res_d.data[0]
+    except Exception:
+        pass
+    ent_fb = get_entreprise_by_phone_resilient(clean_p, force_remote=True)
+    if ent_fb and ent_fb.get("id"):
+        return {"id": ent_fb["id"], "donnees_onboarding": ent_fb.get("donnees_onboarding") or {}}
+    return None
+
+
 def update_onboarding_state_batch(phone: str, updates: dict):
     """Met à jour atomiquement plusieurs clés d'onboarding/stock en RAM, disque et Supabase."""
     if not isinstance(updates, dict) or not updates:
@@ -1242,10 +1263,10 @@ def update_onboarding_state_batch(phone: str, updates: dict):
         sp = get_supabase()
         if sp:
             try:
-                res = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{clean_p}%").limit(1).execute()
-                if res.data and len(res.data) > 0:
-                    ent_id = res.data[0]["id"]
-                    current_donnees = res.data[0].get("donnees_onboarding") or {}
+                row = _find_entreprise_row_for_onboarding(sp, clean_p)
+                if row:
+                    ent_id = row["id"]
+                    current_donnees = row.get("donnees_onboarding") or {}
                     if isinstance(current_donnees, str):
                         try:
                             current_donnees = json.loads(current_donnees)
@@ -1280,10 +1301,15 @@ def update_onboarding_state(phone: str, key: str, value):
         sp = get_supabase()
         if sp:
             try:
-                res = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{clean_p}%").limit(1).execute()
-                if res.data and len(res.data) > 0:
-                    ent_id = res.data[0]["id"]
-                    current_donnees = res.data[0].get("donnees_onboarding") or {}
+                row = _find_entreprise_row_for_onboarding(sp, clean_p)
+                if row:
+                    ent_id = row["id"]
+                    current_donnees = row.get("donnees_onboarding") or {}
+                    if isinstance(current_donnees, str):
+                        try:
+                            current_donnees = json.loads(current_donnees)
+                        except Exception:
+                            current_donnees = {}
                     current_donnees[key] = value
                     payload = {"donnees_onboarding": current_donnees}
                     if key == "nom_entreprise":

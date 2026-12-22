@@ -1185,6 +1185,7 @@ def verifier_garde_fou_stock_vente(
                 if q_brut is not None:
                     items_a_verifier.append((art, float(q_brut), u_m))
 
+    ok_info: Optional[Dict[str, Any]] = None
     for art, q_brut, u_v in items_a_verifier:
         delta_stk, eq_lbl, conv_ok = _convertir_quantite_vers_unite_stock(art, q_brut, u_v)
         if not conv_ok and u_v:
@@ -1206,7 +1207,14 @@ def verifier_garde_fou_stock_vente(
                 "eq_vente": eq_lbl,
                 "eq_dispo": _formater_equivalent_stock(art),
             }
-    return {"status": "OK"}
+        if ok_info is None:
+            ok_info = {
+                "produit": art.get("produit"),
+                "disponible": _clean_float_display(q_avant),
+                "demande": _clean_float_display(delta_stk),
+                "unite": art.get("unite") or "unité",
+            }
+    return {"status": "OK", **(ok_info or {})}
 
 
 def deduire_stock_sur_vente_texte(
