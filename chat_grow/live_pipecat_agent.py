@@ -2761,6 +2761,11 @@ async def run_gemini_native_live_session(
             return bool(re.search(r"\b(?:especes|espèces|espece|espèce|cash|liquide|xaalis|main\s+a\s+main)\b", txt_ch))
         if s_u == "CAISSE_EXTERIEURE":
             return bool(re.search(r"\b(?:exterieur|extérieure|dehors|autre\s+caisse|perso|personnelle)\b", txt_ch))
+        if s_u.startswith("CUSTOM_"):
+            ck = s_u[7:].lower()
+            cmap = (live_ob_cache.get("state") or {}).get("canaux_tresorerie_custom") or {}
+            lbl_c = str((cmap.get(ck) or {}).get("label") or ck).lower()
+            return (ck in txt_ch) or (lbl_c in txt_ch)
         return True
     resume_handle: Optional[str] = None
     client_disconnected = False
@@ -3098,6 +3103,14 @@ async def run_gemini_native_live_session(
                                                     "ESPECES": "ESPECES", "ESPÈCES": "ESPECES", "CASH": "ESPECES", "BANQUE": "BANQUE",
                                                 }
                                                 src_v = src_map.get(mode_raw, "")
+                                                if not src_v and mode_raw:
+                                                    _ob_cv = live_ob_cache.get("state") or {}
+                                                    _cmap_v = _ob_cv.get("canaux_tresorerie_custom") if isinstance(_ob_cv, dict) else {}
+                                                    if isinstance(_cmap_v, dict) and _cmap_v:
+                                                        _cand_kv = re.sub(r"[^a-z0-9_]", "_", mode_raw.lower()).strip("_")
+                                                        if _cand_kv in _cmap_v or any(mode_raw.lower() in str((v or {}).get("label") or "").lower() for v in _cmap_v.values()):
+                                                            _matched_kv = _cand_kv if _cand_kv in _cmap_v else next(k for k, v in _cmap_v.items() if mode_raw.lower() in str((v or {}).get("label") or "").lower())
+                                                            src_v = f"CUSTOM_{_matched_kv.upper()}"
                                                 if src_v and not awaiting_channel_clarification and not _user_explicitly_named_channel(src_v):
                                                     await asyncio.sleep(0.45)
                                                 _ch_ok_v = bool(src_v) and (
@@ -3237,18 +3250,24 @@ async def run_gemini_native_live_session(
                                                 soldes_s = live_ob_cache.get("soldes")
                                                 txs_s = live_ob_cache.get("txs")
                                                 if not isinstance(soldes_s, dict) or txs_s is None:
-                                                    _, txs_s = await _get_live_ob_and_txs()
-                                                    soldes_s = calculer_soldes_canaux_smt(txs_s)
+                                                    _ob_cs, txs_s = await _get_live_ob_and_txs()
+                                                    soldes_s = calculer_soldes_canaux_smt(
+                                                        txs_s,
+                                                        soldes_initiaux=(_ob_cs or {}).get("soldes_initiaux_canaux"),
+                                                        custom_channels=(_ob_cs or {}).get("canaux_tresorerie_custom"),
+                                                    )
                                                     live_ob_cache["soldes"] = soldes_s
                                                 today_str = datetime.now().strftime("%Y-%m-%d")
                                                 v_jour = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in (txs_s or []) if str(t.get("date_operation") or "")[:10] == today_str and str(t.get("type_flux") or "").upper() == "ENTREE")
                                                 d_jour = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in (txs_s or []) if str(t.get("date_operation") or "")[:10] == today_str and str(t.get("type_flux") or "").upper() == "SORTIE")
+                                                _cust_parts = [f"{c.get('label')}: {int(c.get('solde') or 0)} francs" for c in (soldes_s.get("custom_channels") or [])]
+                                                _cust_txt = (", " + ", ".join(_cust_parts)) if _cust_parts else ""
                                                 rep = (
                                                     f"Trésorerie totale : {int(soldes_s.get('total_tresorerie', 0))} francs. "
                                                     f"Caisse espèces : {int(soldes_s.get('caisse_571', 0))} francs, "
                                                     f"Wave Business : {int(soldes_s.get('wave_5212', 0))} francs, "
                                                     f"OM Business : {int(soldes_s.get('orange_5213', 0))} francs, "
-                                                    f"Banque : {int(soldes_s.get('banque_5211', 0))} francs. "
+                                                    f"Banque : {int(soldes_s.get('banque_5211', 0))} francs{_cust_txt}. "
                                                     f"Aujourd'hui : {v_jour} francs de ventes et {d_jour} francs de dépenses."
                                                 )
                                             except Exception as e_cs:
@@ -3272,6 +3291,14 @@ async def run_gemini_native_live_session(
                                                     "EXTERIEURE": "CAISSE_EXTERIEURE", "EXTERIEUR": "CAISSE_EXTERIEURE",
                                                 }
                                                 src_d = src_map_d.get(mode_raw_d, "")
+                                                if not src_d and mode_raw_d:
+                                                    _ob_cd = live_ob_cache.get("state") or {}
+                                                    _cmap_d = _ob_cd.get("canaux_tresorerie_custom") if isinstance(_ob_cd, dict) else {}
+                                                    if isinstance(_cmap_d, dict) and _cmap_d:
+                                                        _cand_kd = re.sub(r"[^a-z0-9_]", "_", mode_raw_d.lower()).strip("_")
+                                                        if _cand_kd in _cmap_d or any(mode_raw_d.lower() in str((v or {}).get("label") or "").lower() for v in _cmap_d.values()):
+                                                            _matched_kd = _cand_kd if _cand_kd in _cmap_d else next(k for k, v in _cmap_d.items() if mode_raw_d.lower() in str((v or {}).get("label") or "").lower())
+                                                            src_d = f"CUSTOM_{_matched_kd.upper()}"
                                                 is_caisse_ext = (src_d == "CAISSE_EXTERIEURE") or (dep_treso_arg is False)
                                                 if (not is_caisse_ext) and src_d and not awaiting_channel_clarification and not _user_explicitly_named_channel(src_d):
                                                     await asyncio.sleep(0.45)
@@ -3296,7 +3323,7 @@ async def run_gemini_native_live_session(
                                                         f"Avant d'enregistrer ces {mnt_d} francs pour {lib_d}, "
                                                         f"est-ce que cet argent vient de ta trésorerie actuelle sur Growth ({_src_q}) ou d'une caisse extérieure ?"
                                                     )
-                                                elif (not is_caisse_ext) and (src_d not in ("ESPECES", "WAVE", "WAVE_BUSINESS", "ORANGE_MONEY", "ORANGE_BUSINESS", "BANQUE")):
+                                                elif (not is_caisse_ext) and (src_d not in ("ESPECES", "WAVE", "WAVE_BUSINESS", "ORANGE_MONEY", "ORANGE_BUSINESS", "BANQUE") and not src_d.startswith("CUSTOM_")):
                                                     rep = "De quel opérateur ou canal sur Growth dois-je soustraire cette dépense (Espèces, Wave, Orange Money ou Banque) ?"
                                                 else:
                                                     can_save = True
@@ -3847,7 +3874,7 @@ async def run_gemini_native_live_session(
 
                                         elif fc_name == "configurer_canal_ou_solde_direct":
                                             try:
-                                                from chat_grow.database import update_onboarding_state
+                                                from chat_grow.main import update_onboarding_state, invalidate_dashboard_cache
                                                 from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
                                                 nom_c = str(fc_args.get("nom_canal") or "").strip()[:60]
                                                 sol_c = max(0, int(round(float(fc_args.get("solde_initial_fcfa") or 0))))
@@ -3876,9 +3903,12 @@ async def run_gemini_native_live_session(
                                                         async def _persist_std_canal():
                                                             try:
                                                                 await asyncio.to_thread(update_onboarding_state, phone, "soldes_initiaux_canaux", s_init)
-                                                                await _refresh_live_ob_cache()
+                                                                invalidate_dashboard_cache(phone=phone)
                                                             except Exception as e_sc:
                                                                 print(f"[CANAL STD BG ERR] {e_sc}")
+                                                            finally:
+                                                                await _push_ui_ev({"type": "ui_synced", "target_tab": "etats"})
+                                                                asyncio.create_task(_refresh_live_ob_cache())
                                                         asyncio.create_task(_persist_std_canal())
                                                     else:
                                                         lbl_c = nom_c
@@ -3892,9 +3922,12 @@ async def run_gemini_native_live_session(
                                                         async def _persist_cust_canal():
                                                             try:
                                                                 await asyncio.to_thread(update_onboarding_state, phone, "canaux_tresorerie_custom", c_map)
-                                                                await _refresh_live_ob_cache()
+                                                                invalidate_dashboard_cache(phone=phone)
                                                             except Exception as e_cc:
                                                                 print(f"[CANAL CUST BG ERR] {e_cc}")
+                                                            finally:
+                                                                await _push_ui_ev({"type": "ui_synced", "target_tab": "etats"})
+                                                                asyncio.create_task(_refresh_live_ob_cache())
                                                         asyncio.create_task(_persist_cust_canal())
 
                                                     live_ob_cache["soldes"] = calculer_soldes_canaux_smt(
