@@ -3023,11 +3023,8 @@ async def run_gemini_native_live_session(
                                                                     _emit_flow_trace(_rn_key, phone, "supabase_db", "error", "Erreur persistance vente", str(e_psb))
                                                                     print(f"[DIRECT VENTE BG ERR] {e_psb}")
                                                                 finally:
-                                                                    try:
-                                                                        await _refresh_live_ob_cache()
-                                                                    except Exception:
-                                                                        pass
                                                                     await _push_ui_ev({"type": "ui_synced", "target_tab": "journal"})
+                                                                    asyncio.create_task(_refresh_live_ob_cache())
 
                                                             asyncio.create_task(_persist_sale_bg())
                                                             _src_lbl = {
@@ -3228,11 +3225,8 @@ async def run_gemini_native_live_session(
                                                             except Exception as e_pdb:
                                                                 print(f"[DIRECT DEPENSE BG ERR] {e_pdb}")
                                                             finally:
-                                                                try:
-                                                                    await _refresh_live_ob_cache()
-                                                                except Exception:
-                                                                    pass
                                                                 await _push_ui_ev({"type": "ui_synced", "target_tab": "journal"})
+                                                                asyncio.create_task(_refresh_live_ob_cache())
 
                                                         asyncio.create_task(_persist_dep_bg())
                                                         _src_lbl_d = {
@@ -4181,11 +4175,8 @@ async def run_gemini_native_live_session(
                                                             except Exception as e_cbg:
                                                                 print(f"[DIRECT CARNET BG ERR] {e_cbg}")
                                                             finally:
-                                                                try:
-                                                                    await _refresh_live_ob_cache()
-                                                                except Exception:
-                                                                    pass
                                                                 await _push_ui_ev({"type": "ui_synced", "target_tab": "carnets"})
+                                                                asyncio.create_task(_refresh_live_ob_cache())
 
                                                         asyncio.create_task(_persist_carnet_bg())
                                                         lbl_op_fr = {
@@ -4325,11 +4316,8 @@ async def run_gemini_native_live_session(
                                                                 except Exception as e_rbg:
                                                                     print(f"[DIRECT REGL BG ERR] {e_rbg}")
                                                                 finally:
-                                                                    try:
-                                                                        await _refresh_live_ob_cache()
-                                                                    except Exception:
-                                                                        pass
                                                                     await _push_ui_ev({"type": "ui_synced", "target_tab": "carnets"})
+                                                                    asyncio.create_task(_refresh_live_ob_cache())
                                                             asyncio.create_task(_persist_regl_bg())
                                                             rest_txt = "soldé à zéro" if nouv_r == 0 else f"il reste {nouv_r} francs"
                                                             if is_fourn_r:
