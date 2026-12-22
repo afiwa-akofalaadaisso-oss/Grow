@@ -3330,21 +3330,28 @@ async def run_gemini_native_live_session(
                                                     if not is_caisse_ext:
                                                         soldes_d = live_ob_cache.get("soldes")
                                                         if not isinstance(soldes_d, dict):
-                                                            ent_d = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
-                                                            ent_id_d = ent_d.get("id")
-                                                            txs_d = (await asyncio.to_thread(get_transactions_resilient, str(ent_id_d))) if ent_id_d else []
-                                                            soldes_d = calculer_soldes_canaux_smt(txs_d or [])
+                                                            _ob_d, txs_d = await _get_live_ob_and_txs()
+                                                            soldes_d = calculer_soldes_canaux_smt(
+                                                                txs_d or [],
+                                                                soldes_initiaux=(_ob_d or {}).get("soldes_initiaux_canaux"),
+                                                                custom_channels=(_ob_d or {}).get("canaux_tresorerie_custom"),
+                                                            )
                                                             live_ob_cache["soldes"] = soldes_d
                                                         k_map = {
                                                             "ESPECES": "caisse_571",
-                                                            "WAVE": "wave",
-                                                            "WAVE_BUSINESS": "wave",
-                                                            "ORANGE_MONEY": "orange_money",
-                                                            "ORANGE_BUSINESS": "orange_money",
-                                                            "BANQUE": "banque",
+                                                            "WAVE": "wave_5212",
+                                                            "WAVE_BUSINESS": "wave_5212",
+                                                            "ORANGE_MONEY": "orange_5213",
+                                                            "ORANGE_BUSINESS": "orange_5213",
+                                                            "BANQUE": "banque_5211",
                                                         }
-                                                        k_canal = k_map.get(src_d, "caisse_571")
-                                                        solde_canal = int(soldes_d.get(k_canal, 0) or 0)
+                                                        if src_d.startswith("CUSTOM_"):
+                                                            _ck_d = src_d[7:].lower()
+                                                            _cust_d = next((c for c in (soldes_d.get("custom_channels") or []) if str(c.get("key") or "").lower() == _ck_d), None)
+                                                            solde_canal = int((_cust_d or {}).get("solde") or 0)
+                                                        else:
+                                                            k_canal = k_map.get(src_d, "caisse_571")
+                                                            solde_canal = int(soldes_d.get(k_canal, 0) or 0)
                                                         if solde_canal < mnt_d:
                                                             can_save = False
                                                             rep = (
@@ -3352,6 +3359,8 @@ async def run_gemini_native_live_session(
                                                                 f"donc insuffisant pour {mnt_d} francs. "
                                                                 "Est-ce que cette dépense a été payée par une caisse extérieure ?"
                                                             )
+                                                        elif src_d.startswith("CUSTOM_") and _cust_d is not None:
+                                                            _cust_d["solde"] = solde_canal - mnt_d
                                                         else:
                                                             soldes_d[k_canal] = solde_canal - mnt_d
                                                     if can_save:
