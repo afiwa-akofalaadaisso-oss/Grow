@@ -10872,26 +10872,62 @@
                 if (item) window._lastWavePushItem = item;
             };
 
+            function _showGrowthExeDesktopToast(item) {
+                try {
+                    let box = document.getElementById('growthExePushToastBox');
+                    if (!box) {
+                        box = document.createElement('div');
+                        box.id = 'growthExePushToastBox';
+                        box.className = 'fixed top-4 right-4 z-[9999] flex flex-col gap-2 max-w-[340px] pointer-events-none';
+                        document.body.appendChild(box);
+                    }
+                    const card = document.createElement('div');
+                    card.className = 'pointer-events-auto bg-[#110f10] text-white border border-[#ea580c]/60 rounded-2xl px-4 py-3 shadow-2xl flex items-start gap-3 cursor-pointer';
+                    const t = String((item && item.title) || 'Growth PME');
+                    const b = String((item && item.body) || '').slice(0, 160);
+                    card.innerHTML = `<img src="/static/grow_icon_squircle_hd.png?v=12" class="w-8 h-8 rounded-lg shrink-0" alt=""/><div class="min-w-0 flex-1"><div class="text-xs font-extrabold text-[#fb923c] truncate"></div><div class="text-[11.5px] text-slate-200 leading-snug mt-0.5"></div></div>`;
+                    card.querySelector('.text-xs').textContent = t;
+                    card.querySelector('.text-\\[11\\.5px\\]').textContent = b;
+                    card.onclick = () => {
+                        card.remove();
+                        if (typeof window.setActivePmeTopView === 'function') window.setActivePmeTopView((item && item.action && item.action.view) || 'notifications');
+                    };
+                    box.appendChild(card);
+                    setTimeout(() => { try { card.remove(); } catch (_) { } }, 6500);
+                } catch (_) { }
+            }
+
             async function _dispatcheLocalOsPush(item) {
                 try { if (localStorage.getItem('growth_push_enabled') === 'off') return; } catch (_) { }
-                if (!('Notification' in window) || Notification.permission !== 'granted') return;
-                try {
-                    const reg = window._growthSwReg || (await navigator.serviceWorker.getRegistration('/sw.js')) || (await navigator.serviceWorker.ready);
-                    if (reg && typeof reg.showNotification === 'function') {
-                        await reg.showNotification(item.title || 'Growth PME', {
-                            body: (item.body || '').slice(0, 180),
-                            icon: '/static/grow_icon_squircle_hd.png?v=12',
-                            badge: '/static/grow_icon_squircle.png?v=12',
-                            tag: 'growth-' + (item.id || Date.now()),
-                            renotify: true,
-                            vibrate: [160, 80, 160],
-                            data: {
-                                url: '/dashboard?phone=' + encodeURIComponent(_getNotifPhone()) + '&view=' + encodeURIComponent((item.action && item.action.view) || 'notifications'),
-                                action: item.action || null
-                            }
-                        });
+                let shownOs = false;
+                if ('Notification' in window && Notification.permission === 'granted') {
+                    const opts = {
+                        body: (item.body || '').slice(0, 180),
+                        icon: '/static/grow_icon_squircle_hd.png?v=12',
+                        badge: '/static/grow_icon_squircle.png?v=12',
+                        tag: 'growth-' + (item.id || Date.now()),
+                        renotify: true,
+                        vibrate: [160, 80, 160],
+                        data: {
+                            url: '/dashboard?phone=' + encodeURIComponent(_getNotifPhone()) + '&view=' + encodeURIComponent((item.action && item.action.view) || 'notifications'),
+                            action: item.action || null
+                        }
+                    };
+                    try {
+                        const reg = ('serviceWorker' in navigator) ? (window._growthSwReg || (await navigator.serviceWorker.getRegistration('/sw.js'))) : null;
+                        if (reg && typeof reg.showNotification === 'function') {
+                            await reg.showNotification(item.title || 'Growth PME', opts);
+                            shownOs = true;
+                        }
+                    } catch (_) { }
+                    if (!shownOs) {
+                        try {
+                            new Notification(item.title || 'Growth PME', opts);
+                            shownOs = true;
+                        } catch (_) { }
                     }
-                } catch (_) { }
+                }
+                if (!shownOs) _showGrowthExeDesktopToast(item);
             }
 
             window.syncExistingPushSubscription = async function (regPassed) {
