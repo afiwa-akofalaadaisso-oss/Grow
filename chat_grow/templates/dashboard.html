@@ -5723,8 +5723,8 @@
 
             const ticketFooter = document.getElementById('pcTicketFooter');
             if (ticketFooter) {
-                const cabNom = (pme && pme.cabinet_nom) ? pme.cabinet_nom : 'Norme SYSCOHADA';
-                ticketFooter.innerHTML = `Conservation probatoire 10 ans garantie par Growth &bull; ${cabNom}`;
+                ticketFooter.style.display = 'none';
+                ticketFooter.innerHTML = '';
             }
 
             // 6. Affichage de la modale
@@ -5930,18 +5930,15 @@
 
         function _formatRecuText(d) {
             const lines = [
-                `🧾 *REÇU OFFICIEL — ${d.pme}*`,
+                `🧾 *REÇU — ${d.pme}*`,
                 d.nineaRccm ? d.nineaRccm : null,
-                `Réf. : ${d.ref}`,
                 d.date ? `Date : ${d.date}` : null,
                 `------------------------`,
                 `Désignation : ${d.article}`,
                 `Montant réglé : *${d.total}*`,
                 `Mode de paiement : ${d.mode}`,
                 d.refTx ? `Réf. Opérateur : ${d.refTx}` : null,
-                `Statut : ✓ PAYÉ / AUDITÉ (SYSCOHADA)`,
-                `------------------------`,
-                `Généré avec Growth • Conservation 10 ans`
+                `Statut : ✓ PAYÉ / AUDITÉ`
             ].filter(Boolean);
             return lines.join('\n');
         }
@@ -5949,7 +5946,7 @@
         async function _renderTicketToPngBlob(d) {
             const canvas = document.createElement('canvas');
             const W = 720;
-            const H = 640;
+            const H = 600;
             canvas.width = W;
             canvas.height = H;
             const ctx = canvas.getContext('2d');
@@ -5968,13 +5965,13 @@
             ctx.fillText(d.pme.slice(0, 36), W / 2, 70);
             ctx.fillStyle = '#fed7aa';
             ctx.font = 'bold 14px monospace';
-            ctx.fillText('PIÈCE PROBATOIRE • NORME SYSCOHADA', W / 2, 96);
+            ctx.fillText('REÇU CLIENT • GROWTH', W / 2, 96);
 
             ctx.textAlign = 'left';
             ctx.fillStyle = '#475569';
             ctx.font = '15px monospace';
             if (d.nineaRccm) ctx.fillText(d.nineaRccm.slice(0, 62), 52, 146);
-            ctx.fillText(`Réf. : ${d.ref}${d.date ? '   |   ' + d.date : ''}`, 52, 176);
+            if (d.date) ctx.fillText(`Date : ${d.date}`, 52, 176);
 
             ctx.strokeStyle = '#e2e8f0';
             ctx.setLineDash([8, 6]);
@@ -6026,11 +6023,6 @@
             ctx.font = 'bold 18px monospace';
             ctx.textAlign = 'right';
             ctx.fillText('✓ PAYÉ / AUDITÉ', W - 76, 480);
-
-            ctx.textAlign = 'center';
-            ctx.fillStyle = '#64748b';
-            ctx.font = '13px sans-serif';
-            ctx.fillText('Conservation probatoire 10 ans garantie par Growth • Sénégal', W / 2, 575);
 
             return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
         }
@@ -6145,6 +6137,9 @@
                 picked.ligne_releve || '',
                 picked.ref_operateur || ''
             );
+            if (/imprime|imprimer/i.test(txt) && typeof imprimerTicketSeul === 'function') {
+                setTimeout(() => { try { imprimerTicketSeul(); } catch (_) { } }, 350);
+            }
         };
 
         // Modale Changement Téléphone avec Vérification OTP WhatsApp
@@ -15570,6 +15565,9 @@
                         r.ligne_releve || '',
                         r.ref_operateur || ''
                     );
+                    if (msg.auto_print && typeof imprimerTicketSeul === 'function') {
+                        setTimeout(() => { try { imprimerTicketSeul(); } catch (_) { } }, 350);
+                    }
                     return;
                 }
                 _gvlUpdatePointFlash(msg);

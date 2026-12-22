@@ -2694,6 +2694,7 @@ async def run_gemini_native_live_session(
                             properties={
                                 "mot_cle": types.Schema(type=types.Type.STRING, description="Optionnel : nom du client, fournisseur ou produit."),
                                 "type_piece": types.Schema(type=types.Type.STRING, description="Optionnel : VENTE, CREANCE, DETTE, AVANCE ou TOUT."),
+                                "imprimer": types.Schema(type=types.Type.BOOLEAN, description="true si le commerçant demande d'imprimer le reçu tout de suite."),
                             },
                         ),
                         **_nb_kw,
@@ -4578,6 +4579,7 @@ async def run_gemini_native_live_session(
                                                 from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
                                                 kw_rc = str(fc_args.get("mot_cle") or "").strip().lower()
                                                 tp_rc = str(fc_args.get("type_piece") or "TOUT").strip().upper()
+                                                imprimer_rc = bool(fc_args.get("imprimer", False))
                                                 ent_rc = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
                                                 ent_id_rc = str(ent_rc.get("id") or "")
                                                 txs_rc = (await asyncio.to_thread(get_transactions_resilient, ent_id_rc) or []) if ent_id_rc else []
@@ -4605,6 +4607,7 @@ async def run_gemini_native_live_session(
                                                     await _push_ui_ev({
                                                         "type": "ui_action",
                                                         "action_type": "show_receipt",
+                                                        "auto_print": imprimer_rc,
                                                         "title": str(picked_rc.get("libelle") or "Reçu officiel"),
                                                         "amount_fcfa": mnt_rc,
                                                         "channel": str(picked_rc.get("source_paiement") or "Caisse"),
@@ -4623,7 +4626,11 @@ async def run_gemini_native_live_session(
                                                             "ref_operateur": str(picked_rc.get("ref_operateur") or ""),
                                                         },
                                                     })
-                                                    rep = f"Voilà, j'ai affiché le reçu de {mnt_rc} francs sur ton écran. Tu peux l'imprimer ou l'envoyer directement."
+                                                    rep = (
+                                                        f"Voilà, j'ai affiché le reçu de {mnt_rc} francs sur ton écran et lancé l'impression."
+                                                        if imprimer_rc
+                                                        else f"Voilà, j'ai affiché le reçu de {mnt_rc} francs sur ton écran. Tu peux l'imprimer ou l'envoyer directement."
+                                                    )
                                                 else:
                                                     rep = "OPÉRATION NON ENREGISTRÉE : je ne trouve aucune vente, créance ou dette enregistrée pour afficher un reçu."
                                             except Exception as e_rc_ui:
@@ -4657,6 +4664,7 @@ async def run_gemini_native_live_session(
                                                 from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
                                                 kw_rc = str(fc_args.get("mot_cle") or "").strip().lower()
                                                 tp_rc = str(fc_args.get("type_piece") or "TOUT").strip().upper()
+                                                imprimer_rc = bool(fc_args.get("imprimer", False))
                                                 ent_rc = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
                                                 ent_id_rc = str(ent_rc.get("id") or "")
                                                 txs_rc = (await asyncio.to_thread(get_transactions_resilient, ent_id_rc) or []) if ent_id_rc else []
@@ -4684,6 +4692,7 @@ async def run_gemini_native_live_session(
                                                     await _push_ui_ev({
                                                         "type": "ui_action",
                                                         "action_type": "show_receipt",
+                                                        "auto_print": imprimer_rc,
                                                         "title": str(picked_rc.get("libelle") or "Reçu officiel"),
                                                         "amount_fcfa": mnt_rc,
                                                         "channel": str(picked_rc.get("source_paiement") or "Caisse"),
@@ -4702,7 +4711,11 @@ async def run_gemini_native_live_session(
                                                             "ref_operateur": str(picked_rc.get("ref_operateur") or ""),
                                                         },
                                                     })
-                                                    rep = f"Voilà, j'ai affiché le reçu de {mnt_rc} francs sur ton écran. Tu peux l'imprimer ou l'envoyer directement."
+                                                    rep = (
+                                                        f"Voilà, j'ai affiché le reçu de {mnt_rc} francs sur ton écran et lancé l'impression."
+                                                        if imprimer_rc
+                                                        else f"Voilà, j'ai affiché le reçu de {mnt_rc} francs sur ton écran. Tu peux l'imprimer ou l'envoyer directement."
+                                                    )
                                                 else:
                                                     rep = "OPÉRATION NON ENREGISTRÉE : je ne trouve aucune vente, créance ou dette enregistrée pour afficher un reçu."
                                             except Exception as e_rc_ui:
