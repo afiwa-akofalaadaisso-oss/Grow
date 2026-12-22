@@ -1126,8 +1126,6 @@ def _register_device_trial(device_id: str, phone: str) -> None:
 def _check_and_init_voice_quota(phone: str, device_id: str = "") -> dict:
     """Initialise (une seule fois) les 15 min gratuites et vérifie le solde vocal restant côté serveur."""
     clean_p = re.sub(r"\D", "", str(phone or ""))
-    if is_phone_dev_exempt(clean_p):
-        return {"remaining_sec": 999999, "remaining_min": 9999, "total_sec": 999999, "is_exhausted": False, "trial_blocked_device": False, "plan": "Dev", "exempt": True}
     st = get_onboarding_state(clean_p, force_db=True) or {}
     rem_raw = st.get("voice_seconds_remaining")
     tot_raw = st.get("voice_quota_total_sec")
@@ -1170,8 +1168,8 @@ def _check_and_init_voice_quota(phone: str, device_id: str = "") -> dict:
 def _consume_voice_quota_seconds(phone: str, elapsed_sec: float) -> dict:
     """Décompte les secondes vocales réellement consommées en RAM, disque et Supabase."""
     clean_p = re.sub(r"\D", "", str(phone or ""))
-    if is_phone_dev_exempt(clean_p) or float(elapsed_sec or 0) <= 0:
-        return {"remaining_sec": 999999, "is_exhausted": False}
+    if float(elapsed_sec or 0) <= 0:
+        return {"remaining_sec": 0, "is_exhausted": False}
     st = get_onboarding_state(clean_p) or {}
     cur_rem = max(0, int(st.get("voice_seconds_remaining") if st.get("voice_seconds_remaining") is not None else VOICE_TRIAL_SECONDS))
     new_rem = max(0, cur_rem - max(1, int(round(float(elapsed_sec)))))
@@ -11747,6 +11745,67 @@ async def api_pme_abonnement_statut(phone: str = "", device_id: str = ""):
         "ninea": str(ob.get("ninea") or "").strip(),
         "nom_entreprise": str(ob.get("nom_entreprise") or "").strip(),
     }
+
+
+@app.post("/api/pme/abonnement/wave-checkout")
+async def api_create_wave_checkout_abo(payload: Dict[str, Any]):
+    """Crée une session Wave Checkout verrouillée à exactement 3 500 FCFA si WAVE_API_KEY est configurée, sinon renvoie le lien Wave."""
+    clean_p = _normalize_pme_phone_chat(str(payload.get("phone") or ""))
+    fallback_url = "https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500"
+    wave_key = (os.getenv("WAVE_API_KEY") or "").strip()
+    if not wave_key or not clean_p:
+        return {"status": "fallback_link", "url": fallback_url}
+    base_url = get_public_base_url().rstrip("/")
+    try:
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            r = await client.post(
+                "https://api.wave.com/v1/checkout/sessions",
+                headers={"Authorization": f"Bearer {wave_key}", "Content-Type": "application/json"},
+                json={
+                    "amount": "3500",
+                    "currency": "XOF",
+                    "client_reference": clean_p,
+                    "success_url": f"{base_url}/dashboard?phone={clean_p}&abo_ok=1",
+                    "error_url": f"{base_url}/abonnement?phone={clean_p}&abo_err=1",
+                },
+            )
+            data = r.json() if r.status_code < 400 else {}
+            if data.get("wave_launch_url"):
+                return {"status": "ok", "url": data["wave_launch_url"], "session_id": data.get("id")}
+    except Exception as e_wc:
+        print(f"[WAVE CHECKOUT ERR] {e_wc}")
+    return {"status": "fallback_link", "url": fallback_url}
+
+
+@app.post("/webhook/wave-abonnement")
+async def webhook_wave_abonnement(request: Request):
+    """Webhook officiel Wave : active +300 min dès qu'un paiement exact de 3 500 FCFA est confirmé."""
+    raw_body = await request.body()
+    wh_sec = (os.getenv("WAVE_WEBHOOK_SECRET") or "").strip()
+    if wh_sec:
+        sig_hdr = (request.headers.get("Wave-Signature") or "").strip()
+        import hmac, hashlib
+        expected = hmac.new(wh_sec.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+        if expected not in sig_hdr:
+            return JSONResponse({"status": "error", "message": "Signature Wave invalide."}, status_code=403)
+    try:
+        ev = json.loads(raw_body.decode("utf-8") or "{}")
+    except Exception:
+        return JSONResponse({"status": "error"}, status_code=400)
+    ev_type = str(ev.get("type") or "")
+    data = ev.get("data") or ev
+    if ev_type and "completed" not in ev_type and "succeeded" not in ev_type:
+        return {"status": "ignored"}
+    pay_status = str(data.get("payment_status") or data.get("checkout_status") or "").lower()
+    if pay_status and pay_status not in ("succeeded", "complete", "completed"):
+        return {"status": "ignored"}
+    mnt = int(float(data.get("amount") or 0))
+    clean_p = re.sub(r"\D", "", str(data.get("client_reference") or ""))
+    tx_ref = str(data.get("transaction_id") or data.get("id") or "").strip()
+    if mnt >= 3500 and clean_p:
+        activer_ou_renouveler_abonnement(clean_p, float(mnt), "WAVE", tx_ref, "Growth Intégral")
+        return {"status": "activated", "phone": clean_p, "montant": mnt}
+    return {"status": "ignored"}
 
 
 @app.post("/api/pme/abonnement/verifier-recu-wave")

@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#ea580c">
+    <meta name="theme-color" content="#c2410c">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <title>Abonnement • GROWTH By AUTOENGINE</title>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
@@ -49,10 +49,10 @@
             border: 1px solid rgba(229, 231, 235, 0.9);
         }
 
-        /* Header orange avec vague blanche (inspiré carte centrale) */
+        /* Header couleur exacte Growth (#c2410c -> #9a3412) avec vague blanche */
         .card-hero {
             position: relative;
-            background: linear-gradient(145deg, #f97316 0%, #ea580c 100%);
+            background: linear-gradient(135deg, #c2410c 0%, #9a3412 100%);
             color: #ffffff;
             padding: 26px 22px 46px;
             text-align: center;
@@ -193,7 +193,7 @@
             height: 18px;
             border-radius: 999px;
             background: #fff7ed;
-            color: #ea580c;
+            color: #c2410c;
             display: inline-flex;
             align-items: center;
             justify-content: center;
@@ -347,7 +347,7 @@
                     </div>
                     <div class="status-row">
                         <span class="status-lbl">Quota vocal inclus</span>
-                        <span class="status-val" style="color:#ea580c;">+300 min / mois (cumulables)</span>
+                        <span class="status-val" style="color:#c2410c;">+300 min / mois (cumulables)</span>
                     </div>
                     <div class="status-row">
                         <span class="status-lbl">Minutes restantes</span>
@@ -390,23 +390,13 @@
                     </li>
                 </ul>
 
-                <a id="btnWaveDirect"
-                    href="https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500"
-                    target="_blank" rel="noopener" class="btn-pay-wave">
+                <button type="button" id="btnWaveDirect" onclick="lancerPaiementWave()" class="btn-pay-wave" style="border:none;cursor:pointer;">
                     <img src="/static/images/wave_app_badge.png" alt="Wave" onerror="this.style.display='none'">
                     <span>Payer 3 500 F avec Wave</span>
-                </a>
-
-                <div class="proof-box">
-                    <div class="proof-title">Déjà payé sur Wave ? Activez vos +300 min</div>
-                    <div class="proof-sub">Envoyez la capture d'écran de votre reçu Wave de <strong>3 500 FCFA</strong> : vérification automatique et activation immédiate.</div>
-                    <input type="file" id="waveProofInput" accept="image/*" style="display:none;" onchange="envoyerRecuWaveAbo(this)">
-                    <button type="button" id="btnUploadProof" class="btn-upload-proof" onclick="document.getElementById('waveProofInput').click()">
-                        <i class="fa-solid fa-check-double"></i>
-                        <span>Valider mon reçu Wave (3 500 F)</span>
-                    </button>
-                    <div id="proofMsg" class="proof-msg"></div>
-                </div>
+                </button>
+                <p style="margin-top:10px;font-size:11.5px;color:#6b7280;font-weight:600;line-height:1.4;">
+                    <i class="fa-solid fa-shield-halved" style="color:#c2410c;"></i> Paiement sécurisé Wave • <strong>+300 min</strong> ajoutées automatiquement à votre solde existant.
+                </p>
             </div>
         </main>
 
@@ -422,48 +412,28 @@
 
         function retournerAuDashboard() {
             if (window.parent && window.parent !== window) {
-                try { window.parent.postMessage({ type: 'GROWTH_UNLOCK_APP' }, '*'); } catch (_) { }
+                try { window.parent.postMessage({ type: 'GROWTH_CLOSE_PAYWALL' }, '*'); } catch (_) { }
+                return;
             }
             window.location.href = userPhone ? `/dashboard?phone=${encodeURIComponent(userPhone)}` : '/dashboard';
         }
 
-        async function envoyerRecuWaveAbo(inputEl) {
-            const file = inputEl && inputEl.files && inputEl.files[0];
-            if (!file) return;
-            const msgEl = document.getElementById('proofMsg');
-            const btn = document.getElementById('btnUploadProof');
-            if (!userPhone) {
-                msgEl.style.display = 'block';
-                msgEl.style.color = '#b91c1c';
-                msgEl.textContent = 'Connectez votre numéro avant de valider le reçu.';
-                return;
-            }
-            btn.disabled = true;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Vérification du reçu Wave...</span>';
-            msgEl.style.display = 'none';
+        async function lancerPaiementWave() {
+            const btn = document.getElementById('btnWaveDirect');
+            if (btn) btn.disabled = true;
             try {
-                const fd = new FormData();
-                fd.append('phone', userPhone);
-                fd.append('image', file);
-                const r = await fetch('/api/pme/abonnement/verifier-recu-wave', { method: 'POST', body: fd });
+                const r = await fetch('/api/pme/abonnement/wave-checkout', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: userPhone })
+                });
                 const d = await r.json();
-                msgEl.style.display = 'block';
-                if (!r.ok || d.status !== 'success') {
-                    msgEl.style.color = '#b91c1c';
-                    msgEl.textContent = d.message || 'Reçu non reconnu. Vérifiez que le montant est bien 3 500 FCFA.';
-                    return;
-                }
-                msgEl.style.color = '#15803d';
-                msgEl.textContent = d.message || 'Abonnement activé ! +300 minutes ajoutées.';
-                setTimeout(() => retournerAuDashboard(), 900);
-            } catch (e) {
-                msgEl.style.display = 'block';
-                msgEl.style.color = '#b91c1c';
-                msgEl.textContent = 'Erreur réseau lors de la vérification.';
+                const targetUrl = (d && d.url) ? d.url : 'https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500';
+                window.open(targetUrl, '_blank', 'noopener');
+            } catch (_) {
+                window.open('https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500', '_blank', 'noopener');
             } finally {
-                btn.disabled = false;
-                btn.innerHTML = '<i class="fa-solid fa-check-double"></i> <span>Valider mon reçu Wave (3 500 F)</span>';
-                inputEl.value = '';
+                if (btn) btn.disabled = false;
             }
         }
 

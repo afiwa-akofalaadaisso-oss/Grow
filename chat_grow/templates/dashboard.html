@@ -8204,7 +8204,15 @@
 
         function ouvrirAbonnementDepuisParam() {
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
-            window.open('/abonnement?phone=' + encodeURIComponent(ph), '_blank');
+            const pay = document.getElementById('growthPaywallOverlay');
+            const fr = document.getElementById('growthPaywallFrame');
+            if (pay && fr) {
+                const tgt = `/abonnement?phone=${encodeURIComponent(ph)}&embed=1`;
+                if (fr.getAttribute('src') !== tgt) fr.setAttribute('src', tgt);
+                pay.classList.remove('hidden');
+                return;
+            }
+            window.location.href = '/abonnement?phone=' + encodeURIComponent(ph);
         }
 
         async function verifierAncienPinParam() {
@@ -13137,6 +13145,9 @@
             window.addEventListener('message', (ev) => {
                 if (ev.data && ev.data.type === 'GROWTH_UNLOCK_APP') {
                     window.verifierAccesAbonnementEtOnboarding();
+                } else if (ev.data && ev.data.type === 'GROWTH_CLOSE_PAYWALL') {
+                    const pay = document.getElementById('growthPaywallOverlay');
+                    if (pay) pay.classList.add('hidden');
                 }
             });
 
