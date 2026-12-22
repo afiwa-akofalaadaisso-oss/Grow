@@ -13297,6 +13297,21 @@
         </div>
     </div>
 
+    <style>
+        .growth-spotlight-active {
+            position: relative !important;
+            z-index: 185 !important;
+            background-color: #ffffff !important;
+            box-shadow: 0 24px 60px rgba(17, 15, 16, 0.36), 0 0 0 4px #ea580c !important;
+            transform: scale(1.02);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease !important;
+            border-radius: 14px !important;
+        }
+    </style>
+    <div id="growthSpotlightBackdrop"
+        class="hidden fixed inset-0 z-[175] bg-slate-900/35 backdrop-blur-[6px] transition-opacity duration-300 cursor-pointer"
+        onclick="window._clearGrowthSpotlight && window._clearGrowthSpotlight()"></div>
+
     <!-- SCÈNE VIVANTE 8 PILIERS (#gvlProofTicket) : Orbe Orange à gauche + Carte Vivante animée à droite -->
     <div id="gvlProofTicket"
         class="hidden fixed left-1/2 -translate-x-1/2 z-[220] w-[94vw] max-w-lg rounded-2xl bg-[#110f10]/95 border-2 border-[#ea580c]/85 p-3.5 text-white shadow-2xl backdrop-blur-md transition-all duration-300 translate-y-4 opacity-0"
@@ -15837,6 +15852,7 @@
                         const opts = {};
                         if (msg.focus) opts.focus = msg.focus;
                         if (msg.produit) opts.produit = msg.produit;
+                        if (msg.spotlight_period) opts.preset = msg.spotlight_period;
                         if (msg.carnet_filter === '401') opts.tab = 'fournisseurs';
                         else if (msg.carnet_filter === '411') opts.tab = 'clients';
                         if (msg.carnet_mode === 'single' && Array.isArray(msg.carnet_items) && msg.carnet_items[0] && msg.carnet_items[0].id) {
@@ -15844,10 +15860,96 @@
                         }
                         try { window.switchPmeTopView(targetTab, Object.keys(opts).length ? opts : undefined); } catch (_) { }
                     }
+                    if (typeof window._applyGrowthSpotlight === 'function') {
+                        try { window._applyGrowthSpotlight(msg); } catch (_) { }
+                    }
                 }
                 _gvlUpdatePointFlash(msg);
                 _gvlShowProofTicket(msg);
             }
+
+            let _gvlSpotlightTimer = null;
+            window._clearGrowthSpotlight = function () {
+                clearTimeout(_gvlSpotlightTimer);
+                const bd = document.getElementById('growthSpotlightBackdrop');
+                if (bd) bd.classList.add('hidden');
+                document.querySelectorAll('.growth-spotlight-active').forEach(el => el.classList.remove('growth-spotlight-active'));
+                try {
+                    const fr = document.getElementById('pmeEmbeddedFrame');
+                    if (fr && fr.contentWindow) fr.contentWindow.postMessage({ type: 'GROWTH_SPOTLIGHT_CLEAR' }, '*');
+                } catch (_) { }
+            };
+
+            window._applyGrowthSpotlight = function (msg) {
+                if (!msg) return;
+                window._clearGrowthSpotlight();
+                const tab = String(msg.target_tab || '').toLowerCase();
+                const bd = document.getElementById('growthSpotlightBackdrop');
+                const activateSpotlight = (els) => {
+                    const list = (Array.isArray(els) ? els : [els]).filter(Boolean);
+                    if (!list.length) return;
+                    if (bd) bd.classList.remove('hidden');
+                    list.forEach(el => el.classList.add('growth-spotlight-active'));
+                    try { list[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { }
+                    clearTimeout(_gvlSpotlightTimer);
+                    _gvlSpotlightTimer = setTimeout(() => window._clearGrowthSpotlight(), 7500);
+                };
+
+                if (tab === 'stock' || tab === 'carnets') {
+                    const fr = document.getElementById('pmeEmbeddedFrame');
+                    if (!fr) return;
+                    const payload = {
+                        type: 'GROWTH_SPOTLIGHT',
+                        tab,
+                        kind: msg.spotlight_kind || msg.action_type || '',
+                        query: msg.spotlight_query || msg.produit || msg.tiers_nom || msg.title || '',
+                        focus: msg.focus || (Array.isArray(msg.carnet_items) && msg.carnet_items[0] ? msg.carnet_items[0].id : ''),
+                        carnet_mode: msg.carnet_mode || '',
+                        carnet_filter: msg.carnet_filter || '',
+                    };
+                    const sendMsg = () => { try { if (fr.contentWindow) fr.contentWindow.postMessage(payload, '*'); } catch (_) { } };
+                    setTimeout(sendMsg, 220);
+                    fr.addEventListener('load', () => setTimeout(sendMsg, 280), { once: true });
+                    return;
+                }
+
+                if (tab === 'etats') {
+                    setTimeout(() => {
+                        const wrap = document.getElementById('pmeEtatsWrap');
+                        if (!wrap) return;
+                        if (msg.focus === 'immo' || String(msg.action_type || '').toLowerCase() === 'immobilisation') {
+                            activateSpotlight(document.getElementById('etatsImmoCard'));
+                            return;
+                        }
+                        const q = String(msg.spotlight_query || msg.channel || msg.title || '').toLowerCase();
+                        const cards = Array.from(wrap.querySelectorAll('.etats-kpi-card, .kpi-card, [data-card-key], .rounded-2xl, .rounded-3xl'));
+                        const match = q ? cards.find(c => (c.textContent || '').toLowerCase().includes(q)) : null;
+                        activateSpotlight(match || cards[0]);
+                    }, 220);
+                    return;
+                }
+
+                if (tab === 'journal') {
+                    if (msg.spotlight_period && typeof appliquerPresetDate === 'function') {
+                        try { appliquerPresetDate(msg.spotlight_period); } catch (_) { }
+                    }
+                    setTimeout(() => {
+                        const mainEl = document.getElementById('pmeJournalMain') || document;
+                        const isMob = window.innerWidth < 768;
+                        const rows = isMob
+                            ? Array.from(mainEl.querySelectorAll('.mobile-entry-card'))
+                            : Array.from(mainEl.querySelectorAll('tr')).filter(tr => tr.querySelector('.btn-table-piece'));
+                        if (!rows.length) return;
+                        const q = String(msg.spotlight_query || msg.title || '').toLowerCase().trim();
+                        let picked = [];
+                        if (q) {
+                            picked = rows.filter(r => (r.textContent || '').toLowerCase().includes(q)).slice(0, 4);
+                        }
+                        if (!picked.length) picked = rows.slice(0, msg.spotlight_period ? Math.min(4, rows.length) : 1);
+                        activateSpotlight(picked);
+                    }, 250);
+                }
+            };
 
             window.GrowthScreenPilot = (function () {
                 let _runId = 0;

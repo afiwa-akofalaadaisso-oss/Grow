@@ -2946,7 +2946,64 @@
             }
         } catch (_) { }
 
+        (function () {
+            let _spTimer = null;
+            function clearSp() {
+                clearTimeout(_spTimer);
+                const bd = document.getElementById('growthSpotlightBackdrop');
+                if (bd) bd.classList.add('hidden');
+                document.querySelectorAll('.growth-spotlight-active').forEach(el => el.classList.remove('growth-spotlight-active'));
+            }
+            window.addEventListener('message', (ev) => {
+                if (!ev.data) return;
+                if (ev.data.type === 'GROWTH_SPOTLIGHT_CLEAR') { clearSp(); return; }
+                if (ev.data.type !== 'GROWTH_SPOTLIGHT') return;
+                clearSp();
+                if (ev.data.carnet_filter === '401' && typeof switchTab === 'function') {
+                    try { switchTab('fournisseurs'); } catch (_) { }
+                } else if (ev.data.carnet_filter === '411' && typeof switchTab === 'function') {
+                    try { switchTab('clients'); } catch (_) { }
+                }
+                setTimeout(() => {
+                    let target = null;
+                    if (ev.data.focus) {
+                        target = document.getElementById('card-' + ev.data.focus);
+                    }
+                    const q = String(ev.data.query || '').toLowerCase().trim();
+                    if (!target && q && ev.data.carnet_mode !== 'list') {
+                        const cards = Array.from(document.querySelectorAll('.debt-card'));
+                        target = cards.find(c => (c.textContent || '').toLowerCase().includes(q)) || null;
+                    }
+                    if (!target) {
+                        if (typeof _applyCarnetKpisCollapsed === 'function') _applyCarnetKpisCollapsed(false);
+                        target = document.getElementById('carnetKpiCarousel') || document.querySelector('.cards-grid');
+                    }
+                    if (!target) return;
+                    let bd = document.getElementById('growthSpotlightBackdrop');
+                    if (!bd) {
+                        bd = document.createElement('div');
+                        bd.id = 'growthSpotlightBackdrop';
+                        bd.className = 'fixed inset-0 z-[175] bg-slate-900/35 backdrop-blur-[6px] cursor-pointer';
+                        bd.onclick = clearSp;
+                        document.body.appendChild(bd);
+                    }
+                    bd.classList.remove('hidden');
+                    target.classList.add('growth-spotlight-active');
+                    try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { }
+                    _spTimer = setTimeout(clearSp, 7500);
+                }, 280);
+            });
+        })();
     </script>
+    <style>
+        .growth-spotlight-active {
+            position: relative !important;
+            z-index: 185 !important;
+            box-shadow: 0 24px 60px rgba(17, 15, 16, 0.36), 0 0 0 4px #ea580c !important;
+            transform: scale(1.02);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease !important;
+        }
+    </style>
     <script src="/static/js/growth_pro_select.js?v=1"></script>
 
 </body>

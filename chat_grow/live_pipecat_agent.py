@@ -3340,12 +3340,14 @@ async def run_gemini_native_live_session(
                                                     f"Banque : {int(soldes_s.get('banque_5211', 0))} francs{_cust_txt}. "
                                                     f"Aujourd'hui : {v_jour} francs de ventes et {d_jour} francs de dépenses."
                                                 )
+                                                _canal_req = str(fc_args.get("canal") or "TOUT").strip()
                                                 await _push_ui_ev({
                                                     "type": "ui_action",
                                                     "action_type": "soldes",
                                                     "title": "Soldes de trésorerie",
                                                     "amount_fcfa": int(soldes_s.get("total_tresorerie") or 0),
                                                     "channel": "Trésorerie",
+                                                    "spotlight_query": "" if _canal_req.upper() == "TOUT" else _canal_req.replace("_", " "),
                                                     "impact": f"Espèces {int(soldes_s.get('caisse_571', 0))} F • Wave {int(soldes_s.get('wave_5212', 0))} F • OM {int(soldes_s.get('orange_5213', 0))} F",
                                                     "target_tab": "etats",
                                                 })
@@ -3940,6 +3942,8 @@ async def run_gemini_native_live_session(
                                                         "title": f"Charges {per_lbl} ({len(charges_out)} op.)",
                                                         "amount_fcfa": tot_ch,
                                                         "channel": "6xx",
+                                                        "spotlight_period": "today" if per_ch == "AUJOURD_HUI" else ("this_month" if per_ch == "MOIS" else "all"),
+                                                        "spotlight_query": flt_ch,
                                                         "impact": " | ".join(det_ch[:2]),
                                                         "target_tab": "journal",
                                                     })
@@ -4214,6 +4218,8 @@ async def run_gemini_native_live_session(
                                                             "title": f"Stock ({len(arts_q)} articles)",
                                                             "amount_fcfa": val_tot,
                                                             "channel": "Inventaire",
+                                                            "spotlight_kind": "stock_value" if not kw_q else "stock_item",
+                                                            "spotlight_query": kw_q,
                                                             "impact": " • ".join(det_stk[:3]),
                                                             "target_tab": "stock",
                                                         })
@@ -4370,6 +4376,8 @@ async def run_gemini_native_live_session(
                                                             "title": f"{dom_q.title()} ({len(matched_q)} op.)",
                                                             "amount_fcfa": tot_q,
                                                             "channel": dom_q,
+                                                            "spotlight_period": "today" if per_q == "AUJOURD_HUI" else ("7days" if per_q == "HIER" else ("this_month" if per_q == "MOIS" else "all")),
+                                                            "spotlight_query": kw_q,
                                                             "impact": " • ".join(det_q[:2]),
                                                             "target_tab": "journal",
                                                         })
