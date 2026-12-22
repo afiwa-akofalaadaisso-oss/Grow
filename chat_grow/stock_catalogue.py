@@ -753,6 +753,7 @@ def ajouter_ou_maj_articles_stock(
                     raw.get("attributs_metier"),
                     prev.get("attributs_metier") if (prev and "attributs_metier" not in raw) else None,
                 ),
+                "image_url": str(raw.get("image_url") if "image_url" in raw else ((prev.get("image_url") if prev else "") or "")).strip(),
                 "type_dernier_ajout": op_type,
                 "statut": "ACTIF",
                 "created_at": (prev.get("created_at") if prev else _now_iso()),

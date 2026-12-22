@@ -1839,6 +1839,86 @@
             restore();
         };
 
+        function _suggestProductVisualHtml(r, idx) {
+            if (r && r.image_url) {
+                return `<div class="relative group w-11 h-11 shrink-0 rounded-xl border border-[#cbd5e1] overflow-hidden bg-white cursor-pointer shadow-sm hover:border-[#ea580c] transition" onclick="_triggerProductPhoto(${idx})" title="Cliquer pour changer la photo">
+                    <img src="${esc(r.image_url)}" alt="" class="w-full h-full object-cover" />
+                    <button type="button" onclick="_resetProductPhoto(${idx}, event)" class="hidden group-hover:flex absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 text-white text-[9px] items-center justify-center" title="Revenir à l'image suggérée">&times;</button>
+                </div>`;
+            }
+            const nm = String((r && r.produit) || '').toLowerCase();
+            let bg = '#fff7ed', bd = '#fed7aa', svg = '<rect x="10" y="13" width="20" height="16" rx="3" fill="#ea580c" opacity="0.18" stroke="#c2410c" stroke-width="2"/><path d="M10 19h20M20 13v16" stroke="#c2410c" stroke-width="1.8"/>';
+            if (/farine|riz|sucre|sac|mil|mais/.test(nm)) {
+                bg = '#fef3c7'; bd = '#fde68a';
+                svg = '<path d="M13 13c0-2 2-3 7-3s7 1 7 3l2 14c0 2-3 3-9 3s-9-1-9-3l2-14z" fill="#d97706" opacity="0.2" stroke="#b45309" stroke-width="1.8"/><path d="M15 11l1.5 3h7L25 11" stroke="#b45309" stroke-width="1.6"/>';
+            } else if (/jus|boisson|eau|huile|bidon/.test(nm)) {
+                bg = '#ffedd5'; bd = '#fdba74';
+                svg = '<rect x="14" y="12" width="12" height="18" rx="3" fill="#ea580c" opacity="0.22" stroke="#c2410c" stroke-width="1.8"/><rect x="17" y="8" width="6" height="4" rx="1" fill="#c2410c"/><path d="M14 19h12" stroke="#c2410c" stroke-width="1.5"/>';
+            } else if (/lait|yaourt/.test(nm)) {
+                bg = '#f1f5f9'; bd = '#cbd5e1';
+                svg = '<path d="M14 13l3-4h6l3 4v16H14V13z" fill="#0f172a" opacity="0.1" stroke="#0f172a" stroke-width="1.8"/><path d="M14 18h12" stroke="#ea580c" stroke-width="2"/>';
+            } else if (/bonbon|biscuit|chocolat|boite|boîte/.test(nm)) {
+                bg = '#ffe4e6'; bd = '#fecdd3';
+                svg = '<rect x="10" y="12" width="20" height="16" rx="3" fill="#e11d48" opacity="0.18" stroke="#be123c" stroke-width="1.8"/><circle cx="16" cy="20" r="2.2" fill="#be123c"/><circle cx="24" cy="20" r="2.2" fill="#ea580c"/>';
+            } else if (/chaussure|basket|adidas|nike|paire|sandale/.test(nm)) {
+                bg = '#f1f5f9'; bd = '#cbd5e1';
+                svg = '<path d="M9 24c0-2 3-4 6-7l3 2c2 2 5 2 9 2 2 0 4 1.5 4 3.5V26H9v-2z" fill="#110f10" opacity="0.16" stroke="#110f10" stroke-width="1.8"/><path d="M9 26h22" stroke="#ea580c" stroke-width="2.2"/>';
+            } else if (/sac|femme|robe|vetement|vêtement|chemise/.test(nm)) {
+                bg = '#fff7ed'; bd = '#fed7aa';
+                svg = '<path d="M12 16h16l-1.5 13h-13L12 16z" fill="#ea580c" opacity="0.2" stroke="#c2410c" stroke-width="1.8"/><path d="M16 16v-2a4 4 0 0 1 8 0v2" fill="none" stroke="#c2410c" stroke-width="1.8"/>';
+            }
+            return `<div class="relative w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-[#ea580c]/50 transition" style="background:${bg};border-color:${bd};" onclick="_triggerProductPhoto(${idx})" title="Image suggérée — cliquer pour mettre votre photo">
+                <svg viewBox="0 0 40 40" class="w-8 h-8">${svg}</svg>
+                <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#110f10] text-white text-[8px] flex items-center justify-center shadow"><i class="fa-solid fa-camera"></i></span>
+            </div>`;
+        }
+
+        function _triggerProductPhoto(idx) {
+            let inp = document.getElementById('stkImgInput_' + idx);
+            if (!inp) {
+                inp = document.createElement('input');
+                inp.type = 'file';
+                inp.accept = 'image/*';
+                inp.id = 'stkImgInput_' + idx;
+                inp.className = 'hidden';
+                inp.onchange = () => _onProductPhotoSelected(idx, inp);
+                document.body.appendChild(inp);
+            }
+            inp.value = '';
+            inp.click();
+        }
+
+        function _onProductPhotoSelected(idx, inp) {
+            const file = inp && inp.files && inp.files[0];
+            if (!file || !rowsData[idx]) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const img = new Image();
+                img.onload = () => {
+                    const maxDim = 160;
+                    const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                    const w = Math.max(1, Math.round(img.width * scale));
+                    const h = Math.max(1, Math.round(img.height * scale));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = w;
+                    canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    rowsData[idx].image_url = canvas.toDataURL('image/jpeg', 0.78);
+                    renderTable();
+                    showBanner("Photo ajoutée ! Cliquez sur « Enregistrer le tableau » pour la sauvegarder.", 'success');
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function _resetProductPhoto(idx, ev) {
+            if (ev) ev.stopPropagation();
+            if (!rowsData[idx]) return;
+            rowsData[idx].image_url = '';
+            renderTable();
+        }
+
         function renderTable() {
             const tbody = document.getElementById('stockTableBody');
             const filterRaw = (document.getElementById('searchInput')?.value || '').trim();
@@ -1935,10 +2015,15 @@
                         <span class="hidden md:inline text-[#5f5b5d]">${idx + 1}</span>
                     </td>
                     <td class="${mobHideCls} col-span-12 min-w-0 md:py-5 md:px-2 md:align-top order-3 md:order-none md:table-cell">
-                        <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
-                            value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
-                        <div class="flex flex-wrap items-center gap-1.5"><span id="rowAlertBadge_${idx}">${alertBadgeHtml}</span>${detailHint}</div>
-                        ${customAttrsHtml}
+                        <div class="flex items-start gap-2.5">
+                            ${_suggestProductVisualHtml(r, idx)}
+                            <div class="min-w-0 flex-1">
+                                <input id="cellProd_${idx}" type="text" class="input-cell font-semibold" placeholder="Ex: Riz parfumé 25 kg"
+                                    value="${esc(r.produit)}" oninput="onCellInput(${idx}, 'produit', this.value)">
+                                <div class="flex flex-wrap items-center gap-1.5"><span id="rowAlertBadge_${idx}">${alertBadgeHtml}</span>${detailHint}</div>
+                                ${customAttrsHtml}
+                            </div>
+                        </div>
                     </td>
                     <td class="${mobHideCls} col-span-12 min-w-0 md:py-5 md:px-2 md:align-top order-8 md:order-none md:table-cell">
                         <span class="block md:hidden text-[11px] font-bold text-[#5f5b5d] mb-1">Catégorie</span>
@@ -2178,6 +2263,7 @@
                     quantite_base_detail: a.quantite_base_detail ?? 1,
                     seuil_alerte: a.seuil_alerte ?? 3,
                     attributs_metier: (a.attributs_metier && typeof a.attributs_metier === 'object') ? a.attributs_metier : {},
+                    image_url: a.image_url || '',
                     conditionnement_detail: a.conditionnement_detail || ''
                 }));
                 histData = Array.isArray(data.historique) ? data.historique : [];
@@ -2230,6 +2316,7 @@
                     quantite_base_detail: numOrNull(r.quantite_base_detail) || 1,
                     seuil_alerte: r.seuil_alerte ?? 3,
                     attributs_metier: (r.attributs_metier && typeof r.attributs_metier === 'object') ? r.attributs_metier : {},
+                    image_url: r.image_url || '',
                     conditionnement_detail: r.conditionnement_detail || ''
                 });
             });
