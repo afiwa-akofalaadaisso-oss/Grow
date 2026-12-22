@@ -14687,6 +14687,14 @@
                                     _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
                                 } else {
                                     _gvlSetUi('Connexion...', 'Préparation de l’écoute…', false);
+                                    setTimeout(() => {
+                                        if (_gvlActive && !_gvlLkReady && _gvlLkRoom === room && (!room.remoteParticipants || room.remoteParticipants.size === 0)) {
+                                            console.warn('[LIVEKIT AGENT TIMEOUT 3.5s -> FALLBACK WS]');
+                                            try { room.disconnect(); } catch (_) { }
+                                            if (_gvlLkRoom === room) _gvlLkRoom = null;
+                                            _gvlConnectWs(ph, sid);
+                                        }
+                                    }, 3500);
                                 }
                             }
                         }
