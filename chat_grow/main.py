@@ -11806,13 +11806,42 @@ async def api_pme_abonnement_statut(request: Request, phone: str = "", device_id
 
 @app.post("/api/pme/abonnement/wave-checkout")
 async def api_create_wave_checkout_abo(payload: Dict[str, Any]):
-    """Crée une session Wave Checkout verrouillée à exactement 3 500 FCFA si WAVE_API_KEY est configurée, sinon renvoie le lien Wave."""
+    """Crée une session Checkout verrouillée à 3 500 FCFA (PayTech Wave+OM prioritaire, sinon Wave API, sinon lien Wave)."""
     clean_p = _normalize_pme_phone_chat(str(payload.get("phone") or ""))
     fallback_url = "https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500"
+    base_url = get_public_base_url().rstrip("/")
+
+    pt_key = (os.getenv("PAYTECH_API_KEY") or "").strip()
+    pt_sec = (os.getenv("PAYTECH_API_SECRET") or "").strip()
+    if pt_key and pt_sec and clean_p:
+        ref_cmd = f"GROW_{clean_p}_{uuid.uuid4().hex[:8]}"
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                r_pt = await client.post(
+                    "https://paytech.sn/api/payment/request-payment",
+                    headers={"Content-Type": "application/json", "API_KEY": pt_key, "API_SECRET": pt_sec},
+                    json={
+                        "item_name": "Abonnement Mensuel Growth Intégral (+300 min)",
+                        "item_price": 3500,
+                        "currency": "XOF",
+                        "ref_command": ref_cmd,
+                        "command_name": f"Growth By AUTOENGINE - {clean_p}",
+                        "env": (os.getenv("PAYTECH_ENV") or "prod").strip(),
+                        "ipn_url": f"{base_url}/webhook/paytech-abonnement",
+                        "success_url": f"{base_url}/dashboard?phone={clean_p}&abo_ok=1",
+                        "cancel_url": f"{base_url}/abonnement?phone={clean_p}&abo_err=1",
+                        "custom_field": json.dumps({"phone": clean_p}),
+                    },
+                )
+                d_pt = r_pt.json() if r_pt.status_code < 400 else {}
+                if d_pt.get("success") == 1 and d_pt.get("redirect_url"):
+                    return {"status": "ok", "provider": "paytech", "url": d_pt["redirect_url"], "ref": ref_cmd}
+        except Exception as e_pt:
+            print(f"[PAYTECH CHECKOUT ERR] {e_pt}")
+
     wave_key = (os.getenv("WAVE_API_KEY") or "").strip()
     if not wave_key or not clean_p:
         return {"status": "fallback_link", "url": fallback_url}
-    base_url = get_public_base_url().rstrip("/")
     try:
         async with httpx.AsyncClient(timeout=12.0) as client:
             r = await client.post(
@@ -11828,10 +11857,70 @@ async def api_create_wave_checkout_abo(payload: Dict[str, Any]):
             )
             data = r.json() if r.status_code < 400 else {}
             if data.get("wave_launch_url"):
-                return {"status": "ok", "url": data["wave_launch_url"], "session_id": data.get("id")}
+                return {"status": "ok", "provider": "wave", "url": data["wave_launch_url"], "session_id": data.get("id")}
     except Exception as e_wc:
         print(f"[WAVE CHECKOUT ERR] {e_wc}")
     return {"status": "fallback_link", "url": fallback_url}
+
+
+@app.post("/webhook/paytech-abonnement")
+async def webhook_paytech_abonnement(request: Request):
+    """Webhook IPN PayTech (Wave / Orange Money) : vérifie les hash SHA-256 et crédite +300 min si 3 500 FCFA payés."""
+    import hashlib, hmac
+    pt_key = (os.getenv("PAYTECH_API_KEY") or "").strip()
+    pt_sec = (os.getenv("PAYTECH_API_SECRET") or "").strip()
+    if not pt_key or not pt_sec:
+        return JSONResponse({"status": "error", "message": "PayTech non configuré."}, status_code=503)
+    try:
+        ct = (request.headers.get("content-type") or "").lower()
+        if "application/json" in ct:
+            data = await request.json()
+        else:
+            form = await request.form()
+            data = dict(form)
+    except Exception:
+        return JSONResponse({"status": "error"}, status_code=400)
+
+    exp_key_h = hashlib.sha256(pt_key.encode("utf-8")).hexdigest()
+    exp_sec_h = hashlib.sha256(pt_sec.encode("utf-8")).hexdigest()
+    got_key_h = str(data.get("api_key_sha256") or "").strip()
+    got_sec_h = str(data.get("api_secret_sha256") or "").strip()
+    if not (hmac.compare_digest(got_key_h, exp_key_h) and hmac.compare_digest(got_sec_h, exp_sec_h)):
+        return JSONResponse({"status": "error", "message": "Signature PayTech invalide."}, status_code=403)
+
+    if str(data.get("type_event") or "").lower() != "sale_complete":
+        return {"status": "ignored"}
+    mnt = int(float(data.get("item_price") or data.get("final_item_price") or 0))
+    ref_cmd = str(data.get("ref_command") or "").strip()
+    pay_meth = str(data.get("payment_method") or "WAVE").upper()
+    clean_p = ""
+    try:
+        cf = data.get("custom_field")
+        cf_obj = json.loads(cf) if isinstance(cf, str) else (cf if isinstance(cf, dict) else {})
+        clean_p = re.sub(r"\D", "", str(cf_obj.get("phone") or ""))
+    except Exception:
+        pass
+    if not clean_p and ref_cmd.startswith("GROW_"):
+        parts = ref_cmd.split("_")
+        if len(parts) >= 2:
+            clean_p = re.sub(r"\D", "", parts[1])
+
+    if mnt >= 3500 and clean_p and ref_cmd:
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute("CREATE TABLE IF NOT EXISTS paytech_abo_refs_used (ref_cmd TEXT PRIMARY KEY, phone TEXT NOT NULL, montant INTEGER NOT NULL, created_at TEXT NOT NULL)")
+            cur.execute("SELECT phone FROM paytech_abo_refs_used WHERE ref_cmd = ?", (ref_cmd,))
+            if cur.fetchone():
+                return {"status": "already_processed"}
+            cur.execute("INSERT INTO paytech_abo_refs_used (ref_cmd, phone, montant, created_at) VALUES (?, ?, ?, ?)", (ref_cmd, clean_p, mnt, datetime.utcnow().isoformat()))
+            conn.commit()
+        finally:
+            conn.close()
+        activer_ou_renouveler_abonnement(clean_p, float(mnt), pay_meth, ref_cmd, "Growth Intégral")
+        return {"status": "activated", "phone": clean_p, "montant": mnt, "provider": "paytech"}
+    return {"status": "ignored"}
 
 
 @app.post("/webhook/wave-abonnement")
