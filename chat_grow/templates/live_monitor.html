@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Growth Live Monitor — Flux n8n & Schéma SQL</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --node: #19223b;
+      --border: #2a3759;
+      --text: #e6ecf8;
+      --muted: #8b98b8;
+      --ok: #22c55e;
+      --run: #38bdf8;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --accent: #f97316;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 20% 0%, #17203a 0%, var(--bg) 60%);
+      color: var(--text);
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      font-size: 13px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: rgba(19, 26, 46, 0.92);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    input, button {
+      background: #0f1526;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 12.5px;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .wrap { max-width: 1400px; margin: 0 auto; padding: 18px 20px 36px; display: grid; gap: 18px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    /* n8n Workflow Canvas */
+    .canvas {
+      position: relative;
+      background-image: radial-gradient(#263354 1px, transparent 1px);
+      background-size: 20px 20px;
+      border-radius: 12px;
+      padding: 22px 16px;
+      overflow-x: auto;
+    }
+    .nodes-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 1060px;
+    }
+    .node {
+      flex: 1;
+      min-width: 135px;
+      background: var(--node);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      transition: border-color .2s, box-shadow .2s;
+    }
+    .node.ok { border-color: var(--ok); box-shadow: 0 0 14px rgba(34,197,94,.18); }
+    .node.running { border-color: var(--run); box-shadow: 0 0 14px rgba(56,189,248,.28); }
+    .node.blocked { border-color: var(--warn); box-shadow: 0 0 14px rgba(245,158,11,.25); }
+    .node.error { border-color: var(--err); box-shadow: 0 0 16px rgba(239,68,68,.35); }
+    .node-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 12px; margin-bottom: 6px; }
+    .badge {
+      font-size: 10px; padding: 2px 6px; border-radius: 999px; font-weight: 700; text-transform: uppercase;
+      background: #243152; color: var(--muted);
+    }
+    .badge.ok { background: rgba(34,197,94,.16); color: var(--ok); }
+    .badge.running { background: rgba(56,189,248,.16); color: var(--run); }
+    .badge.blocked { background: rgba(245,158,11,.18); color: var(--warn); }
+    .badge.error { background: rgba(239,68,68,.2); color: var(--err); }
+    .node-body { font-size: 11.5px; color: var(--muted); line-height: 1.35; min-height: 32px; word-break: break-word; }
+    .arrow { color: #566996; font-weight: 900; font-size: 18px; user-select: none; }
+    /* Grid bottom */
+    .grid2 { display: grid; grid-template-columns: 1fr 1.5fr; gap: 18px; }
+    @media (max-width: 960px) { .grid2 { grid-template-columns: 1fr; } }
+    /* SQL Schema */
+    .sql-grid { display: grid; gap: 10px; }
+    .sql-table {
+      background: #0f1526; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    }
+    .sql-table-hdr { display: flex; justify-content: space-between; font-weight: 700; color: #93c5fd; margin-bottom: 6px; }
+    .sql-cols { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+    .sql-rel { text-align: center; color: var(--accent); font-size: 11.5px; font-weight: 600; }
+    /* Trace table */
+    .traces { max-height: 460px; overflow-y: auto; display: grid; gap: 7px; }
+    .trace-item {
+      display: grid;
+      grid-template-columns: 64px 108px 74px 1fr;
+      gap: 10px;
+      align-items: start;
+      background: #0f1526;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    .trace-item.ok { border-left-color: var(--ok); }
+    .trace-item.running { border-left-color: var(--run); }
+    .trace-item.blocked { border-left-color: var(--warn); }
+    .trace-item.error { border-left-color: var(--err); }
+    .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="dot" id="pollDot"></span> Growth Live Monitor (Mode Admin / n8n + SQL)</div>
+    <div class="controls">
+      <input id="phoneInput" type="text" placeholder="Téléphone (ex: 221788773827)" value="221788773827" />
+      <button class="primary" onclick="refreshNow()">Actualiser</button>
+      <button id="toggleBtn" onclick="togglePoll()">Pause (1.5s)</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="card">
+      <h2>1. Chaîne d'exécution temps réel (style n8n)</h2>
+      <div class="canvas">
+        <div class="nodes-row">
+          <div class="node" id="node-livekit_room">
+            <div class="node-head"><span>LiveKit WebRTC</span><span class="badge" id="b-livekit_room">idle</span></div>
+            <div class="node-body" id="d-livekit_room">En attente de room...</div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="node" id="node-vad_stt">
+            <div class="node-head"><span>Voix / STT</span><span class="badge" id="b-vad_stt">idle</span></div>
+            <div class="node-body" id="d-vad_stt">Aucune parole récente</div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="node" id="node-gemini_live">
+            <div class="node-head"><span>Gemini Live</span><span class="badge" id="b-gemini_live">idle</span></div>
+            <div class="node-body" id="d-gemini_live">Prêt</div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="node" id="node-tool_router">
+            <div class="node-head"><span>Outils Growth</span><span class="badge" id="b-tool_router">idle</span></div>
+            <div class="node-body" id="d-tool_router">Aucun outil appelé</div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="node" id="node-ram_cache">
+            <div class="node-head"><span>Cache RAM</span><span class="badge" id="b-ram_cache">idle</span></div>
+            <div class="node-body" id="d-ram_cache">Non chargé</div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="node" id="node-supabase_db">
+            <div class="node-head"><span>Supabase SQL</span><span class="badge" id="b-supabase_db">idle</span></div>
+            <div class="node-body" id="d-supabase_db">Aucune écriture récente</div>
+          </div>
+          <div class="arrow">→</div>
+          <div class="node" id="node-ui_sync">
+            <div class="node-head"><span>Sync 6 Menus</span><span class="badge" id="b-ui_sync">idle</span></div>
+            <div class="node-body" id="d-ui_sync">En attente</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card">
+        <h2>2. Schéma SQL & État réel en base</h2>
+        <div class="sql-grid">
+          <div class="sql-table">
+            <div class="sql-table-hdr"><span>entreprises</span><span id="sqlPhone">-</span></div>
+            <div class="sql-cols">
+              PK id • telephone_whatsapp • nom_entreprise<br/>
+              JSONB donnees_onboarding → <b>catalogue_stock_articles</b>
+            </div>
+            <div class="mono" id="sqlStockPreview" style="margin-top:6px;color:#e6ecf8;">Stock: -</div>
+          </div>
+          <div class="sql-rel">↕ FK entreprise_id (1 → N)</div>
+          <div class="sql-table">
+            <div class="sql-table-hdr"><span>transactions (Journal &amp; États)</span><span id="sqlTxCount">0 lignes</span></div>
+            <div class="sql-cols">
+              PK id • FK entreprise_id • compte_syscohada (701, 631, 6xx, 401, 411, 585)<br/>
+              montant_fcfa • type_flux • source_paiement • date_operation
+            </div>
+          </div>
+          <div class="sql-rel">↕ FK entreprise_id (1 → N)</div>
+          <div class="sql-table">
+            <div class="sql-table-hdr"><span>dettes_creances (Crédits &amp; Dettes)</span><span id="sqlDcCount">0 fiches</span></div>
+            <div class="sql-cols">
+              PK id • FK entreprise_id • type (401/411) • tiers_nom<br/>
+              montant_initial_fcfa • montant_restant_fcfa • statut
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>3. Journal d'exécution en direct (ce qui passe ou bloque)</h2>
+        <div class="traces" id="tracesList"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let polling = true;
+    let timer = null;
+
+    function togglePoll() {
+      polling = !polling;
+      document.getElementById('toggleBtn').textContent = polling ? 'Pause (1.5s)' : 'Reprendre';
+      document.getElementById('pollDot').style.background = polling ? 'var(--ok)' : 'var(--warn)';
+    }
+
+    function setNode(id, status, text) {
+      const n = document.getElementById('node-' + id);
+      const b = document.getElementById('b-' + id);
+      const d = document.getElementById('d-' + id);
+      if (!n || !b || !d) return;
+      n.className = 'node ' + (status || '');
+      b.className = 'badge ' + (status || '');
+      b.textContent = status || 'idle';
+      if (text) d.textContent = text;
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    async function refreshNow() {
+      const ph = (document.getElementById('phoneInput').value || '').replace(/\D/g, '');
+      try {
+        const res = await fetch('/api/admin/live-flow?phone=' + encodeURIComponent(ph) + '&_t=' + Date.now(), { cache: 'no-store' });
+        const data = await res.json();
+        const rooms = data.rooms || [];
+        const activeRoom = rooms.find(r => !ph || String(r.room || '').includes(ph.slice(-9))) || rooms[0];
+        if (activeRoom) {
+          const st = activeRoom.error || activeRoom.last_sess_err ? 'error' : 'ok';
+          setNode('livekit_room', st, `${activeRoom.room} • ${activeRoom.step || ''} • tours=${activeRoom.turns_done || 0}`);
+          if (activeRoom.last_sess_err) {
+            setNode('gemini_live', 'error', activeRoom.last_sess_err.slice(0, 110));
+          }
+        }
+
+        const traces = data.traces || [];
+        const latestByNode = {};
+        for (const t of traces) {
+          if (!latestByNode[t.node]) latestByNode[t.node] = t;
+        }
+        ['vad_stt', 'gemini_live', 'tool_router', 'ram_cache', 'supabase_db', 'ui_sync'].forEach(nid => {
+          const t = latestByNode[nid];
+          if (t) {
+            const ms = t.duration_ms != null ? ` (${t.duration_ms} ms)` : '';
+            setNode(nid, t.status, `${t.label}${ms}${t.detail ? ' — ' + t.detail.slice(0, 75) : ''}`);
+          }
+        });
+
+        const snap = data.db_snapshot || {};
+        document.getElementById('sqlPhone').textContent = snap.phone || '-';
+        document.getElementById('sqlTxCount').textContent = (snap.ecritures_count || 0) + ' écritures';
+        document.getElementById('sqlDcCount').textContent = (snap.dettes_count || 0) + ' fiches';
+        const stkTxt = (snap.stock || []).map(a => `${a.produit}: ${a.quantite} ${a.unite || ''}`).join(' | ');
+        document.getElementById('sqlStockPreview').textContent = stkTxt || 'Aucun article';
+
+        const list = document.getElementById('tracesList');
+        list.innerHTML = traces.slice(0, 60).map(t => `
+          <div class="trace-item ${esc(t.status)}">
+            <span class="mono">${esc(t.time_str)}</span>
+            <span class="mono">${esc(t.node)}</span>
+            <span class="badge ${esc(t.status)}">${esc(t.status)}</span>
+            <div>
+              <strong>${esc(t.label)}</strong>${t.duration_ms != null ? ` <span class="mono">(${t.duration_ms} ms)</span>` : ''}
+              ${t.detail ? `<div class="mono" style="margin-top:2px;word-break:break-word;">${esc(t.detail)}</div>` : ''}
+            </div>
+          </div>
+        `).join('') || '<div class="mono">Parlez au Live dans un autre onglet pour voir les événements apparaître ici en direct.</div>';
+      } catch (e) {
+        console.warn(e);
+      }
+    }
+
+    refreshNow();
+    timer = setInterval(() => { if (polling) refreshNow(); }, 1500);
+  </script>
+</body>
+</html>

@@ -9336,6 +9336,42 @@ async def api_livekit_diag_last():
     return {"rooms": [{"room": k, **(v or {})} for k, v in items[:5]]}
 
 
+@app.get("/live-monitor", response_class=HTMLResponse)
+async def page_live_monitor(request: Request):
+    return templates.TemplateResponse("live_monitor.html", {"request": request})
+
+
+@app.get("/api/admin/live-flow")
+async def api_admin_live_flow(phone: str = ""):
+    from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS, get_live_flow_traces
+    from chat_grow.stock_catalogue import charger_catalogue_stock
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    rooms = sorted(_LIVEKIT_ROOM_STATUS.items(), key=lambda kv: float((kv[1] or {}).get("ts") or 0), reverse=True)
+    traces = get_live_flow_traces(clean_p, limit=120)
+    db_snapshot = {"phone": clean_p, "stock": [], "ecritures_count": 0, "dettes_count": 0}
+    if clean_p:
+        try:
+            sp = get_supabase()
+            ob = await asyncio.to_thread(get_onboarding_state, clean_p, True) or {}
+            arts, _, _ = charger_catalogue_stock(ob)
+            db_snapshot["stock"] = [{"produit": a.get("produit"), "quantite": a.get("quantite"), "unite": a.get("unite")} for a in arts]
+            if sp:
+                ent = await asyncio.to_thread(get_or_create_entreprise, sp, clean_p) or {}
+                ent_id = ent.get("id")
+                if ent_id:
+                    txs = await asyncio.to_thread(get_transactions_resilient, str(ent_id)) or []
+                    dcs = await asyncio.to_thread(lambda: sp.table("dettes_creances").select("id").eq("entreprise_id", str(ent_id)).execute().data or [])
+                    db_snapshot["ecritures_count"] = len(txs)
+                    db_snapshot["dettes_count"] = len(dcs)
+        except Exception as e_snap:
+            db_snapshot["error"] = str(e_snap)
+    return JSONResponse({
+        "rooms": [{"room": k, **(v or {})} for k, v in rooms[:5]],
+        "traces": traces,
+        "db_snapshot": db_snapshot,
+    }, headers=_NO_STORE_HEADERS)
+
+
 @app.post("/api/livekit/client-stats")
 async def api_livekit_client_stats(payload: Dict[str, Any]):
     from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS

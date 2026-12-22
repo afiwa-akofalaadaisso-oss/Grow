@@ -15,6 +15,7 @@ import subprocess
 import time
 import uuid
 import wave
+from collections import deque
 from typing import Any, Dict, Optional
 
 import httpx
@@ -35,6 +36,43 @@ _TTS_DISK_CACHE_DIR = os.path.join(os.path.dirname(__file__), ".tts_pcm_cache")
 _TTS_RAM_CACHE_MAX = 200
 _LIVE_STOCK_DIRTY_AT: Dict[str, float] = {}
 _ACTIVE_LIVE_REFRESHERS: Dict[str, Any] = {}
+_LIVE_FLOW_EVENTS: deque = deque(maxlen=400)
+
+
+def _emit_flow_trace(
+    room_name: str,
+    phone: str,
+    node_id: str,
+    status: str,
+    label: str,
+    detail: str = "",
+    duration_ms: Optional[int] = None,
+) -> None:
+    """Enregistre un événement temps réel pour l'inspecteur /live-monitor (0 ms RAM, jamais bloquant)."""
+    try:
+        clean_p = re.sub(r"\D", "", str(phone or ""))
+        _LIVE_FLOW_EVENTS.appendleft({
+            "id": uuid.uuid4().hex[:10],
+            "ts": time.time(),
+            "time_str": time.strftime("%H:%M:%S"),
+            "room": str(room_name or ""),
+            "phone": clean_p,
+            "node": str(node_id or ""),
+            "status": str(status or "ok"),
+            "label": str(label or "")[:120],
+            "detail": str(detail or "")[:360],
+            "duration_ms": duration_ms,
+        })
+    except Exception:
+        pass
+
+
+def get_live_flow_traces(phone: str = "", limit: int = 120) -> list:
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    items = list(_LIVE_FLOW_EVENTS)
+    if clean_p:
+        items = [x for x in items if x.get("phone") == clean_p or not x.get("phone")]
+    return items[:max(1, min(int(limit or 120), 400))]
 
 
 def mark_live_stock_dirty(phone: str) -> None:
@@ -1953,6 +1991,7 @@ async def run_gemini_native_live_session(
             if isinstance(fresh_ob, dict) and fresh_ob:
                 live_ob_cache["state"] = fresh_ob
                 _stock_cache_ts = time.monotonic()
+            _emit_flow_trace(_rn_key, phone, "ram_cache", "ok", "Cache RAM rafraîchi", f"txs={len(live_ob_cache.get('txs') or [])}, dettes={len(live_ob_cache.get('dettes') or [])}")
             if isinstance(notifs_r, dict):
                 live_ob_cache["notifs"] = notifs_r
             ent_id_r = (ent_r or {}).get("id") if isinstance(ent_r, dict) else None
@@ -2707,9 +2746,11 @@ async def run_gemini_native_live_session(
                                 if tc and getattr(tc, "function_calls", None):
                                     async def _run_fc_nonblocking(fc_obj):
                                         nonlocal awaiting_channel_clarification
+                                        _fc_t0 = time.monotonic()
                                         fc_name = getattr(fc_obj, "name", "")
                                         fc_id = getattr(fc_obj, "id", "")
                                         fc_args = getattr(fc_obj, "args", None) or {}
+                                        _emit_flow_trace(_rn_key, phone, "tool_router", "running", f"Appel {fc_name}", json.dumps(fc_args, ensure_ascii=False))
                                         demande = str(fc_args.get("demande") or fc_args.get("libelle") or fc_args.get("produit") or " ".join(u_buf) or "").strip()
                                         _lang_pref_cur = str(((live_ob_cache.get("state") or {}).get("langue_preferee")) or _lang_pref).lower()
                                         _lang_live = "wo" if (_lang_pref_cur in ("wo", "wolof") or detecter_langue_texte(demande) == "wo" or est_message_wolof(demande)) else "fr"
@@ -2722,6 +2763,13 @@ async def run_gemini_native_live_session(
                                         ui_actions_buf: list = []
                                         async def _push_ui_ev(ev_dict: dict):
                                             try:
+                                                ev_t = str((ev_dict or {}).get("type") or "")
+                                                if ev_t in ("ui_action", "ui_synced"):
+                                                    _emit_flow_trace(
+                                                        _rn_key, phone, "ui_sync", "ok",
+                                                        f"{ev_t} → {ev_dict.get('target_tab') or 'journal'}",
+                                                        json.dumps(ev_dict, ensure_ascii=False),
+                                                    )
                                                 await websocket.send_text(json.dumps(ev_dict))
                                             except Exception:
                                                 pass
@@ -2967,9 +3015,12 @@ async def run_gemini_native_live_session(
                                                             except Exception:
                                                                 pass
                                                             async def _persist_sale_bg():
+                                                                _db_t0 = time.monotonic()
                                                                 try:
                                                                     await asyncio.to_thread(finaliser_operation_locale, phone, _texte_stk_v, op_loc, _lang_live)
+                                                                    _emit_flow_trace(_rn_key, phone, "supabase_db", "ok", "Vente + Stock persistés", f"{mnt_v} F ({src_v})", int((time.monotonic() - _db_t0) * 1000))
                                                                 except Exception as e_psb:
+                                                                    _emit_flow_trace(_rn_key, phone, "supabase_db", "error", "Erreur persistance vente", str(e_psb))
                                                                     print(f"[DIRECT VENTE BG ERR] {e_psb}")
                                                                 finally:
                                                                     try:
@@ -3144,8 +3195,10 @@ async def run_gemini_native_live_session(
                                                             })
 
                                                         async def _persist_dep_bg():
+                                                            _db_t0 = time.monotonic()
                                                             try:
                                                                 await asyncio.to_thread(finaliser_operation_locale, phone, demande, op_dep, _lang_live)
+                                                                _emit_flow_trace(_rn_key, phone, "supabase_db", "ok", "Dépense persistée", f"{mnt_d} F ({src_eff})", int((time.monotonic() - _db_t0) * 1000))
                                                                 try:
                                                                     from chat_grow.notifications_push import enregistrer_et_pousser_notification
                                                                     await asyncio.wait_for(
@@ -4075,6 +4128,7 @@ async def run_gemini_native_live_session(
                                                         demande_c = f"{tiers_c} {mnt_c} pour {lib_c} par {src_eff_c.replace('_', ' ')}".strip() if tiers_c else demande
 
                                                         async def _persist_carnet_bg():
+                                                            _db_t0 = time.monotonic()
                                                             try:
                                                                 await asyncio.to_thread(finaliser_operation_locale, phone, demande_c, op_car, _lang_live)
                                                                 if cpt_c in ("401", "411") and tiers_c and mnt_c > 0:
@@ -4096,6 +4150,7 @@ async def run_gemini_native_live_session(
                                                                                     break
                                                                     except Exception as e_dc_ins:
                                                                         print(f"[DIRECT CARNET DETTES_CREANCES ERR] {e_dc_ins}")
+                                                                _emit_flow_trace(_rn_key, phone, "supabase_db", "ok", f"Carnet {cpt_c} persisté", f"{tiers_c} • {mnt_c} F", int((time.monotonic() - _db_t0) * 1000))
                                                                 if need_justif_c:
                                                                     try:
                                                                         from chat_grow.notifications_push import enregistrer_et_pousser_notification
@@ -4347,6 +4402,9 @@ async def run_gemini_native_live_session(
                                             }
                                         else:
                                             _fr_kw = {}
+                                        _rep_low = str(rep or "").lower()
+                                        _fc_st = "blocked" if ("non enregistr" in _rep_low or "insuffisant" in _rep_low or "manque" in _rep_low) else "ok"
+                                        _emit_flow_trace(_rn_key, phone, "tool_router", _fc_st, f"Fin {fc_name}", str(rep or "")[:220], int((time.monotonic() - _fc_t0) * 1000))
                                         return types.FunctionResponse(
                                             id=fc_id,
                                             name=fc_name,
@@ -4434,6 +4492,10 @@ async def run_gemini_native_live_session(
                                 if getattr(sc, "turn_complete", False) or getattr(sc, "generation_complete", False) or getattr(sc, "waiting_for_input", False) or str(getattr(sc, "interaction_status", "") or "").upper().endswith("IDLE"):
                                     u_txt = re.sub(r"\s+", " ", "".join(u_buf)).strip()
                                     g_txt = re.sub(r"\s+", " ", "".join(g_buf)).strip()
+                                    if u_txt:
+                                        _emit_flow_trace(_rn_key, phone, "vad_stt", "ok", "Parole détectée", u_txt)
+                                    if g_txt:
+                                        _emit_flow_trace(_rn_key, phone, "gemini_live", "ok", "Réponse Gemini", g_txt)
                                     if u_txt:
                                         recent_user_turns.append(u_txt)
                                         if len(recent_user_turns) > 3:
