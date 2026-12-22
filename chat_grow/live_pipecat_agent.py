@@ -2920,7 +2920,7 @@ async def run_gemini_native_live_session(
                                 tc = getattr(resp, "tool_call", None)
                                 if tc and getattr(tc, "function_calls", None):
                                     async def _run_fc_nonblocking(fc_obj):
-                                        nonlocal awaiting_channel_clarification
+                                        nonlocal awaiting_channel_clarification, _det_cache_ts
                                         _fc_t0 = time.monotonic()
                                         fc_name = getattr(fc_obj, "name", "")
                                         fc_id = getattr(fc_obj, "id", "")
@@ -4119,6 +4119,10 @@ async def run_gemini_native_live_session(
                                                     actifs_q = [d for d in det_q if str(d.get("statut") or "").upper() not in ("SOLDE", "ANNULE") and float(d.get("montant_restant_fcfa") or 0) > 0]
                                                     if kw_q:
                                                         actifs_q = [d for d in actifs_q if kw_q in (str(d.get("tiers_nom") or "") + " " + str(d.get("libelle") or "")).lower()]
+                                                    if cpt_q == "411":
+                                                        actifs_q = [d for d in actifs_q if str(d.get("type") or "").upper() != "DETTE_FOURNISSEUR"]
+                                                    elif cpt_q == "401":
+                                                        actifs_q = [d for d in actifs_q if str(d.get("type") or "").upper() == "DETTE_FOURNISSEUR"]
                                                     if not actifs_q:
                                                         rep = "Aucun crédit client ni dette fournisseur en cours correspondant."
                                                     else:
