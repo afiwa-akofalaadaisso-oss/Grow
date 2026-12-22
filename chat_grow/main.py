@@ -3018,6 +3018,20 @@ async def api_validate_stock_catalogue(request: Request):
     return save_resp
 
 
+@app.get("/api/recu/qr")
+async def api_recu_qr_png(data: str = "GROWTH"):
+    """Génère un QR code PNG réel et scannable pour les reçus POS."""
+    from chat_grow.recu_personnalise import _build_qr_png_bytes
+
+    payload = (data or "GROWTH").strip()[:400]
+    _, qr_buf = _build_qr_png_bytes(payload, size_px=128)
+    return Response(
+        content=qr_buf.getvalue(),
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
 @app.get("/api/stock-catalogue/inventaire-annuel")
 async def api_get_inventaire_annuel(phone: str = "", annee: Optional[int] = None):
     """Retourne la Fiche d'Inventaire Annuel à l'instant t (à tout moment de l'année)."""

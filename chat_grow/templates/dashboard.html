@@ -5717,31 +5717,12 @@
                 ticketNineaRccm.textContent = `NINEA: ${nineaVal}`;
             }
 
-            // QR SVG déterministe local
+            // QR code réel scannable via /api/recu/qr (qrcode==8.2)
             const qrWrap = document.getElementById('pcTicketQrWrap');
             if (qrWrap) {
-                const seedStr = `${shortNum}|${pmeNomUpper}|${montantDot}`;
-                let h = 2166136261;
-                for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
-                const N = 13;
-                let rects = '';
-                const isFinder = (r, c) => (r < 4 && c < 4) || (r < 4 && c >= N - 4) || (r >= N - 4 && c < 4);
-                for (let r = 0; r < N; r++) {
-                    for (let c = 0; c < N; c++) {
-                        let on = false;
-                        if (isFinder(r, c)) {
-                            const lr = r >= N - 4 ? r - (N - 4) : r;
-                            const lc = c >= N - 4 ? c - (N - 4) : c;
-                            on = (lr === 0 || lr === 3 || lc === 0 || lc === 3 || (lr >= 1 && lr <= 2 && lc >= 1 && lc <= 2 && !(lr === 1 && lc === 2)));
-                        } else {
-                            h ^= (r * 31 + c * 17);
-                            h = Math.imul(h, 16777619);
-                            on = ((h >>> 0) % 2) === 0;
-                        }
-                        if (on) rects += `<rect x="${c}" y="${r}" width="1" height="1" fill="#0f172a"/>`;
-                    }
-                }
-                qrWrap.innerHTML = `<svg viewBox="0 0 ${N} ${N}" class="w-full h-full" shape-rendering="crispEdges">${rects}</svg>`;
+                const qrPayload = `RECU:${shortNum}|ENT:${pmeNomUpper}|MNT:${montantDot} FCFA|DATE:${dtRaw}|MODE:${modePaiementTexte}`;
+                const qrUrl = `/api/recu/qr?data=${encodeURIComponent(qrPayload)}`;
+                qrWrap.innerHTML = `<img id="pcTicketQrImg" src="${qrUrl}" alt="QR Reçu" class="w-full h-full object-contain" />`;
             }
 
             const cleanLib = String(libelle || 'Vente de marchandises').replace(/\s*\(Payé\s*:[^)]+\)/i, '').trim();
@@ -6053,27 +6034,23 @@
             ctx.fillStyle = '#334155';
             if (d.nineaRccm) ctx.fillText(d.nineaRccm, W / 2, 108);
 
-            // QR déterministe
-            const N = 13, cell = 6, qSize = N * cell;
-            const qx = Math.round((W - qSize) / 2), qy = 124;
-            let h = 2166136261;
-            const seedStr = `${d.ref}|${d.pme}|${d.total}`;
-            for (let i = 0; i < seedStr.length; i++) { h ^= seedStr.charCodeAt(i); h = Math.imul(h, 16777619); }
-            const isFinder = (r, c) => (r < 4 && c < 4) || (r < 4 && c >= N - 4) || (r >= N - 4 && c < 4);
-            ctx.fillStyle = '#0f172a';
-            for (let r = 0; r < N; r++) {
-                for (let c = 0; c < N; c++) {
-                    let on = false;
-                    if (isFinder(r, c)) {
-                        const lr = r >= N - 4 ? r - (N - 4) : r;
-                        const lc = c >= N - 4 ? c - (N - 4) : c;
-                        on = (lr === 0 || lr === 3 || lc === 0 || lc === 3 || (lr >= 1 && lr <= 2 && lc >= 1 && lc <= 2 && !(lr === 1 && lc === 2)));
-                    } else {
-                        h ^= (r * 31 + c * 17); h = Math.imul(h, 16777619);
-                        on = ((h >>> 0) % 2) === 0;
-                    }
-                    if (on) ctx.fillRect(qx + c * cell, qy + r * cell, cell, cell);
-                }
+            // QR code réel scannable depuis /api/recu/qr
+            const qSize = 96;
+            const qx = Math.round((W - qSize) / 2), qy = 122;
+            const qrImgEl = document.getElementById('pcTicketQrImg');
+            if (qrImgEl && qrImgEl.complete && qrImgEl.naturalWidth > 0) {
+                ctx.drawImage(qrImgEl, qx, qy, qSize, qSize);
+            } else {
+                try {
+                    const qrUrl = `/api/recu/qr?data=${encodeURIComponent(`RECU:${d.ref}|ENT:${d.pme}|MNT:${d.total}|DATE:${d.date}|MODE:${d.mode}`)}`;
+                    const qrImg = await new Promise((res, rej) => {
+                        const im = new Image();
+                        im.onload = () => res(im);
+                        im.onerror = rej;
+                        im.src = qrUrl;
+                    });
+                    ctx.drawImage(qrImg, qx, qy, qSize, qSize);
+                } catch (_) { }
             }
 
             ctx.font = '18px monospace';
