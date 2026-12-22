@@ -1022,12 +1022,22 @@ def activer_ou_renouveler_abonnement(phone: str, montant: float = 3000.0, operat
     exp_fr = nouvelle_exp.strftime("%d/%m/%Y")
     now_fr = now.strftime("%d/%m/%Y")
 
-    update_onboarding_state(clean_p, "abonnement_valide", True)
-    update_onboarding_state(clean_p, "date_paiement_abonnement", now_str)
-    update_onboarding_state(clean_p, "date_expiration_abonnement", exp_str)
-    update_onboarding_state(clean_p, "plan_abonnement", plan)
-    update_onboarding_state(clean_p, "montant_abonnement", float(montant_f))
-    update_onboarding_state(clean_p, "dernier_rappel_j7_date_fin", None)
+    plan_sec = _plan_voice_seconds(plan, montant_f)
+    cur_rem_sec = max(0, int(st.get("voice_seconds_remaining") or 0))
+    new_rem_sec = cur_rem_sec + plan_sec
+
+    update_onboarding_state_batch(clean_p, {
+        "abonnement_valide": True,
+        "type_abonnement": "ABONNEMENT_MENSUEL",
+        "date_paiement_abonnement": now_str,
+        "date_expiration_abonnement": exp_str,
+        "plan_abonnement": plan,
+        "montant_abonnement": float(montant_f),
+        "dernier_rappel_j7_date_fin": None,
+        "voice_seconds_remaining": new_rem_sec,
+        "voice_quota_total_sec": plan_sec,
+        "voice_trial_blocked_device": False,
+    })
 
     try:
         from chat_grow.database import enregistrer_paiement_abonnement
@@ -1043,8 +1053,136 @@ def activer_ou_renouveler_abonnement(phone: str, montant: float = 3000.0, operat
         "date_paiement_fr": now_fr,
         "date_expiration_fr": exp_fr,
         "jours_accordes": 30,
-        "montant": montant_f
+        "montant": montant_f,
+        "voice_minutes_accordees": plan_sec // 60,
+        "voice_remaining_sec": new_rem_sec,
     }
+
+
+VOICE_TRIAL_SECONDS = 900  # 15 minutes gratuites par premier téléchargement / appareil
+
+
+def _plan_voice_seconds(plan: str = "", montant: float = 0.0) -> int:
+    """Retourne le quota vocal mensuel en secondes selon la formule d'abonnement."""
+    p_low = str(plan or "").lower()
+    m_f = float(montant or 0.0)
+    if "pro" in p_low or m_f >= 15000.0:
+        return 360 * 60
+    if "business" in p_low or m_f >= 8000.0:
+        return 180 * 60
+    return 60 * 60
+
+
+def _is_device_trial_used(device_id: str, current_phone: str) -> bool:
+    """Vérifie en SQLite + Supabase si cet appareil a déjà utilisé son essai gratuit 15 min sur un autre compte."""
+    dev = re.sub(r"[^a-zA-Z0-9_\-:.]", "", str(device_id or "").strip())[:120]
+    if len(dev) < 8:
+        return False
+    clean_p = re.sub(r"\D", "", str(current_phone or ""))
+    try:
+        from chat_grow.database import get_sqlite_conn, get_supabase_client
+        conn = get_sqlite_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS voice_trial_devices (device_id TEXT PRIMARY KEY, first_phone TEXT NOT NULL, created_at TEXT NOT NULL)"
+            )
+            cur.execute("SELECT first_phone FROM voice_trial_devices WHERE device_id = ?", (dev,))
+            row = cur.fetchone()
+            if row and str(row["first_phone"]) != clean_p:
+                return True
+        finally:
+            conn.close()
+        sp = get_supabase_client()
+        if sp:
+            res = sp.table("entreprises").select("telephone_whatsapp").ilike("donnees_onboarding::text", f"%{dev}%").limit(3).execute()
+            for r in (res.data or []):
+                tp = re.sub(r"\D", "", str(r.get("telephone_whatsapp") or ""))
+                if tp and clean_p and tp[-9:] != clean_p[-9:]:
+                    return True
+    except Exception:
+        pass
+    return False
+
+
+def _register_device_trial(device_id: str, phone: str) -> None:
+    dev = re.sub(r"[^a-zA-Z0-9_\-:.]", "", str(device_id or "").strip())[:120]
+    if len(dev) < 8:
+        return
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    try:
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "CREATE TABLE IF NOT EXISTS voice_trial_devices (device_id TEXT PRIMARY KEY, first_phone TEXT NOT NULL, created_at TEXT NOT NULL)"
+            )
+            cur.execute(
+                "INSERT OR IGNORE INTO voice_trial_devices (device_id, first_phone, created_at) VALUES (?, ?, ?)",
+                (dev, clean_p, datetime.utcnow().isoformat()),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
+def _check_and_init_voice_quota(phone: str, device_id: str = "") -> dict:
+    """Initialise (une seule fois) les 15 min gratuites et vérifie le solde vocal restant côté serveur."""
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if is_phone_dev_exempt(clean_p):
+        return {"remaining_sec": 999999, "remaining_min": 9999, "total_sec": 999999, "is_exhausted": False, "trial_blocked_device": False, "plan": "Dev", "exempt": True}
+    st = get_onboarding_state(clean_p, force_db=True) or {}
+    rem_raw = st.get("voice_seconds_remaining")
+    tot_raw = st.get("voice_quota_total_sec")
+    dev = re.sub(r"[^a-zA-Z0-9_\-:.]", "", str(device_id or "").strip())[:120]
+
+    if rem_raw is None:
+        if dev and _is_device_trial_used(dev, clean_p):
+            update_onboarding_state_batch(clean_p, {
+                "voice_seconds_remaining": 0,
+                "voice_quota_total_sec": VOICE_TRIAL_SECONDS,
+                "voice_trial_blocked_device": True,
+                "voice_trial_device_id": dev,
+            })
+            return {"remaining_sec": 0, "remaining_min": 0, "total_sec": VOICE_TRIAL_SECONDS, "is_exhausted": True, "trial_blocked_device": True, "plan": st.get("plan_abonnement") or "Essai 15 min", "exempt": False}
+        rem_sec = VOICE_TRIAL_SECONDS
+        tot_sec = VOICE_TRIAL_SECONDS
+        upd = {"voice_seconds_remaining": rem_sec, "voice_quota_total_sec": tot_sec}
+        if dev:
+            upd["voice_trial_device_id"] = dev
+            _register_device_trial(dev, clean_p)
+        update_onboarding_state_batch(clean_p, upd)
+    else:
+        rem_sec = max(0, int(rem_raw))
+        tot_sec = max(VOICE_TRIAL_SECONDS, int(tot_raw or VOICE_TRIAL_SECONDS))
+        if dev and not st.get("voice_trial_device_id"):
+            _register_device_trial(dev, clean_p)
+            update_onboarding_state(clean_p, "voice_trial_device_id", dev)
+
+    return {
+        "remaining_sec": rem_sec,
+        "remaining_min": (rem_sec + 59) // 60 if rem_sec > 0 else 0,
+        "total_sec": tot_sec,
+        "is_exhausted": rem_sec <= 0,
+        "trial_blocked_device": bool(st.get("voice_trial_blocked_device")),
+        "plan": st.get("plan_abonnement") or "Essai Gratuit 15 min",
+        "exempt": False,
+    }
+
+
+def _consume_voice_quota_seconds(phone: str, elapsed_sec: float) -> dict:
+    """Décompte les secondes vocales réellement consommées en RAM, disque et Supabase."""
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if is_phone_dev_exempt(clean_p) or float(elapsed_sec or 0) <= 0:
+        return {"remaining_sec": 999999, "is_exhausted": False}
+    st = get_onboarding_state(clean_p) or {}
+    cur_rem = max(0, int(st.get("voice_seconds_remaining") if st.get("voice_seconds_remaining") is not None else VOICE_TRIAL_SECONDS))
+    new_rem = max(0, cur_rem - max(1, int(round(float(elapsed_sec)))))
+    update_onboarding_state(clean_p, "voice_seconds_remaining", new_rem)
+    return {"remaining_sec": new_rem, "is_exhausted": new_rem <= 0}
 
 
 def activer_essai_gratuit_7_jours(phone: str, nom_entreprise: str) -> dict:
@@ -9333,6 +9471,17 @@ async def api_livekit_token(request: Request, payload: Dict[str, Any]):
 
     sid = str(payload.get("session_id") or "__new__").strip() or "__new__"
     voice_engine = str(payload.get("voice_engine") or "bakumba").strip()
+    device_id = str(payload.get("device_id") or "").strip()
+
+    q_st = await asyncio.to_thread(_check_and_init_voice_quota, clean_p, device_id)
+    if q_st.get("is_exhausted"):
+        return {
+            "status": "quota_exhausted",
+            "remaining_sec": 0,
+            "trial_blocked_device": bool(q_st.get("trial_blocked_device")),
+            "message": "Vos 15 minutes gratuites sont épuisées. Réabonnez-vous pour continuer à parler avec Growth.",
+        }
+
     room_name = f"growth-{clean_p[-9:]}-{uuid.uuid4().hex[:6]}"
 
     from livekit import api as lk_api
@@ -9355,16 +9504,35 @@ async def api_livekit_token(request: Request, payload: Dict[str, Any]):
         .with_grants(lk_api.VideoGrants(room_join=True, room=room_name, can_publish=True, can_subscribe=True, can_publish_data=True))
         .to_jwt()
     )
-    task = asyncio.create_task(
-        run_livekit_agent_room(room_name, clean_p, session_id=sid, voice_engine=voice_engine)
-    )
+    _t0_lk_voice = time.monotonic()
+
+    async def _run_lk_with_quota():
+        try:
+            await run_livekit_agent_room(room_name, clean_p, session_id=sid, voice_engine=voice_engine)
+        finally:
+            _elapsed_lk = time.monotonic() - _t0_lk_voice
+            if _elapsed_lk >= 2.0:
+                await asyncio.to_thread(_consume_voice_quota_seconds, clean_p, _elapsed_lk)
+
+    task = asyncio.create_task(_run_lk_with_quota())
     _ACTIVE_LIVEKIT_ROOMS[room_name] = task
     return {
         "status": "ok",
         "url": lk_url,
         "token": user_tok,
         "room": room_name,
+        "voice_remaining_sec": q_st.get("remaining_sec", VOICE_TRIAL_SECONDS),
     }
+
+
+@app.get("/api/voice-quota")
+async def api_voice_quota(phone: str = "", device_id: str = ""):
+    """Retourne le solde exact de minutes/secondes vocales restantes pour ce compte/appareil."""
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return {"status": "error", "remaining_sec": 0, "is_exhausted": True}
+    q_st = await asyncio.to_thread(_check_and_init_voice_quota, clean_p, device_id)
+    return JSONResponse({"status": "ok", **q_st}, headers=_NO_STORE_HEADERS)
 
 
 @app.post("/api/livekit/prewarm")
@@ -9479,17 +9647,29 @@ async def ws_live_voice(
         await websocket.close(code=4003)
         return
 
+    q_ws = await asyncio.to_thread(_check_and_init_voice_quota, clean_p, "")
+    if q_ws.get("is_exhausted"):
+        await websocket.send_text(json.dumps({
+            "type": "error",
+            "code": "quota_exhausted",
+            "message": "Vos 15 minutes gratuites sont épuisées. Réabonnez-vous pour continuer.",
+        }))
+        await websocket.close(code=4002)
+        return
+
     # Empêche un double accept() si FastAPIWebsocketTransport tente de ré-accepter la connexion
     _orig_accept = websocket.accept
     async def _noop_accept(*args, **kwargs):
         return None
     websocket.accept = _noop_accept
 
+    _t0_ws_voice = time.monotonic()
+
     async def _send_quota_bg():
         try:
             from chat_grow.database import obtenir_quota_vocal_mensuel
             q_init = await asyncio.to_thread(obtenir_quota_vocal_mensuel, clean_p, 1500)
-            await websocket.send_text(json.dumps({"type": "quota", **q_init}))
+            await websocket.send_text(json.dumps({"type": "quota", **q_init, "voice_remaining_sec": q_ws.get("remaining_sec", 0)}))
         except Exception:
             pass  # type: ignore[method-assign]
 
@@ -9510,6 +9690,12 @@ async def ws_live_voice(
     finally:
         if not quota_task.done():
             quota_task.cancel()
+        _elapsed_ws = time.monotonic() - _t0_ws_voice
+        if _elapsed_ws >= 2.0:
+            try:
+                await asyncio.to_thread(_consume_voice_quota_seconds, clean_p, _elapsed_ws)
+            except Exception:
+                pass
         websocket.accept = _orig_accept  # type: ignore[method-assign]
 
 
