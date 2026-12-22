@@ -2283,12 +2283,10 @@ async def run_gemini_native_live_session(
                 _nm = str(_a.get("produit") or "").strip()
                 if not _nm:
                     continue
-                _qty_txt = _fmt_stock_qty_naturel(_a)
-                _pv = _a.get("prix_vente_unitaire") or _a.get("prix_vente_fcfa") or 0
-                _pv_txt = f", prix {int(_pv)} F" if _pv else ""
-                _snap_lines.append(f"- {_nm} : {_qty_txt}{_pv_txt}")
+                _u_s = str(_a.get("unite") or "unité").strip()
+                _snap_lines.append(f"- {_nm} ({_u_s})")
             if _snap_lines:
-                _stock_snap_block = "\n\nSTOCK EN MAIN (instantané, pour répondre sans délai) :\n" + "\n".join(_snap_lines)
+                _stock_snap_block = "\n\nCATALOGUE STOCK (noms uniquement — appelle OBLIGATOIREMENT `verifier_stock_direct` ou `interroger_donnees_growth_direct` domaine='STOCK' pour connaître les quantités actuelles) :\n" + "\n".join(_snap_lines)
     except Exception:
         pass
 
@@ -2426,8 +2424,8 @@ async def run_gemini_native_live_session(
         "- `interroger_donnees_growth_direct` (OUTIL UNIVERSEL RAM 0 ms) pour TOUTE question, recherche, calcul ou résumé sur le Journal, les ventes, les charges, les achats, le stock, les avances/acomptes (4191/4091/421), les carnets/dettes/crédits, les virements ou le bilan (à utiliser en priorité avant `executer_action_growth`).\n"
         "- `executer_action_growth` UNIQUEMENT pour les actions d'écriture complexes non couvertes par les outils directs (remboursement partiel, reçu PDF, clôture/correction) — JAMAIS pour une simple lecture, liste ou calcul.\n"
         "AVANCES & ACOMPTES (4191/4091/421) : Pour TOUTE question sur les avances clients, avances fournisseurs ou avances salaires, appelle TOUJOURS `interroger_donnees_growth_direct` (domaine `AVANCES`) avant de répondre — ne dis jamais qu'il n'y a aucune avance sans avoir appelé cet outil.\n"
-        "RÉPONSE INSTANTANÉE STOCK : Si le commerçant demande simplement le prix, la disponibilité ou la quantité d'un article déjà listé dans `STOCK EN MAIN`, réponds DIRECTEMENT en 0 ms sans appeler d'outil ! "
-        "Ne jamais inventer un chiffre, un solde ou un prix absent de `STOCK EN MAIN`. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
+        "STOCK EN TEMPS RÉEL (OBLIGATOIRE) : Ne donne JAMAIS une quantité, disponibilité ou valeur de stock de mémoire : appelle TOUJOURS `verifier_stock_direct` ou `interroger_donnees_growth_direct` (domaine `STOCK`) avant de répondre afin de lire le stock exact à l'instant T. "
+        "Ne jamais inventer un chiffre, un solde ou un prix. Pour les salutations ou discussions simples, réponds directement avec chaleur. "
         "OUTILS DIRECTS INSTANTANÉS (ZÉRO PHRASE D'ATTENTE) : Pour TOUS les outils (`verifier_stock_direct`, `enregistrer_vente_direct`, `consulter_soldes_direct`, `enregistrer_depense_direct`, `enregistrer_carnet_direct`, `executer_action_growth`), "
         "NE DIS JAMAIS de phrase d'attente (pas de « un instant », pas de « je vérifie ») : appelle l'outil en silence et donne directement la réponse finale dès que le résultat arrive (~1s). "
         "DÉPENSES & JUSTIFICATIF (RÈGLE STRICTE ANTI-FRAUDE) : Pour une dépense/charge d'exploitation, vérifie la nature, le montant, le mode de paiement, et DEMANDE TOUJOURS AVANT DE SOUSTRAIRE si cet argent vient de sa trésorerie actuelle sur Growth ou d'une caisse extérieure (ne devine jamais `depuis_tresorerie_growth` si le commerçant ne l'a pas précisé). "
