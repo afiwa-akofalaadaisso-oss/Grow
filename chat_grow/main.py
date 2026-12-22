@@ -9553,10 +9553,16 @@ async def page_live_monitor(request: Request):
 
 
 @app.get("/api/admin/live-flow")
-async def api_admin_live_flow(phone: str = ""):
+async def api_admin_live_flow(request: Request, phone: str = ""):
     from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS, get_live_flow_traces, get_live_telemetry_bundle
     from chat_grow.stock_catalogue import charger_catalogue_stock
     clean_p = re.sub(r"\D", "", str(phone or ""))
+    client_host = request.client.host if request.client else ""
+    tok = (request.headers.get("X-Growth-Token") or request.query_params.get("token") or "").strip()
+    is_local = client_host in ("127.0.0.1", "::1", "localhost")
+    is_owner_tok = bool(clean_p and tok and _verify_pme_session_token(tok, clean_p))
+    if not (check_creator_access(request) or is_local or is_owner_tok):
+        raise HTTPException(status_code=403, detail="Accès administrateur requis.")
     rooms = sorted(_LIVEKIT_ROOM_STATUS.items(), key=lambda kv: float((kv[1] or {}).get("ts") or 0), reverse=True)
     traces = get_live_flow_traces(clean_p, limit=120)
     telemetry = get_live_telemetry_bundle(clean_p)
@@ -11314,7 +11320,8 @@ async def serve_cockpit_createur(request: Request, key: str = None):
         if os.path.exists(html_path):
             with open(html_path, "r", encoding="utf-8") as f:
                 resp = HTMLResponse(content=f.read())
-                resp.set_cookie("growth_creator_auth", CREATOR_SECURITY_KEY, max_age=86400 * 30, httponly=True, samesite="lax")
+                is_https = (request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https")
+                resp.set_cookie("growth_creator_auth", CREATOR_SECURITY_KEY, max_age=86400 * 30, httponly=True, samesite="lax", secure=is_https)
                 return resp
         return HTMLResponse(content="<h1>Cockpit Créateur en cours de chargement...</h1>", status_code=200)
 
@@ -11627,8 +11634,10 @@ async def serve_abonnement():
 
 
 @app.post("/api/valider-abonnement-client")
-async def api_valider_abonnement_client(payload: dict = Body(...)):
-    """Valide automatiquement l'abonnement d'un commerçant après paiement Wave."""
+async def api_valider_abonnement_client(request: Request, payload: dict = Body(...)):
+    """Valide manuellement l'abonnement d'un commerçant (réservé exclusivement au Créateur / Admin)."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès refusé : validation manuelle réservée à l'administrateur.")
     phone = payload.get("phone")
     operateur = payload.get("operateur", "WAVE")
     montant = payload.get("montant", 10000)
