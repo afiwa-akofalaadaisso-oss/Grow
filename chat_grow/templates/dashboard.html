@@ -2949,54 +2949,64 @@
                     </div>
                 </div>
 
-                <!-- Ticket de caisse thermique officiel haute définition -->
+                <!-- Ticket de caisse thermique 80mm format exact Growth -->
                 <div id="pcTicketAImprimer" onclick="partagerPieceComptable()" title="Cliquer pour envoyer ce reçu sur WhatsApp ou une autre plateforme"
-                    class="bg-white border border-slate-300 hover:border-[#c2410c] rounded-2xl p-5 shadow-sm font-mono text-slate-800 relative cursor-pointer transition">
-                    <!-- En-tête du ticket -->
-                    <div class="text-center pb-3 border-b border-dashed border-slate-300 space-y-0.5">
-                        <div class="font-black text-sm text-slate-900 uppercase" id="pcTicketPme">VOTRE ENTREPRISE</div>
-                        <div class="text-[10.5px] text-slate-600">Dakar, Sénégal</div>
-                        <div class="text-[10px] text-slate-500" id="pcTicketNineaRccm">NINEA : Non identifié &bull; RCCM
-                            : Non identifié
-                        </div>
-                        <div class="text-[9.5px] text-slate-400 font-bold tracking-widest uppercase mt-1" id="pcTicketDocType">PIÈCE
-                            PROBATOIRE ARTICLE 24 SYSCOHADA</div>
+                    class="bg-white border border-slate-300 hover:border-[#c2410c] rounded-2xl p-5 shadow-sm font-mono text-slate-900 relative cursor-pointer transition">
+                    <!-- En-tête entreprise -->
+                    <div class="text-center pb-3 border-b border-dashed border-slate-300">
+                        <div class="font-black text-base text-slate-900 uppercase tracking-wide" id="pcTicketPme">AUTOENGINE</div>
+                        <div class="hidden" id="pcTicketDocType"></div>
                     </div>
 
-                    <!-- Tableau des articles du ticket -->
-                    <div class="py-3 border-b border-dashed border-slate-300 space-y-2 text-xs">
-                        <div class="flex justify-between items-start">
-                            <span class="font-bold max-w-[240px] leading-snug" id="pcTicketArticle">Vente de
-                                marchandises</span>
-                            <span class="font-bold text-slate-900 shrink-0" id="pcTicketMntArticle">0 F</span>
+                    <!-- N° Reçu / Date / Client / Mode -->
+                    <div class="py-3 border-b border-dashed border-slate-300 space-y-1.5 text-[11.5px]">
+                        <div class="flex justify-between items-center gap-2">
+                            <span class="text-slate-700">Reçu N° <span id="pcTicketNum" class="font-semibold">001</span></span>
+                            <span class="text-slate-600 text-right" id="pcTicketDateTime"></span>
                         </div>
-                        <div class="flex justify-between text-[11px] text-slate-500">
-                            <span>Mode de paiement</span>
-                            <span class="font-bold text-teal-800" id="pcTicketMode">Wave Mobile Money</span>
+                        <div class="flex justify-between items-center gap-2">
+                            <span id="pcTicketClientWrap" class="text-slate-700 truncate">Client : <span id="pcTicketClient" class="font-semibold">Client</span></span>
+                            <span class="font-bold text-slate-900 shrink-0" id="pcTicketMode">Espèces</span>
                         </div>
-                        <div id="pcTicketRefRow" class="flex justify-between text-[11px] text-slate-500">
-                            <span>Réf. Transaction</span>
-                            <span class="font-semibold text-slate-700 font-mono" id="pcTicketRefTx"></span>
+                        <div id="pcTicketRefRow" class="flex justify-between text-[10.5px] text-slate-500">
+                            <span>Réf. Opérateur</span>
+                            <span class="font-semibold text-slate-700" id="pcTicketRefTx"></span>
                         </div>
                     </div>
 
-                    <!-- Total et Cachet Numérique -->
-                    <div class="pt-3 flex items-center justify-between">
-                        <div>
-                            <div class="text-[10px] uppercase tracking-wider text-slate-500 font-bold">Total Net Réglé :
-                            </div>
-                            <div class="text-lg font-black text-[#c2410c]" id="pcTicketTotal">0 FCFA</div>
-                        </div>
-                        <div
-                            class="px-2.5 py-1 rounded-lg border border-[#e5e7eb] bg-[#fff7ed] text-[#9a3412] font-bold text-[10px] uppercase tracking-wider shadow-xs">
-                            ✓ PAYÉ / AUDITÉ
+                    <!-- Détail opération -->
+                    <div class="py-3 border-b-2 border-double border-slate-300 space-y-1 text-xs">
+                        <div class="text-[10.5px] text-slate-500" id="pcTicketItemDate"></div>
+                        <div class="flex justify-between items-start gap-3">
+                            <span class="font-bold text-slate-900 leading-snug" id="pcTicketArticle">Vente de marchandises</span>
+                            <span class="font-bold text-slate-900 shrink-0 whitespace-nowrap" id="pcTicketMntArticle">0 FCFA</span>
                         </div>
                     </div>
 
-                    <!-- Mentions légales en bas de ticket -->
-                    <div id="pcTicketFooter"
-                        class="mt-3 pt-2 border-t border-slate-100 text-[9.5px] text-center text-slate-400">
-                        Conservation probatoire 10 ans garantie par Growth &bull; Norme SYSCOHADA
+                    <!-- Total / Payé / Reste à payer -->
+                    <div class="py-3 border-b border-dashed border-slate-300 space-y-1.5">
+                        <div class="flex justify-between items-baseline">
+                            <span class="text-sm font-black uppercase tracking-wide text-slate-900">TOTAL :</span>
+                            <span class="text-lg font-black text-slate-900 whitespace-nowrap" id="pcTicketTotal">0 FCFA</span>
+                        </div>
+                        <div class="flex justify-between items-center text-xs text-slate-600">
+                            <span>Payé :</span>
+                            <span class="font-semibold whitespace-nowrap" id="pcTicketPaye">0 FCFA</span>
+                        </div>
+                        <div id="pcTicketResteRow" class="hidden flex justify-between items-center text-xs text-slate-900">
+                            <span class="font-bold">Reste à payer :</span>
+                            <span class="font-bold whitespace-nowrap" id="pcTicketReste">0 FCFA</span>
+                        </div>
+                    </div>
+
+                    <!-- Pied de ticket NINEA / RCCM / Merci -->
+                    <div class="pt-3 text-center space-y-1">
+                        <div class="text-[10.5px] text-slate-600" id="pcTicketNineaRccm">
+                            <div>NINEA : Non identifié</div>
+                            <div>RCCM : Non identifié</div>
+                        </div>
+                        <div class="text-xs font-black text-slate-900 pt-1">Merci pour votre confiance !</div>
+                        <div id="pcTicketFooter" class="text-[10px] text-slate-500">Reçu officiel émis par Growth</div>
                     </div>
                 </div>
 
@@ -5678,9 +5688,40 @@
                 }
             }
 
-            // 6. Hydratation dynamique du Ticket Thermique (Ventes uniquement)
+            // 6. Hydratation dynamique du Ticket Thermique 80mm (format exact Growth)
+            const pmeNomUpper = (pme && pme.nom) ? pme.nom.toUpperCase() : 'VOTRE ENTREPRISE';
             const ticketPme = document.getElementById('pcTicketPme');
-            if (ticketPme) ticketPme.textContent = (pme && pme.nom) ? pme.nom.toUpperCase() : 'VOTRE ENTREPRISE';
+            if (ticketPme) ticketPme.textContent = pmeNomUpper;
+
+            const montantSpace = rawMntNum > 0
+                ? String(rawMntNum).replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
+                : ((montant || '0').replace(' FCFA', '').replace('+', '').trim() || '0');
+
+            // Numéro court propre (jamais UUID brut)
+            const rawDigits = String(ref || '').replace(/[^0-9]/g, '');
+            const shortNum = (rawDigits.length >= 6) ? `${rawDigits.slice(0, 3)}-${rawDigits.slice(-5)}` : (String(ref || '001').slice(0, 12));
+            const ticketNumEl = document.getElementById('pcTicketNum');
+            if (ticketNumEl) ticketNumEl.textContent = shortNum;
+
+            const dtRaw = String(date || '').trim();
+            const ticketDtEl = document.getElementById('pcTicketDateTime');
+            if (ticketDtEl) ticketDtEl.textContent = dtRaw;
+            const ticketItemDtEl = document.getElementById('pcTicketItemDate');
+            if (ticketItemDtEl) ticketItemDtEl.textContent = dtRaw.split(' ')[0] || '';
+
+            const ticketClientWrap = document.getElementById('pcTicketClientWrap');
+            const ticketClientEl = document.getElementById('pcTicketClient');
+            const tiersClean = String(tiers || '').trim();
+            if (ticketClientWrap && ticketClientEl) {
+                if (tiersClean && tiersClean !== 'Non identifié') {
+                    const roleLbl = cptCode.startsWith('401') || cptCode.startsWith('409') ? 'Fournisseur' : 'Client';
+                    ticketClientWrap.innerHTML = `${roleLbl} : <span id="pcTicketClient" class="font-semibold">${tiersClean}</span>`;
+                    ticketClientWrap.classList.remove('invisible');
+                } else {
+                    ticketClientWrap.innerHTML = `<span id="pcTicketClient"></span>`;
+                    ticketClientWrap.classList.add('invisible');
+                }
+            }
 
             const ticketNineaRccm = document.getElementById('pcTicketNineaRccm');
             if (ticketNineaRccm) {
@@ -5688,17 +5729,43 @@
                 const rccmStr = (pme && (pme.rccm || pme.registre_commerce)) ? String(pme.rccm || pme.registre_commerce).trim() : '';
                 const nineaVal = (nineaStr && !['005489210', '005489210 2Y3', '009845210', 'Non identifié', 'undefined', 'null'].includes(nineaStr)) ? nineaStr : 'Non identifié';
                 const rccmVal = (rccmStr && !['SN-DKR-2022-B-4819', 'SN-DKR-2024-B-12940', 'SN-DKR-2022-A-8741', 'SN-DKR-2022-B-1102', 'Non identifié', 'undefined', 'null'].includes(rccmStr)) ? rccmStr : 'Non identifié';
-                ticketNineaRccm.innerHTML = `NINEA : ${nineaVal} &bull; RCCM : ${rccmVal}`;
+                ticketNineaRccm.innerHTML = `<div>NINEA : ${nineaVal}</div><div>RCCM : ${rccmVal}</div>`;
             }
 
+            const cleanLib = String(libelle || 'Vente de marchandises').replace(/\s*\(Payé\s*:[^)]+\)/i, '').trim();
             const ticketArticle = document.getElementById('pcTicketArticle');
-            if (ticketArticle) ticketArticle.textContent = libelle || 'Vente de marchandises';
+            if (ticketArticle) ticketArticle.textContent = cleanLib || 'Vente de marchandises';
 
             const ticketMntArticle = document.getElementById('pcTicketMntArticle');
-            if (ticketMntArticle) ticketMntArticle.textContent = `${montantPropre} F`;
+            if (ticketMntArticle) ticketMntArticle.textContent = `${montantSpace} FCFA`;
 
             const ticketTotal = document.getElementById('pcTicketTotal');
-            if (ticketTotal) ticketTotal.textContent = `${montantPropre} FCFA`;
+            if (ticketTotal) ticketTotal.textContent = `${montantSpace} FCFA`;
+
+            // Payé / Reste à payer (extrait du libellé Carnet ou crédit)
+            let payeVal = rawMntNum;
+            let resteVal = 0;
+            const mPayeReste = String(libelle || '').match(/Payé\s*:\s*([\d\s.]+)\s*F\s*\/\s*Reste\s*:\s*([\d\s.]+)\s*F/i);
+            if (mPayeReste) {
+                payeVal = parseInt(mPayeReste[1].replace(/[^0-9]/g, ''), 10) || 0;
+                resteVal = parseInt(mPayeReste[2].replace(/[^0-9]/g, ''), 10) || 0;
+            } else if (srcUpper.includes('CREDIT') || cptCode.startsWith('411') || cptCode.startsWith('401')) {
+                payeVal = 0;
+                resteVal = rawMntNum;
+            }
+            const fmtSp = (n) => String(Math.max(0, n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+            const ticketPayeEl = document.getElementById('pcTicketPaye');
+            if (ticketPayeEl) ticketPayeEl.textContent = `${fmtSp(payeVal)} FCFA`;
+            const ticketResteRow = document.getElementById('pcTicketResteRow');
+            const ticketResteEl = document.getElementById('pcTicketReste');
+            if (ticketResteRow && ticketResteEl) {
+                if (resteVal > 0 || srcUpper.includes('CREDIT') || cptCode.startsWith('411') || cptCode.startsWith('401')) {
+                    ticketResteEl.textContent = `${fmtSp(resteVal)} FCFA`;
+                    ticketResteRow.classList.remove('hidden');
+                } else {
+                    ticketResteRow.classList.add('hidden');
+                }
+            }
 
             const ticketMode = document.getElementById('pcTicketMode');
             if (ticketMode) ticketMode.textContent = modePaiementTexte;
@@ -5708,7 +5775,6 @@
             const isModeEspeces = modePaiementTexte.toLowerCase().includes('espèces') || modePaiementTexte.toLowerCase().includes('espece');
             if (ticketRefRow && ticketRef) {
                 if (isModeEspeces) {
-                    // Aucune référence de transaction opérateur pour un paiement en espèces
                     ticketRefRow.style.display = 'none';
                 } else {
                     const realRef = (refOperateur || '').trim();
@@ -5723,8 +5789,8 @@
 
             const ticketFooter = document.getElementById('pcTicketFooter');
             if (ticketFooter) {
-                ticketFooter.style.display = 'none';
-                ticketFooter.innerHTML = '';
+                ticketFooter.style.display = 'block';
+                ticketFooter.textContent = `Reçu officiel émis par ${pmeNomUpper} via Growth`;
             }
 
             // 6. Affichage de la modale
@@ -5910,13 +5976,20 @@
         }
 
         function _getPieceComptableDetails() {
-            const ref = (document.getElementById('pcModalRef')?.textContent || 'RECU-GROWTH').trim();
+            const ref = (document.getElementById('pcTicketNum')?.textContent || '001').trim();
             const pme = (document.getElementById('pcTicketPme')?.textContent || 'VOTRE ENTREPRISE').trim();
-            const nineaRccm = (document.getElementById('pcTicketNineaRccm')?.textContent || '').replace(/\s+/g, ' ').trim();
+            const nineaRccmDivs = Array.from(document.querySelectorAll('#pcTicketNineaRccm > div')).map(el => el.textContent.trim()).filter(Boolean);
+            const nineaRccm = nineaRccmDivs.length ? nineaRccmDivs.join(' • ') : (document.getElementById('pcTicketNineaRccm')?.textContent || '').replace(/\s+/g, ' ').trim();
             const article = (document.getElementById('pcTicketArticle')?.textContent || document.getElementById('pcModalLibelle')?.textContent || 'Opération').trim();
             const total = (document.getElementById('pcTicketTotal')?.textContent || document.getElementById('pcModalMontant')?.textContent || '0 FCFA').replace(/\s+/g, ' ').trim();
-            const mode = (document.getElementById('pcTicketMode')?.textContent || document.getElementById('pcModalCanal')?.textContent || 'Caisse').trim();
-            const date = (document.getElementById('pcModalDate')?.textContent || '').trim();
+            const paye = (document.getElementById('pcTicketPaye')?.textContent || total).replace(/\s+/g, ' ').trim();
+            const resteRow = document.getElementById('pcTicketResteRow');
+            const reste = (resteRow && !resteRow.classList.contains('hidden')) ? (document.getElementById('pcTicketReste')?.textContent || '').replace(/\s+/g, ' ').trim() : '';
+            const clientWrap = document.getElementById('pcTicketClientWrap');
+            const clientLine = (clientWrap && !clientWrap.classList.contains('invisible')) ? clientWrap.textContent.replace(/\s+/g, ' ').trim() : '';
+            const mode = (document.getElementById('pcTicketMode')?.textContent || 'Espèces').trim();
+            const date = (document.getElementById('pcTicketDateTime')?.textContent || document.getElementById('pcModalDate')?.textContent || '').trim();
+            const itemDate = (document.getElementById('pcTicketItemDate')?.textContent || '').trim();
             const refTxRow = document.getElementById('pcTicketRefRow');
             const refTx = (refTxRow && refTxRow.style.display !== 'none') ? (document.getElementById('pcTicketRefTx')?.textContent || '').trim() : '';
             const ticketEl = document.getElementById('pcTicketAImprimer');
@@ -5925,104 +5998,152 @@
             const photoUrl = (photoBox && !photoBox.classList.contains('hidden')) ? (document.getElementById('pcPhotoImg')?.getAttribute('src') || '') : '';
             const pdfBox = document.getElementById('pcPdfContainer');
             const pdfUrl = (pdfBox && !pdfBox.classList.contains('hidden')) ? (document.getElementById('pcPdfOpenLink')?.getAttribute('href') || '') : '';
-            return { ref, pme, nineaRccm, article, total, mode, date, refTx, hasTicket, photoUrl, pdfUrl };
+            return { ref, pme, nineaRccm, nineaRccmDivs, article, total, paye, reste, clientLine, mode, date, itemDate, refTx, hasTicket, photoUrl, pdfUrl };
         }
 
         function _formatRecuText(d) {
             const lines = [
-                `🧾 *REÇU — ${d.pme}*`,
-                d.nineaRccm ? d.nineaRccm : null,
-                d.date ? `Date : ${d.date}` : null,
+                `*${d.pme}*`,
+                `Reçu N° ${d.ref}${d.date ? ' • ' + d.date : ''}`,
+                d.clientLine ? `${d.clientLine} • ${d.mode}` : `Mode : ${d.mode}`,
                 `------------------------`,
-                `Désignation : ${d.article}`,
-                `Montant réglé : *${d.total}*`,
-                `Mode de paiement : ${d.mode}`,
-                d.refTx ? `Réf. Opérateur : ${d.refTx}` : null,
-                `Statut : ✓ PAYÉ / AUDITÉ`
+                `${d.article} : *${d.total}*`,
+                `------------------------`,
+                `*TOTAL : ${d.total}*`,
+                `Payé : ${d.paye}`,
+                d.reste ? `Reste à payer : ${d.reste}` : null,
+                d.nineaRccm ? d.nineaRccm : null,
+                `Merci pour votre confiance !`,
+                `Reçu officiel émis par ${d.pme} via Growth`
             ].filter(Boolean);
             return lines.join('\n');
         }
 
         async function _renderTicketToPngBlob(d) {
             const canvas = document.createElement('canvas');
-            const W = 720;
-            const H = 600;
+            const W = 680;
+            const H = 860;
             canvas.width = W;
             canvas.height = H;
             const ctx = canvas.getContext('2d');
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(0, 0, W, H);
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 2;
             ctx.strokeRect(24, 24, W - 48, H - 48);
 
-            // Header bar
+            const drawDashed = (yPos, dbl = false) => {
+                ctx.strokeStyle = '#cbd5e1';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([7, 9]);
+                ctx.beginPath();
+                ctx.moveTo(54, yPos);
+                ctx.lineTo(W - 54, yPos);
+                ctx.stroke();
+                if (dbl) {
+                    ctx.beginPath();
+                    ctx.moveTo(54, yPos + 6);
+                    ctx.lineTo(W - 54, yPos + 6);
+                    ctx.stroke();
+                }
+                ctx.setLineDash([]);
+            };
+
+            // 1. Nom entreprise centré
             ctx.fillStyle = '#110f10';
-            ctx.fillRect(24, 24, W - 48, 86);
-            ctx.fillStyle = '#ffffff';
-            ctx.font = 'bold 26px sans-serif';
+            ctx.font = 'bold 34px monospace';
             ctx.textAlign = 'center';
-            ctx.fillText(d.pme.slice(0, 36), W / 2, 70);
-            ctx.fillStyle = '#fed7aa';
-            ctx.font = 'bold 14px monospace';
-            ctx.fillText('REÇU CLIENT • GROWTH', W / 2, 96);
+            ctx.fillText(d.pme.slice(0, 28), W / 2, 96);
+            drawDashed(130);
+
+            // 2. Reçu N° / Date / Client / Mode
+            ctx.font = '20px monospace';
+            ctx.fillStyle = '#334155';
+            ctx.textAlign = 'left';
+            ctx.fillText(`Reçu N° ${d.ref}`, 54, 178);
+            ctx.textAlign = 'right';
+            if (d.date) ctx.fillText(d.date, W - 54, 178);
 
             ctx.textAlign = 'left';
-            ctx.fillStyle = '#475569';
-            ctx.font = '15px monospace';
-            if (d.nineaRccm) ctx.fillText(d.nineaRccm.slice(0, 62), 52, 146);
-            if (d.date) ctx.fillText(`Date : ${d.date}`, 52, 176);
+            if (d.clientLine) ctx.fillText(d.clientLine.slice(0, 32), 54, 218);
+            ctx.textAlign = 'right';
+            ctx.font = 'bold 20px monospace';
+            ctx.fillStyle = '#110f10';
+            ctx.fillText(d.mode, W - 54, 218);
+            drawDashed(252);
 
-            ctx.strokeStyle = '#e2e8f0';
-            ctx.setLineDash([8, 6]);
-            ctx.beginPath();
-            ctx.moveTo(52, 198);
-            ctx.lineTo(W - 52, 198);
-            ctx.stroke();
-            ctx.setLineDash([]);
+            // 3. Article
+            let y = 296;
+            if (d.itemDate) {
+                ctx.textAlign = 'left';
+                ctx.font = '16px monospace';
+                ctx.fillStyle = '#64748b';
+                ctx.fillText(d.itemDate, 54, y);
+                y += 32;
+            }
+            ctx.textAlign = 'right';
+            ctx.font = 'bold 21px monospace';
+            ctx.fillStyle = '#110f10';
+            ctx.fillText(d.total, W - 54, y);
 
-            ctx.fillStyle = '#0f172a';
-            ctx.font = 'bold 22px sans-serif';
+            ctx.textAlign = 'left';
             const words = String(d.article || '').split(/\s+/);
             let line = '';
-            let y = 242;
             for (const w of words) {
                 const test = line ? `${line} ${w}` : w;
-                if (ctx.measureText(test).width > W - 110) {
-                    ctx.fillText(line, 52, y);
+                if (ctx.measureText(test).width > W - 260) {
+                    ctx.fillText(line, 54, y);
                     line = w;
-                    y += 30;
+                    y += 28;
                 } else {
                     line = test;
                 }
             }
-            if (line) { ctx.fillText(line, 52, y); y += 34; }
+            if (line) { ctx.fillText(line, 54, y); }
 
+            drawDashed(450, true);
+
+            // 4. TOTAL / Payé / Reste à payer
+            ctx.textAlign = 'left';
+            ctx.font = 'bold 30px monospace';
+            ctx.fillStyle = '#110f10';
+            ctx.fillText('TOTAL :', 54, 514);
+            ctx.textAlign = 'right';
+            ctx.fillText(d.total, W - 54, 514);
+
+            ctx.textAlign = 'left';
+            ctx.font = '20px monospace';
             ctx.fillStyle = '#475569';
-            ctx.font = '17px monospace';
-            ctx.fillText(`Mode de paiement : ${d.mode}`, 52, Math.max(y + 16, 330));
-            if (d.refTx) {
-                ctx.fillText(`Réf. Transaction : ${d.refTx}`, 52, Math.max(y + 46, 360));
+            ctx.fillText('Payé :', 54, 558);
+            ctx.textAlign = 'right';
+            ctx.fillText(d.paye, W - 54, 558);
+
+            if (d.reste) {
+                ctx.textAlign = 'left';
+                ctx.font = 'bold 21px monospace';
+                ctx.fillStyle = '#110f10';
+                ctx.fillText('Reste à payer :', 54, 598);
+                ctx.textAlign = 'right';
+                ctx.fillText(d.reste, W - 54, 598);
             }
 
-            // Total box
-            ctx.fillStyle = '#fff7ed';
-            ctx.fillRect(52, 410, W - 104, 110);
-            ctx.strokeStyle = '#fed7aa';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(52, 410, W - 104, 110);
+            drawDashed(638);
 
-            ctx.fillStyle = '#9a3412';
-            ctx.font = 'bold 15px sans-serif';
-            ctx.fillText('TOTAL NET RÉGLÉ', 76, 446);
-            ctx.fillStyle = '#c2410c';
-            ctx.font = 'bold 38px sans-serif';
-            ctx.fillText(d.total, 76, 496);
+            // 5. NINEA / RCCM / Merci
+            ctx.textAlign = 'center';
+            ctx.font = '18px monospace';
+            ctx.fillStyle = '#475569';
+            const nineaLine = (d.nineaRccmDivs && d.nineaRccmDivs[0]) || d.nineaRccm || '';
+            const rccmLine = (d.nineaRccmDivs && d.nineaRccmDivs[1]) || '';
+            if (nineaLine) ctx.fillText(nineaLine, W / 2, 686);
+            if (rccmLine) ctx.fillText(rccmLine, W / 2, 718);
 
-            ctx.fillStyle = '#15803d';
-            ctx.font = 'bold 18px monospace';
-            ctx.textAlign = 'right';
-            ctx.fillText('✓ PAYÉ / AUDITÉ', W - 76, 480);
+            ctx.font = 'bold 22px monospace';
+            ctx.fillStyle = '#110f10';
+            ctx.fillText('Merci pour votre confiance !', W / 2, 768);
+            ctx.font = '16px monospace';
+            ctx.fillStyle = '#64748b';
+            ctx.fillText(`Reçu officiel émis par ${d.pme} via Growth`, W / 2, 802);
 
             return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
         }
