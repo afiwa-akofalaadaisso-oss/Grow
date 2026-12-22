@@ -7361,7 +7361,7 @@ def _verify_pme_session_token(token: str, expected_phone: str) -> bool:
 async def _pme_tenant_isolation_middleware(request: Request, call_next):
     """Isolation multi-commerçants : bloque toute tentative d'usurpation d'un autre téléphone via X-Growth-Token."""
     path = request.url.path or ""
-    if path.startswith("/api/pme/"):
+    if path.startswith(("/api/pme/", "/api/stock-catalogue", "/api/carnets")):
         tok = (request.headers.get("X-Growth-Token") or request.query_params.get("token") or "").strip()
         q_phone = (request.query_params.get("phone") or "").strip()
         strict = (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
@@ -7657,6 +7657,7 @@ async def api_pme_pin_definir(request: Request, payload: Dict[str, Any]):
         "status": "success",
         "phone": clean_phone,
         "nom_entreprise": rec["nom_entreprise"],
+        "session_token": _sign_pme_session_token(clean_phone),
         "message": "Code secret créé avec succès.",
     }
 
@@ -11754,11 +11755,13 @@ async def api_valider_abonnement_client(request: Request, payload: dict = Body(.
 
 
 @app.get("/api/pme/abonnement/statut")
-async def api_pme_abonnement_statut(phone: str = "", device_id: str = "", refresh: int = 0):
+async def api_pme_abonnement_statut(request: Request, phone: str = "", device_id: str = "", refresh: int = 0):
     """Retourne l'état d'abonnement, du quota vocal 15 min / 300 min et du verrouillage d'accès (RAM/SQLite < 2 ms)."""
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
         return {"status": "no_phone", "est_abonne": False, "locked": False, "essai_7j_utilise": False}
+    tok = (request.headers.get("X-Growth-Token") or request.query_params.get("token") or "").strip()
+    is_auth = _verify_pme_session_token(tok, clean_p)
     ob = get_onboarding_state(clean_p, force_db=bool(refresh)) or {}
     info = obtenir_info_abonnement(clean_p)
     q_st = await asyncio.to_thread(_check_and_init_voice_quota, clean_p, device_id)
@@ -11777,6 +11780,8 @@ async def api_pme_abonnement_statut(phone: str = "", device_id: str = "", refres
     exempt = bool(q_st.get("exempt"))
     quota_epuise = bool(not exempt and q_st.get("is_exhausted"))
     locked = bool(not exempt and onboarding_termine and (quota_epuise or est_expire or not est_abonne))
+    raw_ninea = str(ob.get("ninea") or "").strip()
+    safe_ninea = raw_ninea if is_auth else (("•••••" + raw_ninea[-4:]) if len(raw_ninea) >= 4 else "")
     return {
         "status": "ok",
         "phone": clean_p,
@@ -11794,8 +11799,8 @@ async def api_pme_abonnement_statut(phone: str = "", device_id: str = "", refres
         "voice_quota_total_sec": int(q_st.get("total_sec") or VOICE_TRIAL_SECONDS),
         "quota_exhausted": quota_epuise,
         "locked": locked,
-        "ninea": str(ob.get("ninea") or "").strip(),
-        "nom_entreprise": str(ob.get("nom_entreprise") or "").strip(),
+        "ninea": safe_ninea,
+        "nom_entreprise": str(ob.get("nom_entreprise") or "").strip() if is_auth else "",
     }
 
 
