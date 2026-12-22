@@ -445,7 +445,10 @@
             if (!userPhone) return;
             try {
                 const devId = localStorage.getItem('growth_device_id') || '';
-                const r = await fetch(`/api/pme/abonnement/statut?phone=${encodeURIComponent(userPhone)}&device_id=${encodeURIComponent(devId)}`);
+                const pmeTok = localStorage.getItem('growth_pme_session_token') || '';
+                const r = await fetch(`/api/pme/abonnement/statut?phone=${encodeURIComponent(userPhone)}&device_id=${encodeURIComponent(devId)}`, {
+                    headers: pmeTok ? { 'X-Growth-Token': pmeTok } : {}
+                });
                 const d = await r.json();
                 const remEl = document.getElementById('displayVoiceRem');
                 if (remEl && typeof d.voice_remaining_min === 'number') {
