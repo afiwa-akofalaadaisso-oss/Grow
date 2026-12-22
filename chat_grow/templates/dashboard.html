@@ -2936,14 +2936,10 @@
                 <!-- Ticket de caisse thermique 80mm format exact POS avec QR -->
                 <div id="pcTicketAImprimer" onclick="partagerPieceComptable()" title="Cliquer pour envoyer ce reçu sur WhatsApp ou une autre plateforme"
                     class="bg-white border border-slate-300 hover:border-[#c2410c] rounded-2xl p-5 shadow-sm font-mono text-slate-900 relative cursor-pointer transition">
-                    <!-- En-tête centré : Entreprise + NINEA + QR + Merci -->
-                    <div class="text-center pb-3 border-b border-dashed border-slate-400 space-y-1.5">
+                    <!-- En-tête centré : Entreprise + NINEA -->
+                    <div class="text-center pb-3 border-b border-dashed border-slate-400 space-y-1">
                         <div class="font-black text-xl tracking-tight text-slate-950 uppercase" id="pcTicketPme">AUTOENGINE</div>
                         <div class="text-[11px] text-slate-700" id="pcTicketNineaRccm">NINEA: Non identifié</div>
-                        <div class="flex justify-center py-1">
-                            <div id="pcTicketQrWrap" class="w-16 h-16 bg-white p-1 border border-slate-200 rounded-sm flex items-center justify-center"></div>
-                        </div>
-                        <div class="text-[11px] text-slate-800">Merci pour votre confiance !</div>
                     </div>
 
                     <!-- Titre + N° / Date / Client -->
@@ -2978,9 +2974,12 @@
                         </div>
                     </div>
 
-                    <!-- Répétition TOTAL bas de ticket -->
-                    <div class="pt-3 text-right text-lg font-black tracking-tight text-slate-950">
-                        TOTAL: <span id="pcTicketTotalBottom">0 FCFA</span>
+                    <!-- Pied de ticket : QR + Merci (sans répétition du TOTAL) -->
+                    <div class="pt-3 text-center space-y-1.5">
+                        <div class="flex justify-center py-1">
+                            <div id="pcTicketQrWrap" class="w-16 h-16 bg-white p-1 border border-slate-200 rounded-sm flex items-center justify-center"></div>
+                        </div>
+                        <div class="text-[11px] text-slate-800">Merci pour votre confiance !</div>
                     </div>
                     <div id="pcTicketFooter" class="hidden"></div>
                 </div>
