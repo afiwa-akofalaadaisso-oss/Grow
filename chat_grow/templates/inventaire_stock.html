@@ -598,14 +598,9 @@
                                 <span>Actualiser</span>
                             </button>
                             <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer">
-                                <i class="fa-solid fa-floppy-disk text-[#9a3412]"></i>
+                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#ea580c] hover:bg-[#c2410c] border border-[#c2410c] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
+                                <i class="fa-solid fa-floppy-disk"></i>
                                 <span>Enregistrer le tableau</span>
-                            </button>
-                            <button type="button" id="btnValidateBilanDesktop" onclick="saveCatalogue(true)"
-                                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer">
-                                <i class="fa-solid fa-check-double"></i>
-                                <span>Valider &amp; Mettre au Bilan</span>
                             </button>
                         </div>
                     </div>
@@ -808,16 +803,11 @@
 
     <!-- BARRE D'ACTION FIXE EN BAS SUR MOBILE (HORS ZONE DE DÉFILEMENT) -->
     <div id="mobileBottomActionBar" style="padding-bottom: 18px;"
-        class="md:hidden shrink-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 pt-1.5 grid grid-cols-2 gap-2.5">
+        class="md:hidden shrink-0 z-30 bg-white border-t border-[#e5e7eb] px-3.5 pt-1.5 grid grid-cols-1 gap-2.5">
         <button type="button" id="btnSaveDraftMobile" onclick="saveCatalogue(false)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition cursor-pointer">
-            <i class="fa-solid fa-floppy-disk text-[#9a3412]"></i>
-            <span>Enregistrer</span>
-        </button>
-        <button type="button" id="btnValidateBilanMobile" onclick="saveCatalogue(true)"
-            class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-full bg-[#c2410c] hover:bg-[#9a3412] border border-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
-            <i class="fa-solid fa-check-double"></i>
-            <span>Valider Bilan</span>
+            class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full bg-[#ea580c] hover:bg-[#c2410c] border border-[#c2410c] text-white text-xs font-extrabold transition cursor-pointer">
+            <i class="fa-solid fa-floppy-disk"></i>
+            <span>Enregistrer le tableau</span>
         </button>
     </div>
 
@@ -2403,10 +2393,13 @@
                     }, 2200);
                 });
                 const valTotal = res.totaux?.valeur_achat_totale_fcfa ?? 0;
+                fetch('/api/live/sync-cache', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: PHONE, source: 'stock_save' })
+                }).catch(() => { });
                 showBanner(
-                    validerBilan
-                        ? `Stock validé et synchronisé au bilan (${fmtFcfa(valTotal)}) !`
-                        : `Tableau enregistré (${payloadItems.length} article(s) — ${fmtFcfa(valTotal)}).`,
+                    `Tableau enregistré (${payloadItems.length} article(s) — ${fmtFcfa(valTotal)}) et synchronisé avec Growth.`,
                     'success'
                 );
                 if (IS_EMBED && window.parent) {
