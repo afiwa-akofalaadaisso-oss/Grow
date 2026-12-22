@@ -7247,12 +7247,52 @@ def _normalize_pme_phone_digits(raw_phone: str) -> str:
 
 def _validate_west_africa_phone(raw_phone: str) -> tuple:
     clean_phone = _normalize_pme_phone_digits(raw_phone)
+    if re.fullmatch(r"88\d{10}", clean_phone):
+        return True, clean_phone, ""
     if not clean_phone.startswith("221"):
         return False, clean_phone, "Seul le Sénégal (+221) est accepté pour le moment."
     nsn = clean_phone[3:]
     if len(nsn) != 9 or not nsn.startswith(("70", "75", "76", "77", "78", "33")):
         return False, clean_phone, "Numéro sénégalais invalide. Entrez 9 chiffres après +221 (ex: 77 123 45 67)."
     return True, clean_phone, ""
+
+
+def _resolve_account_key_for_login(raw_phone: str = "", nom_entreprise: str = "") -> tuple:
+    """Résout un compte par nom d'entreprise (inscription/connexion sans téléphone) ou par identifiant/téléphone existant."""
+    nom_clean = re.sub(r"\s+", " ", str(nom_entreprise or "").strip())
+    if nom_clean:
+        if len(nom_clean) < 2:
+            return False, "", "", "Entrez le nom complet de votre entreprise (au moins 2 caractères)."
+        nom_low = nom_clean.lower()
+        states = load_onboarding_states()
+        for k_st, v_st in (states or {}).items():
+            if isinstance(v_st, dict) and str(v_st.get("nom_entreprise") or "").strip().lower() == nom_low:
+                return True, re.sub(r"\D", "", str(k_st)), str(v_st.get("nom_entreprise") or nom_clean), ""
+        try:
+            from chat_grow.database import get_sqlite_conn, get_supabase_client
+            conn = get_sqlite_conn()
+            try:
+                cur = conn.cursor()
+                cur.execute("SELECT telephone_whatsapp, nom_entreprise FROM entreprises WHERE LOWER(TRIM(nom_entreprise)) = ? LIMIT 1", (nom_low,))
+                row = cur.fetchone()
+                if row and row["telephone_whatsapp"]:
+                    return True, re.sub(r"\D", "", str(row["telephone_whatsapp"])), str(row["nom_entreprise"] or nom_clean), ""
+            finally:
+                conn.close()
+            sp = get_supabase_client()
+            if sp:
+                res = sp.table("entreprises").select("telephone_whatsapp, nom_entreprise").ilike("nom_entreprise", nom_clean).limit(1).execute()
+                if res.data and res.data[0].get("telephone_whatsapp"):
+                    return True, re.sub(r"\D", "", str(res.data[0]["telephone_whatsapp"])), str(res.data[0].get("nom_entreprise") or nom_clean), ""
+        except Exception:
+            pass
+        import hashlib
+        digest_int = int(hashlib.sha1(nom_low.encode("utf-8")).hexdigest()[:12], 16)
+        new_key = "88" + str(digest_int % 10_000_000_000).zfill(10)
+        update_onboarding_state(new_key, "nom_entreprise", nom_clean)
+        return True, new_key, nom_clean, ""
+    ok_wa, clean_p, err_msg = _validate_west_africa_phone(raw_phone)
+    return ok_wa, clean_p, "", err_msg
 
 
 def _hash_pme_pin(pin: str, salt_hex: Optional[str] = None) -> str:
@@ -7564,8 +7604,11 @@ def _find_pme_pin_record(clean_phone: str) -> Dict[str, Any]:
 
 @app.post("/api/pme/pin/statut")
 async def api_pme_pin_statut(payload: Dict[str, Any]):
-    """Vérifie le numéro (Afrique de l'Ouest) et indique si un code secret à 4 chiffres existe déjà."""
-    ok_wa, clean_phone, err_msg = _validate_west_africa_phone(payload.get("telephone") or "")
+    """Résout le compte par nom d'entreprise (ou téléphone) et indique si un code secret à 4 chiffres existe déjà."""
+    ok_wa, clean_phone, nom_res, err_msg = _resolve_account_key_for_login(
+        payload.get("telephone") or "",
+        payload.get("nom_entreprise") or "",
+    )
     if not ok_wa:
         return {"status": "error", "message": err_msg}
 
@@ -7574,7 +7617,7 @@ async def api_pme_pin_statut(payload: Dict[str, Any]):
         "status": "success",
         "phone": clean_phone,
         "has_pin": rec["has_pin"],
-        "nom_entreprise": rec["nom_entreprise"],
+        "nom_entreprise": nom_res or rec["nom_entreprise"],
     }
 
 

@@ -2697,7 +2697,7 @@
                 <h3 id="phoneOtpTitle" class="text-xl font-extrabold text-[#110f10] tracking-tight">Connexion à Growth
                 </h3>
                 <p id="phoneOtpSubtitle" class="text-xs text-[#5f5b5d] font-medium mt-1">
-                    Entrez votre numéro de téléphone pour continuer.
+                    Entrez le nom de votre entreprise (tel que sur le NINEA) pour continuer.
                 </p>
             </div>
 
@@ -2705,35 +2705,16 @@
             <div id="phoneOtpAlert" class="hidden mb-4 rounded-2xl px-3.5 py-2.5 text-xs font-bold border text-center">
             </div>
 
-            <!-- Étape 1 : Choix du pays + Saisie du numéro de téléphone (style épuré) -->
+            <!-- Étape 1 : Saisie du nom de l'entreprise (sans numéro de téléphone) -->
             <form id="phoneOtpStep1" onsubmit="validerConnexionTelephone(event)" class="space-y-3.5 my-auto">
                 <div
-                    class="rounded-2xl bg-[#f4f5f7] px-3 py-2 flex items-center gap-3 border border-transparent focus-within:border-[#c2410c] focus-within:bg-white transition">
+                    class="rounded-2xl bg-[#f4f5f7] px-3.5 py-2.5 flex items-center gap-3 border border-transparent focus-within:border-[#c2410c] focus-within:bg-white transition">
                     <span
                         class="w-9 h-9 rounded-full bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-sm">
-                        <i class="fa-solid fa-earth-africa"></i>
+                        <i class="fa-solid fa-store"></i>
                     </span>
-                    <select id="selectLoginCountry" onchange="onLoginCountryChange()"
-                        class="w-full bg-transparent border-0 text-sm font-bold text-[#110f10] focus:outline-none cursor-pointer py-1">
-                        <option value="221" selected>🇸🇳 Sénégal (+221)</option>
-                        <option value="225" disabled>🇨🇮 Côte d'Ivoire (+225) — Bientôt</option>
-                        <option value="223" disabled>🇲🇱 Mali (+223) — Bientôt</option>
-                        <option value="226" disabled>🇧🇫 Burkina Faso (+226) — Bientôt</option>
-                        <option value="228" disabled>🇹🇬 Togo (+228) — Bientôt</option>
-                        <option value="229" disabled>🇧🇯 Bénin (+229) — Bientôt</option>
-                        <option value="227" disabled>🇳🇪 Niger (+227) — Bientôt</option>
-                        <option value="224" disabled>🇬🇳 Guinée (+224) — Bientôt</option>
-                    </select>
-                </div>
-
-                <div
-                    class="rounded-2xl bg-[#f4f5f7] px-3 py-2 flex items-center gap-2.5 border border-transparent focus-within:border-[#c2410c] focus-within:bg-white transition">
-                    <span id="loginCountryPrefixBadge"
-                        class="px-2.5 py-1.5 rounded-xl bg-[#fff7ed] text-[#c2410c] text-xs font-black shrink-0 select-none">
-                        +221
-                    </span>
-                    <input type="tel" id="inputLoginTelephone" required inputmode="tel" autocomplete="off"
-                        placeholder="XX XXX XX XX"
+                    <input type="text" id="inputLoginCompanyName" required autocomplete="organization"
+                        placeholder="Nom de l'entreprise (ex: AUTOENGINE)"
                         class="w-full bg-transparent border-0 py-1.5 text-base font-bold text-[#110f10] placeholder:text-slate-400 focus:outline-none">
                 </div>
 
@@ -6336,11 +6317,11 @@
             if (s2) s2.classList.add('hidden');
             if (cBox) cBox.classList.add('hidden');
             if (title) title.textContent = 'Connexion à Growth';
-            if (sub) sub.textContent = 'Entrez votre numéro de téléphone pour accéder à votre espace.';
+            if (sub) sub.textContent = 'Entrez le nom de votre entreprise (tel que sur le NINEA) pour accéder à votre espace.';
             _showPhoneOtpAlert('', false);
-            const telInp = document.getElementById('inputLoginTelephone');
-            if (telInp) telInp.value = '';
-            setTimeout(() => document.getElementById('inputLoginTelephone')?.focus(), 60);
+            const compInp = document.getElementById('inputLoginCompanyName');
+            if (compInp) compInp.value = '';
+            setTimeout(() => document.getElementById('inputLoginCompanyName')?.focus(), 60);
         }
 
         function ouvrirModalChangerTelephone() {
@@ -6411,13 +6392,14 @@
             return { ok: true, phone: '221' + d };
         }
 
-        async function _verifierStatutNumeroPin(rawPhone, fromAutoBoot = false) {
-            const chk = _validerTelephoneAfriqueOuest(rawPhone);
-            if (!chk.ok) {
-                _showPhoneOtpAlert(chk.msg, true);
+        async function _verifierStatutNumeroPin(rawInput, fromAutoBoot = false) {
+            const payload = fromAutoBoot
+                ? { telephone: String(rawInput || '').replace(/[^0-9]/g, '') }
+                : { nom_entreprise: String(rawInput || '').trim() };
+            if (!fromAutoBoot && (!payload.nom_entreprise || payload.nom_entreprise.length < 2)) {
+                _showPhoneOtpAlert("Entrez le nom complet de votre entreprise (tel que sur le NINEA).", true);
                 return false;
             }
-            rawPhone = chk.phone;
             const btn = document.getElementById('btnSendWhatsappOtp');
             const oldHtml = btn ? btn.innerHTML : '';
             if (btn) {
@@ -6429,23 +6411,25 @@
                 const res = await fetch('/api/pme/pin/statut', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ telephone: rawPhone })
+                    body: JSON.stringify(payload)
                 });
                 const data = await res.json();
                 if (!res.ok || data.status !== 'success') {
-                    _showPhoneOtpAlert(data.message || 'Numéro invalide.', true);
+                    _showPhoneOtpAlert(data.message || 'Identifiant invalide.', true);
                     return false;
                 }
+                const cleanPh = String(data.phone || '').replace(/[^0-9]/g, '');
+                const obNomEl = document.getElementById('obWizNom');
+                if (obNomEl && !obNomEl.value && data.nom_entreprise && data.nom_entreprise !== 'Nouveau compte') {
+                    obNomEl.value = data.nom_entreprise;
+                }
                 if (!data.has_pin) {
-                    const cleanPh = String(data.phone || rawPhone || '').replace(/[^0-9]/g, '');
                     try { localStorage.removeItem('growth_pin_has_' + cleanPh); } catch (_) { }
                     if (fromAutoBoot) {
-                        // Ancien numéro mémorisé mais compte inexistant/sans PIN : nettoyer et demander le numéro à zéro
                         try { localStorage.removeItem('growth_pme_phone'); } catch (_) { }
                         resetPhoneOtpModal();
                         return false;
                     }
-                    // Ne rien persister dans localStorage tant que l'éligibilité + code PIN ne sont pas terminés !
                     window._growthAuthTempPhone = cleanPh;
                     window._growthPendingPinCreatePhone = cleanPh;
                     if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') {
@@ -6454,10 +6438,10 @@
                     fermerModalTelephoneLogin();
                     return true;
                 }
-                _afficherEtapePin(data.phone, true, data.nom_entreprise);
+                _afficherEtapePin(cleanPh, true, data.nom_entreprise);
                 return true;
             } catch (err) {
-                _showPhoneOtpAlert('Erreur réseau lors de la vérification du numéro.', true);
+                _showPhoneOtpAlert('Erreur réseau lors de la vérification.', true);
                 return false;
             } finally {
                 if (btn) {
@@ -6469,10 +6453,10 @@
 
         async function validerConnexionTelephone(e) {
             e.preventDefault();
-            const telInput = document.getElementById('inputLoginTelephone');
-            const val = (telInput?.value || '').trim();
+            const compInput = document.getElementById('inputLoginCompanyName');
+            const val = (compInput?.value || '').trim();
             if (!val) return;
-            await _verifierStatutNumeroPin(val);
+            await _verifierStatutNumeroPin(val, false);
         }
 
         async function _soumettrePmePin() {
@@ -11860,9 +11844,9 @@
                             <i class="fa-solid fa-file-contract"></i>
                         </span>
                         <div class="flex-1 min-w-0">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Numéro RCCM *
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Numéro RCCM (optionnel)
                             </div>
-                            <input id="obWizRccm" type="text" placeholder="SN XXX XXXX X XXXXX"
+                            <input id="obWizRccm" type="text" placeholder="SN XXX XXXX X XXXXX (facultatif)"
                                 class="w-full bg-transparent border-0 text-sm font-bold text-[#110f10] placeholder:text-slate-400 focus:outline-none">
                         </div>
                     </div>
@@ -11873,9 +11857,9 @@
                             <i class="fa-solid fa-hashtag"></i>
                         </span>
                         <div class="flex-1 min-w-0">
-                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Numéro NINEA *
+                            <div class="text-[10px] font-bold uppercase tracking-wider text-[#5f5b5d]">Numéro NINEA (optionnel)
                             </div>
-                            <input id="obWizNinea" type="text" placeholder="XXXXXXXXX (9 chiffres)"
+                            <input id="obWizNinea" type="text" placeholder="XXXXXXXXX (facultatif)"
                                 class="w-full bg-transparent border-0 text-sm font-bold text-[#110f10] placeholder:text-slate-400 focus:outline-none">
                         </div>
                     </div>
@@ -12766,6 +12750,10 @@
             };
 
             window._obWizBackFromCni = function () {
+                if (window._obWizState && !window._obWizState.ninea && !window._obWizState.rccm) {
+                    window._obWizGoStep(1);
+                    return;
+                }
                 window._obWizGoStep(window._obWizState && window._obWizState.isSociete ? 4 : 3);
             };
 
@@ -12781,22 +12769,20 @@
                 const showErr = (m) => {
                     if (err) { err.textContent = m; err.classList.remove('hidden'); }
                 };
-                if (!rccm || !ninea) {
-                    showErr("Veuillez saisir votre numéro RCCM et votre numéro NINEA.");
-                    return;
+                if (rccm) {
+                    const rccmOk = /^SN[\s\-]?[A-Z]{2,4}[\s\-]?(19|20)\d{2}[\s\-]?[A-Z][\s\-]?\d{3,6}$/.test(rccm);
+                    if (!rccmOk) {
+                        showErr("Format RCCM invalide. Format attendu : SN XXX XXXX X XXXXX (ou laissez vide).");
+                        return;
+                    }
                 }
-                // Validation stricte format & longueur RCCM Sénégal : SN XXX XXXX X XXXXX
-                const rccmOk = /^SN[\s\-]?[A-Z]{2,4}[\s\-]?(19|20)\d{2}[\s\-]?[A-Z][\s\-]?\d{3,6}$/.test(rccm);
-                if (!rccmOk) {
-                    showErr("Format RCCM invalide. Format attendu : SN XXX XXXX X XXXXX (indicatif SN, ville, année, lettre A/B/C, 3 à 6 chiffres).");
-                    return;
-                }
-                // Validation stricte format & longueur NINEA : 9 chiffres (ou 7-9 chiffres + code COFI 3 caractères)
-                const nineaClean = ninea.replace(/[\s\-]+/g, '');
-                const nineaOk = /^\d{9}$/.test(nineaClean) || /^\d{7,9}[A-Z0-9]{3}$/.test(nineaClean);
-                if (!nineaOk) {
-                    showErr("Format NINEA invalide. Entrez exactement 9 chiffres (ou 9 chiffres + code COFI 3 caractères).");
-                    return;
+                if (ninea) {
+                    const nineaClean = ninea.replace(/[\s\-]+/g, '');
+                    const nineaOk = /^\d{9}$/.test(nineaClean) || /^\d{7,9}[A-Z0-9]{3}$/.test(nineaClean);
+                    if (!nineaOk) {
+                        showErr("Format NINEA invalide. Entrez 9 chiffres (ou laissez vide).");
+                        return;
+                    }
                 }
                 if (err) err.classList.add('hidden');
                 window._obWizState.nom = nom;
@@ -12804,7 +12790,13 @@
                 window._obWizState.ninea = ninea;
                 const ref = document.getElementById('obWizNineaRef');
                 if (ref) ref.textContent = ninea;
-                window._obWizGoStep(2);
+                if (!ninea && !rccm) {
+                    window._obWizGoStep(5);
+                } else if (!ninea && rccm) {
+                    window._obWizGoStep(3);
+                } else {
+                    window._obWizGoStep(2);
+                }
             };
 
             window._obWizVerifyDoc = async function (docType) {
