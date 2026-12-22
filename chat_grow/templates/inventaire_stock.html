@@ -84,26 +84,27 @@
 
         @media (min-width: 768px) {
             .table-scroll {
-                border: 1px solid #cbd5e1;
-                border-radius: 14px;
+                border: 1px solid #e2e8f0;
+                border-radius: 16px;
+                box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
                 overflow-x: auto;
             }
             #stockTableBody tr {
-                border-bottom: 1px solid #cbd5e1;
+                border-bottom: 1px solid #eef2f7;
             }
             #stockTableBody tr:last-child {
                 border-bottom: none;
             }
             #stockTableBody td {
-                border-right: 1px solid #cbd5e1;
-                padding: 10px 10px;
+                border-right: 1px solid rgba(15, 23, 42, 0.06);
+                padding: 12px 10px;
                 vertical-align: middle;
             }
             #stockTableBody td:last-child {
                 border-right: none;
             }
             .table-scroll thead th {
-                border-right: 1px solid #4b5563;
+                border-right: 1px solid rgba(255, 255, 255, 0.08);
             }
             .table-scroll thead th:last-child {
                 border-right: none;
@@ -2014,7 +2015,7 @@
                         </div>
                         <span class="hidden md:inline text-[#5f5b5d]">${idx + 1}</span>
                     </td>
-                    <td class="${mobHideCls} col-span-12 min-w-0 md:py-5 md:px-2 md:align-top order-3 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-12 min-w-0 md:min-w-[235px] md:py-5 md:px-2 md:align-top order-3 md:order-none md:table-cell">
                         <div class="flex items-start gap-2.5">
                             ${_suggestProductVisualHtml(r, idx)}
                             <div class="min-w-0 flex-1">
