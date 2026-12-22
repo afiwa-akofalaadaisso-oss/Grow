@@ -15954,27 +15954,31 @@
                     return;
                 }
 
+                const _normSp = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+                const _compactSp = (s) => _normSp(s).replace(/[\s.,'’\-_:;/]+/g, '');
+                const _matchesSp = (el, q) => {
+                    const nq = _normSp(q);
+                    if (!nq) return false;
+                    const txt = _normSp(el.textContent || '');
+                    if (txt.includes(nq)) return true;
+                    const cq = _compactSp(nq);
+                    if (cq.length >= 3 && _compactSp(txt).includes(cq)) return true;
+                    const toks = nq.split(' ').filter(t => t.length >= 2);
+                    return toks.length > 1 && toks.every(t => txt.includes(t));
+                };
+
                 if (tab === 'etats') {
                     setTimeout(() => {
                         const wrap = document.getElementById('pmeEtatsWrap');
                         if (!wrap) return;
-                        if (msg.focus === 'immo' || String(msg.action_type || '').toLowerCase() === 'immobilisation') {
-                            activateSpotlight(document.getElementById('etatsImmoCard'));
-                            return;
-                        }
-                        const q = String(msg.spotlight_query || msg.channel || msg.title || '').toLowerCase().trim();
+                        const q = String(msg.spotlight_query || msg.channel || msg.title || '').trim();
                         const allCards = Array.from(wrap.querySelectorAll('.etats-kpi-card, .kpi-card, [data-card-key], .rounded-2xl, .rounded-3xl'))
                             .filter(c => c.offsetParent !== null && c.getBoundingClientRect().width > 80 && !c.querySelector('.rounded-2xl'));
-                        let match = null;
-                        if (q) {
-                            const has = (c, re) => re.test((c.textContent || '').toLowerCase());
-                            if (/\b(orange|om)\b/.test(q)) match = allCards.find(c => has(c, /\b(orange|om)\b/));
-                            else if (/\bwave\b/.test(q)) match = allCards.find(c => has(c, /\bwave\b/));
-                            else if (/\b(espec|espece|espèces|cash|caisse)\b/.test(q)) match = allCards.find(c => has(c, /\b(espèces|especes|caisse)\b/));
-                            else if (/\bbanq/.test(q)) match = allCards.find(c => has(c, /\bbanque\b/));
-                            if (!match) match = allCards.find(c => (c.textContent || '').toLowerCase().includes(q));
+                        let match = q ? allCards.find(c => _matchesSp(c, q)) : null;
+                        if (!match && (msg.focus === 'immo' || String(msg.action_type || '').toLowerCase() === 'immobilisation')) {
+                            match = document.getElementById('etatsImmoCard');
                         }
-                        activateSpotlight(match || allCards[0]);
+                        if (match) activateSpotlight(match);
                     }, 220);
                     return;
                 }
@@ -15990,13 +15994,10 @@
                             ? Array.from(mainEl.querySelectorAll('.mobile-entry-card'))
                             : Array.from(mainEl.querySelectorAll('tr')).filter(tr => tr.querySelector('.btn-table-piece'));
                         if (!rows.length) return;
-                        const q = String(msg.spotlight_query || msg.title || '').toLowerCase().trim();
-                        let picked = [];
-                        if (q) {
-                            picked = rows.filter(r => (r.textContent || '').toLowerCase().includes(q)).slice(0, 4);
-                        }
-                        if (!picked.length) picked = rows.slice(0, msg.spotlight_period ? Math.min(4, rows.length) : 1);
-                        activateSpotlight(picked);
+                        const q = String(msg.spotlight_query || msg.title || '').trim();
+                        let picked = q ? rows.filter(r => _matchesSp(r, q)).slice(0, 4) : [];
+                        if (!picked.length && msg.spotlight_period) picked = rows.slice(0, Math.min(4, rows.length));
+                        if (picked.length) activateSpotlight(picked);
                     }, 250);
                 }
             };

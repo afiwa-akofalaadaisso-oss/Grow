@@ -2685,25 +2685,33 @@
                 if (ev.data.type !== 'GROWTH_SPOTLIGHT') return;
                 clearSp();
                 setTimeout(() => {
+                    const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+                    const compact = (s) => norm(s).replace(/(\d)[\s.]+(?=\d)/g, '$1');
+                    const matchesText = (txtRaw, qRaw) => {
+                        const qn = norm(qRaw), tn = norm(txtRaw);
+                        if (!qn) return false;
+                        const qc = compact(qRaw), tc = compact(txtRaw);
+                        if (tn.includes(qn) || (qc && tc.includes(qc))) return true;
+                        const kws = qn.split(/[^a-z0-9]+/).filter(w => w.length >= 2);
+                        return kws.length > 0 && kws.every(k => tn.includes(k) || tc.includes(k));
+                    };
+
+                    if (typeof _applyStockKpisCollapsed === 'function') _applyStockKpisCollapsed(false);
+                    const qRaw = String(ev.data.query || '').trim();
+                    const cards = Array.from(document.querySelectorAll('#kpiCarousel .growth-kpi-card'));
+                    const rows = Array.from(document.querySelectorAll('#stockTableBody tr[id^="stockRow_"]'));
+
                     let target = null;
-                    const q = String(ev.data.query || '').toLowerCase().trim();
-                    const k = String(ev.data.kind || '').toLowerCase();
-                    if (q && !/^(stock|inventaire|valeur)/i.test(q)) {
-                        const rows = Array.from(document.querySelectorAll('#stockTableBody tr[id^="stockRow_"]'));
-                        target = rows.find(tr => {
-                            const inp = tr.querySelector('input[id^="cellProd_"]');
-                            return inp && (inp.value || '').toLowerCase().includes(q);
-                        }) || null;
+                    if (qRaw) {
+                        target = cards.find(c => matchesText(c.textContent || '', qRaw)) || null;
+                        if (!target) {
+                            target = rows.find(tr => {
+                                const vals = Array.from(tr.querySelectorAll('input, select')).map(el => el.value || '').join(' ');
+                                return matchesText(`${tr.textContent || ''} ${vals}`, qRaw);
+                            }) || null;
+                        }
                     }
-                    if (!target) {
-                        if (typeof _applyStockKpisCollapsed === 'function') _applyStockKpisCollapsed(false);
-                        const cards = Array.from(document.querySelectorAll('#kpiCarousel .growth-kpi-card'));
-                        if (k === 'stock_marge' || q.includes('marge')) target = cards[3];
-                        else if (k === 'stock_ca' || q.includes('potentiel')) target = cards[2];
-                        else if (k === 'stock_alertes' || q.includes('alerte') || q.includes('rupture')) target = cards[4];
-                        else if (k === 'stock_refs' || q.includes('référence') || q.includes('article')) target = cards[0];
-                        else target = cards[1] || cards[0];
-                    }
+                    if (!target) target = cards[1] || cards[0];
                     if (!target) return;
                     try { target.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' }); } catch (_) { }
                     setTimeout(() => {

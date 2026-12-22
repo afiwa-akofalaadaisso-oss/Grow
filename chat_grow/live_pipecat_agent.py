@@ -2683,6 +2683,25 @@ async def run_gemini_native_live_session(
                         **_nb_kw,
                     ),
                     types.FunctionDeclaration(
+                        name="montrer_element_ecran",
+                        description=(
+                            "Met visuellement au premier plan sur l'écran du commerçant l'élément exact correspondant à ta réponse "
+                            "(carte KPI, solde de canal, produit du stock, fiche client/dette, ou ligne du journal) en floutant le reste. "
+                            "Appelle cet outil juste après avoir lu les données quand ta réponse porte sur un chiffre ou élément visible dans STOCK, CARNETS, ETATS ou JOURNAL. "
+                            "Ne l'appelle PAS pour une question générale sans élément visuel."
+                        ),
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "onglet": types.Schema(type=types.Type.STRING, description="STOCK, CARNETS, ETATS ou JOURNAL."),
+                                "texte_exact": types.Schema(type=types.Type.STRING, description="Le texte, nom ou chiffre exact visible à l'écran à montrer (ex: '472 922', 'VALEUR STOCK', 'ORANGE BUSINESS', 'Jojo', 'Jus', 'Loyer')."),
+                                "periode": types.Schema(type=types.Type.STRING, description="Optionnel pour JOURNAL : AUJOURD_HUI, 7_JOURS, MOIS, MOIS_DERNIER ou TOUT."),
+                            },
+                            required=["onglet", "texte_exact"],
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
                         name="afficher_recu_ecran",
                         description=(
                             "Affiche immédiatement sur l'écran du commerçant (prêt à imprimer ou envoyer sur WhatsApp) "
@@ -3021,20 +3040,6 @@ async def run_gemini_native_live_session(
                                                             rep = f"{art['produit']} est bien disponible : {q_dispo_txt} en stock" + (f" à {int(pv)} francs l'unité." if pv else ".")
                                                     else:
                                                         rep = f"{art['produit']} : {q_dispo_txt} en stock" + (f", prix de vente {int(pv)} francs." if pv else ".")
-                                                    await _push_ui_ev({
-                                                        "type": "ui_action",
-                                                        "action_type": "stock",
-                                                        "title": f"Stock • {art.get('produit')}",
-                                                        "amount_fcfa": int(pv or 0),
-                                                        "channel": u_stk,
-                                                        "produit": str(art.get("produit") or ""),
-                                                        "stock_before": float(art.get("quantite") or 0),
-                                                        "stock_after": float(art.get("quantite") or 0),
-                                                        "stock_delta": 0,
-                                                        "stock_unite": str(u_stk),
-                                                        "impact": f"Disponible : {q_dispo_txt}",
-                                                        "target_tab": "stock",
-                                                    })
                                             except Exception as e_vs:
                                                 print(f"[DIRECT STOCK ERR] {e_vs}")
                                                 rep = ""
@@ -3340,17 +3345,6 @@ async def run_gemini_native_live_session(
                                                     f"Banque : {int(soldes_s.get('banque_5211', 0))} francs{_cust_txt}. "
                                                     f"Aujourd'hui : {v_jour} francs de ventes et {d_jour} francs de dépenses."
                                                 )
-                                                _canal_req = str(fc_args.get("canal") or "TOUT").strip()
-                                                await _push_ui_ev({
-                                                    "type": "ui_action",
-                                                    "action_type": "soldes",
-                                                    "title": "Soldes de trésorerie",
-                                                    "amount_fcfa": int(soldes_s.get("total_tresorerie") or 0),
-                                                    "channel": "Trésorerie",
-                                                    "spotlight_query": "" if _canal_req.upper() == "TOUT" else _canal_req.replace("_", " "),
-                                                    "impact": f"Espèces {int(soldes_s.get('caisse_571', 0))} F • Wave {int(soldes_s.get('wave_5212', 0))} F • OM {int(soldes_s.get('orange_5213', 0))} F",
-                                                    "target_tab": "etats",
-                                                })
                                             except Exception as e_cs:
                                                 print(f"[DIRECT SOLDES ERR] {e_cs}")
                                                 rep = ""
@@ -3887,15 +3881,6 @@ async def run_gemini_native_live_session(
                                                         f"dotation annuelle {tot_d} francs, valeur nette comptable {tot_v} francs. "
                                                         + " | ".join(det_c)
                                                     )
-                                                    await _push_ui_ev({
-                                                        "type": "ui_action",
-                                                        "action_type": "immobilisation",
-                                                        "title": f"Immobilisations ({len(lignes_c)})",
-                                                        "amount_fcfa": tot_b,
-                                                        "channel": "SYSCOHADA 2xx",
-                                                        "impact": f"Dotation {tot_d} F/an • VNC {tot_v} F",
-                                                        "target_tab": "etats",
-                                                    })
                                             except Exception as e_cim:
                                                 print(f"[DIRECT CONSULT IMMO ERR] {e_cim}")
                                                 rep = ""
@@ -3936,17 +3921,6 @@ async def run_gemini_native_live_session(
                                                     det_ch = [f"{lb} : {mn} F ({sr})" for lb, mn, sr, _ in charges_out[:8]]
                                                     per_lbl = "aujourd'hui" if per_ch == "AUJOURD_HUI" else ("ce mois-ci" if per_ch == "MOIS" else "au total")
                                                     rep = f"Total des charges {per_lbl} : {tot_ch} francs sur {len(charges_out)} opération(s). " + " | ".join(det_ch)
-                                                    await _push_ui_ev({
-                                                        "type": "ui_action",
-                                                        "action_type": "depense",
-                                                        "title": f"Charges {per_lbl} ({len(charges_out)} op.)",
-                                                        "amount_fcfa": tot_ch,
-                                                        "channel": "6xx",
-                                                        "spotlight_period": "today" if per_ch == "AUJOURD_HUI" else ("this_month" if per_ch == "MOIS" else "all"),
-                                                        "spotlight_query": flt_ch,
-                                                        "impact": " | ".join(det_ch[:2]),
-                                                        "target_tab": "journal",
-                                                    })
                                             except Exception as e_ch:
                                                 print(f"[DIRECT CHARGES ERR] {e_ch}")
                                                 rep = ""
@@ -4176,15 +4150,6 @@ async def run_gemini_native_live_session(
                                                             f"Avances fournisseurs versées (4091) : {tot_4091} francs, "
                                                             f"Avances salaires (421) : {tot_421} francs. " + " | ".join(det_av)
                                                         )
-                                                        await _push_ui_ev({
-                                                            "type": "ui_action",
-                                                            "action_type": "carnet",
-                                                            "title": "Avances 4191 / 4091 / 421",
-                                                            "amount_fcfa": tot_4191 + tot_4091 + tot_421,
-                                                            "channel": "Avances",
-                                                            "impact": f"4191: {tot_4191} F • 4091: {tot_4091} F • 421: {tot_421} F",
-                                                            "target_tab": "carnets",
-                                                        })
                                                 elif dom_q in ("STOCK", "INVENTAIRE", "CATALOGUE", "PRODUITS"):
                                                     from chat_grow.stock_catalogue import charger_catalogue_stock
                                                     arts_q, _, _ = charger_catalogue_stock(ob_q)
@@ -4212,17 +4177,6 @@ async def run_gemini_native_live_session(
                                                             + ("Alertes stock bas/rupture : " + ", ".join(rupt_q[:5]) + ". " if rupt_q else "")
                                                             + " | ".join(det_stk)
                                                         )
-                                                        await _push_ui_ev({
-                                                            "type": "ui_action",
-                                                            "action_type": "stock",
-                                                            "title": f"Stock ({len(arts_q)} articles)",
-                                                            "amount_fcfa": val_tot,
-                                                            "channel": "Inventaire",
-                                                            "spotlight_kind": "stock_value" if not kw_q else "stock_item",
-                                                            "spotlight_query": kw_q,
-                                                            "impact": " • ".join(det_stk[:3]),
-                                                            "target_tab": "stock",
-                                                        })
                                                 elif dom_q in ("CARNETS", "CREDITS", "DETTES"):
                                                     _dirty_ts_d = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
                                                     det_q = list(live_ob_cache.get("dettes") or [])
@@ -4264,49 +4218,6 @@ async def run_gemini_native_live_session(
                                                             for d in actifs_q[:6]
                                                         ]
                                                         rep = f"Créances clients (411) : {tot_cr} francs, Dettes fournisseurs (401) : {tot_dt} francs. " + " | ".join(det_lines)
-                                                        _top_c = actifs_q[0]
-                                                        _is_single_c = bool(kw_q) or len(actifs_q) == 1
-                                                        _c_filter = "411" if cpt_q == "411" else ("401" if cpt_q == "401" else "ALL")
-                                                        _c_items = [
-                                                            {
-                                                                "id": str(d.get("id") or ""),
-                                                                "tiers_nom": str(d.get("tiers_nom") or "Tiers"),
-                                                                "type": str(d.get("type") or "CREANCE_CLIENT"),
-                                                                "motif": str(d.get("libelle") or d.get("motif") or ""),
-                                                                "date_debut": str(d.get("date_debut") or d.get("created_at") or "")[:10],
-                                                                "montant_initial": int(round(float(d.get("montant_initial_fcfa") or d.get("montant_restant_fcfa") or 0))),
-                                                                "montant_paye": int(round(float(d.get("montant_paye_fcfa") or 0))),
-                                                                "montant_restant": int(round(float(d.get("montant_restant_fcfa") or 0))),
-                                                            }
-                                                            for d in actifs_q[:20]
-                                                        ]
-                                                        await _push_ui_ev({
-                                                            "type": "ui_action",
-                                                            "action_type": "carnet",
-                                                            "carnet_mode": "single" if _is_single_c else "list",
-                                                            "carnet_filter": _c_filter,
-                                                            "carnet_items": _c_items,
-                                                            "title": (
-                                                                str(_top_c.get("tiers_nom") or "Carnet")
-                                                                if _is_single_c
-                                                                else ("Clients qui vous doivent" if _c_filter == "411" else ("Dettes fournisseurs" if _c_filter == "401" else "Crédits & Dettes"))
-                                                            ),
-                                                            "amount_fcfa": (
-                                                                int(round(float(_top_c.get("montant_restant_fcfa") or 0)))
-                                                                if _is_single_c
-                                                                else (tot_cr if _c_filter == "411" else (tot_dt if _c_filter == "401" else tot_cr + tot_dt))
-                                                            ),
-                                                            "channel": "411" if _c_filter == "411" else ("401" if _c_filter == "401" else "411 / 401"),
-                                                            "tiers_nom": str(_top_c.get("tiers_nom") or ""),
-                                                            "is_fournisseur": (str(_top_c.get("type") or "").upper() == "DETTE_FOURNISSEUR"),
-                                                            "motif": str(_top_c.get("libelle") or _top_c.get("motif") or ""),
-                                                            "date_debut": str(_top_c.get("date_debut") or _top_c.get("created_at") or "")[:10],
-                                                            "montant_initial": int(round(float(_top_c.get("montant_initial_fcfa") or _top_c.get("montant_restant_fcfa") or 0))),
-                                                            "montant_paye": int(round(float(_top_c.get("montant_paye_fcfa") or 0))),
-                                                            "montant_restant": int(round(float(_top_c.get("montant_restant_fcfa") or 0))),
-                                                            "impact": f"Créances 411: {tot_cr} F • Dettes 401: {tot_dt} F",
-                                                            "target_tab": "carnets",
-                                                        })
                                                 elif dom_q in ("BILAN", "RESUME", "TRESORERIE"):
                                                     soldes_q = live_ob_cache.get("soldes") or calculer_soldes_canaux_smt(
                                                         txs_q,
@@ -4370,17 +4281,6 @@ async def run_gemini_native_live_session(
                                                         tot_q = sum(x[1] for x in matched_q)
                                                         det_q = [f"{lb} : {mn} F ({sr})" for lb, mn, sr, _ in matched_q[:6]]
                                                         rep = f"Total ({len(matched_q)} opération(s)) : {tot_q} francs. " + " | ".join(det_q)
-                                                        await _push_ui_ev({
-                                                            "type": "ui_action",
-                                                            "action_type": "depense" if dom_q in ("CHARGES", "ACHATS") else ("transfert" if dom_q == "VIREMENTS" else "vente"),
-                                                            "title": f"{dom_q.title()} ({len(matched_q)} op.)",
-                                                            "amount_fcfa": tot_q,
-                                                            "channel": dom_q,
-                                                            "spotlight_period": "today" if per_q == "AUJOURD_HUI" else ("7days" if per_q == "HIER" else ("this_month" if per_q == "MOIS" else "all")),
-                                                            "spotlight_query": kw_q,
-                                                            "impact": " • ".join(det_q[:2]),
-                                                            "target_tab": "journal",
-                                                        })
                                             except Exception as e_iq:
                                                 print(f"[DIRECT QUERY ERR] {e_iq}")
                                                 rep = ""
@@ -4735,6 +4635,42 @@ async def run_gemini_native_live_session(
                                                 print(f"[DIRECT REGL ERR] {e_rg}")
                                                 rep = ""
 
+                                        elif fc_name == "montrer_element_ecran":
+                                            try:
+                                                _tab_map = {
+                                                    "STOCK": "stock",
+                                                    "CARNETS": "carnets",
+                                                    "CARNET": "carnets",
+                                                    "CREDITS": "carnets",
+                                                    "DETTES": "carnets",
+                                                    "ETATS": "etats",
+                                                    "TRESORERIE": "etats",
+                                                    "JOURNAL": "journal",
+                                                }
+                                                _ong_raw = str(fc_args.get("onglet") or "ETATS").upper().strip()
+                                                _tab_eff = _tab_map.get(_ong_raw, "etats")
+                                                _txt_eff = str(fc_args.get("texte_exact") or "").strip()
+                                                _per_raw = str(fc_args.get("periode") or "").upper().strip()
+                                                _per_eff = {
+                                                    "AUJOURD_HUI": "today",
+                                                    "7_JOURS": "7days",
+                                                    "MOIS": "this_month",
+                                                    "MOIS_DERNIER": "last_month",
+                                                    "TOUT": "all",
+                                                }.get(_per_raw, "")
+                                                await _push_ui_ev({
+                                                    "type": "ui_action",
+                                                    "action_type": "spotlight",
+                                                    "target_tab": _tab_eff,
+                                                    "spotlight_query": _txt_eff,
+                                                    "spotlight_period": _per_eff,
+                                                    "title": _txt_eff or _tab_eff.title(),
+                                                })
+                                                rep = f"Élément « {_txt_eff} » affiché au premier plan sur l'écran."
+                                            except Exception as e_sp_tool:
+                                                print(f"[MONTRER ELEMENT ERR] {e_sp_tool}")
+                                                rep = ""
+
                                         elif fc_name == "afficher_recu_ecran":
                                             try:
                                                 from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
@@ -4820,6 +4756,42 @@ async def run_gemini_native_live_session(
                                                         )
                                                 except Exception:
                                                     rep = ""
+                                        elif fc_name == "montrer_element_ecran":
+                                            try:
+                                                _tab_map = {
+                                                    "STOCK": "stock",
+                                                    "CARNETS": "carnets",
+                                                    "CARNET": "carnets",
+                                                    "CREDITS": "carnets",
+                                                    "DETTES": "carnets",
+                                                    "ETATS": "etats",
+                                                    "TRESORERIE": "etats",
+                                                    "JOURNAL": "journal",
+                                                }
+                                                _ong_raw = str(fc_args.get("onglet") or "ETATS").upper().strip()
+                                                _tab_eff = _tab_map.get(_ong_raw, "etats")
+                                                _txt_eff = str(fc_args.get("texte_exact") or "").strip()
+                                                _per_raw = str(fc_args.get("periode") or "").upper().strip()
+                                                _per_eff = {
+                                                    "AUJOURD_HUI": "today",
+                                                    "7_JOURS": "7days",
+                                                    "MOIS": "this_month",
+                                                    "MOIS_DERNIER": "last_month",
+                                                    "TOUT": "all",
+                                                }.get(_per_raw, "")
+                                                await _push_ui_ev({
+                                                    "type": "ui_action",
+                                                    "action_type": "spotlight",
+                                                    "target_tab": _tab_eff,
+                                                    "spotlight_query": _txt_eff,
+                                                    "spotlight_period": _per_eff,
+                                                    "title": _txt_eff or _tab_eff.title(),
+                                                })
+                                                rep = f"Élément « {_txt_eff} » affiché au premier plan sur l'écran."
+                                            except Exception as e_sp_tool:
+                                                print(f"[MONTRER ELEMENT ERR] {e_sp_tool}")
+                                                rep = ""
+
                                         elif fc_name == "afficher_recu_ecran":
                                             try:
                                                 from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient

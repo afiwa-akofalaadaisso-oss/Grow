@@ -2967,14 +2967,30 @@
                     try { switchTab('clients'); } catch (_) { }
                 }
                 setTimeout(() => {
+                    const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+                    const compact = (s) => norm(s).replace(/(\d)[\s.]+(?=\d)/g, '$1');
+                    const matchesText = (txtRaw, qRaw) => {
+                        const qn = norm(qRaw), tn = norm(txtRaw);
+                        if (!qn) return false;
+                        const qc = compact(qRaw), tc = compact(txtRaw);
+                        if (tn.includes(qn) || (qc && tc.includes(qc))) return true;
+                        const kws = qn.split(/[^a-z0-9]+/).filter(w => w.length >= 2);
+                        return kws.length > 0 && kws.every(k => tn.includes(k) || tc.includes(k));
+                    };
+
                     let target = null;
                     if (ev.data.focus) {
                         target = document.getElementById('card-' + ev.data.focus);
                     }
-                    const q = String(ev.data.query || '').toLowerCase().trim();
-                    if (!target && q && ev.data.carnet_mode !== 'list') {
+                    const qRaw = String(ev.data.query || '').trim();
+                    if (!target && qRaw) {
                         const cards = Array.from(document.querySelectorAll('.debt-card'));
-                        target = cards.find(c => (c.textContent || '').toLowerCase().includes(q)) || null;
+                        target = cards.find(c => matchesText(c.textContent || '', qRaw)) || null;
+                        if (!target) {
+                            if (typeof _applyCarnetKpisCollapsed === 'function') _applyCarnetKpisCollapsed(false);
+                            const kpis = Array.from(document.querySelectorAll('#carnetKpiCarousel .growth-kpi-card'));
+                            target = kpis.find(c => matchesText(c.textContent || '', qRaw)) || null;
+                        }
                     }
                     if (!target) {
                         if (typeof _applyCarnetKpisCollapsed === 'function') _applyCarnetKpisCollapsed(false);
