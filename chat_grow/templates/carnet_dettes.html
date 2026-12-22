@@ -503,6 +503,25 @@
             color: #ffffff;
         }
 
+        .carnet-refresh-mobile {
+            display: none;
+        }
+
+        @media (max-width: 768px) {
+            #btnRefreshCarnet {
+                display: none !important;
+            }
+            .carnet-refresh-mobile {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                background: #f5f6f8;
+                color: #110f10;
+                border-color: #e5e7eb;
+                font-weight: 800;
+            }
+        }
+
         .cards-grid {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
@@ -1727,6 +1746,11 @@
                     <button type="button" class="fpill" data-st="solde"
                         onclick="setStatusFilter('solde')">Clôturées</button>
                     <button type="button" class="fpill" data-st="all" onclick="setStatusFilter('all')">Toutes</button>
+                    <button type="button" id="btnRefreshCarnetMobile" class="fpill carnet-refresh-mobile"
+                        onclick="refreshCarnetAndSyncLive(this)"
+                        title="Actualiser les Crédits & Dettes et synchroniser avec Growth Live">
+                        <i class="fa-solid fa-arrows-rotate" style="color:#9a3412;"></i> <span>Actualiser</span>
+                    </button>
                 </div>
             </div>
 
