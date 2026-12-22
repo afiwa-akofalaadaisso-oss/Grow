@@ -756,6 +756,13 @@ def _oralize_live_reply(raw_rep: str) -> str:
     txt = re.sub(r"\n*📸\s*Photo du stock initial\s*:[^\n]*", "", txt, flags=re.I).strip()
     txt = re.sub(r"\n*Vous pouvez suivre en temps réel sur l['’]application Growth[^\n]*", "", txt, flags=re.I).strip()
     txt = re.sub(r"https?://\S+", "dans l'application", txt).strip()
+    # Formater les montants >= 1000 avec séparateur de milliers (espace) pour une prononciation orale fluide
+    txt = re.sub(
+        r"\b(\d{4,})(?=\s*(?:francs?\b|FCFA\b|F\b))",
+        lambda m: f"{int(m.group(1)):,}".replace(",", " "),
+        txt,
+        flags=re.I,
+    )
     # Si la réponse contient un bloc administratif "RESUME DE L'ENREGISTREMENT" / "Statut : Validé", le résumer en 1 phrase orale naturelle
     if re.search(r"R[ÉE]SUM[ÉE]\s+DE\s+L['’]ENREGISTREMENT|Ecriture comptable enregistr[ée]e", txt, flags=re.I):
         m_nat = re.search(r"Nature\s*:\s*([^\n]+)", txt)
@@ -3247,6 +3254,7 @@ async def run_gemini_native_live_session(
                                                                 if isinstance(live_ob_cache.get("state"), dict):
                                                                     from chat_grow.stock_catalogue import deduire_stock_sur_vente_texte
                                                                     deduire_stock_sur_vente_texte(phone, live_ob_cache["state"], _texte_stk_v, _ram_ob_upd, articles_vendus=arts_list, source="VENTE_LIVE_RAM")
+                                                                    _LIVE_STOCK_DIRTY_AT[_clean_phone_key] = time.monotonic()
                                                             except Exception:
                                                                 pass
                                                             async def _persist_sale_bg():
@@ -3461,6 +3469,7 @@ async def run_gemini_native_live_session(
                                                             try:
                                                                 from chat_grow.stock_catalogue import incrementer_stock_sur_achat_texte
                                                                 incrementer_stock_sur_achat_texte(phone, live_ob_cache["state"], demande or lib_d, _ram_ob_upd, source="ACHAT_LIVE_RAM")
+                                                                _LIVE_STOCK_DIRTY_AT[_clean_phone_key] = time.monotonic()
                                                             except Exception:
                                                                 pass
                                                         if isinstance(live_ob_cache.get("notifs"), dict) and isinstance(live_ob_cache["notifs"].get("items"), list):
