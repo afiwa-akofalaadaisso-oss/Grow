@@ -2683,6 +2683,22 @@ async def run_gemini_native_live_session(
                         **_nb_kw,
                     ),
                     types.FunctionDeclaration(
+                        name="afficher_recu_ecran",
+                        description=(
+                            "Affiche immédiatement sur l'écran du commerçant (prêt à imprimer ou envoyer sur WhatsApp) "
+                            "le reçu officiel d'une vente (701), créance client (411), dette fournisseur (401) ou avance (4191/4091). "
+                            "À utiliser en priorité dès qu'il demande à voir, afficher ou imprimer un reçu."
+                        ),
+                        parameters=types.Schema(
+                            type=types.Type.OBJECT,
+                            properties={
+                                "mot_cle": types.Schema(type=types.Type.STRING, description="Optionnel : nom du client, fournisseur ou produit."),
+                                "type_piece": types.Schema(type=types.Type.STRING, description="Optionnel : VENTE, CREANCE, DETTE, AVANCE ou TOUT."),
+                            },
+                        ),
+                        **_nb_kw,
+                    ),
+                    types.FunctionDeclaration(
                         name="executer_action_growth",
                         description=(
                             "Exécute toute autre action métier ou comptable Growth (8 Piliers SYSCOHADA : dépenses, achats, "
@@ -3135,7 +3151,7 @@ async def run_gemini_native_live_session(
                                                 )
                                                 if not _ch_ok_v:
                                                     awaiting_channel_clarification = True
-                                                    rep = "OPÉRATION NON ENREGISTRÉE : demande au commerçant par quel canal il a encaissé (Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque), puis appelle à nouveau enregistrer_vente_direct dès qu'il te répond."
+                                                    rep = "OPÉRATION NON ENREGISTRÉE — NE DIS JAMAIS que la vente est enregistrée. Demande d'abord au commerçant par quel canal il a encaissé (Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque), puis appelle à nouveau enregistrer_vente_direct dès qu'il te répond."
                                                 else:
                                                     awaiting_channel_clarification = False
                                                     await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
@@ -3326,7 +3342,7 @@ async def run_gemini_native_live_session(
                                                 )
                                                 if not _ch_ok_d:
                                                     awaiting_channel_clarification = True
-                                                    rep = "OPÉRATION NON ENREGISTRÉE : demande au commerçant par quel canal il a payé (Espèces, Wave, Wave Business, Orange Money, OM Business, Banque ou caisse extérieure), puis appelle à nouveau enregistrer_depense_direct dès qu'il te répond."
+                                                    rep = "OPÉRATION NON ENREGISTRÉE — NE DIS JAMAIS que la dépense est enregistrée. Demande d'abord au commerçant par quel canal il a payé (Espèces, Wave, Wave Business, Orange Money, OM Business, Banque ou caisse extérieure), puis appelle à nouveau enregistrer_depense_direct dès qu'il te répond."
                                                 elif mnt_d <= 0:
                                                     rep = "Il manque le montant exact en FCFA."
                                                 elif (dep_treso_arg is None) and (not is_caisse_ext):
@@ -4557,6 +4573,63 @@ async def run_gemini_native_live_session(
                                                 print(f"[DIRECT REGL ERR] {e_rg}")
                                                 rep = ""
 
+                                        elif fc_name == "afficher_recu_ecran":
+                                            try:
+                                                from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+                                                kw_rc = str(fc_args.get("mot_cle") or "").strip().lower()
+                                                tp_rc = str(fc_args.get("type_piece") or "TOUT").strip().upper()
+                                                ent_rc = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                ent_id_rc = str(ent_rc.get("id") or "")
+                                                txs_rc = (await asyncio.to_thread(get_transactions_resilient, ent_id_rc) or []) if ent_id_rc else []
+                                                _pref_map = {
+                                                    "VENTE": ("7",),
+                                                    "CREANCE": ("411",),
+                                                    "DETTE": ("401",),
+                                                    "AVANCE": ("419", "409"),
+                                                }
+                                                _allowed_pref = _pref_map.get(tp_rc, ("7", "411", "401", "419", "409"))
+                                                elig_rc = [
+                                                    t for t in txs_rc
+                                                    if any(str(t.get("compte_syscohada") or "").startswith(p) for p in _allowed_pref)
+                                                ]
+                                                picked_rc = None
+                                                if kw_rc and elig_rc:
+                                                    picked_rc = next(
+                                                        (t for t in elig_rc if kw_rc in f"{t.get('libelle') or ''} {t.get('tiers_nom') or ''}".lower()),
+                                                        None,
+                                                    )
+                                                if not picked_rc and elig_rc:
+                                                    picked_rc = elig_rc[0]
+                                                if picked_rc:
+                                                    mnt_rc = int(round(float(picked_rc.get("montant_fcfa") or 0)))
+                                                    await _push_ui_ev({
+                                                        "type": "ui_action",
+                                                        "action_type": "show_receipt",
+                                                        "title": str(picked_rc.get("libelle") or "Reçu officiel"),
+                                                        "amount_fcfa": mnt_rc,
+                                                        "channel": str(picked_rc.get("source_paiement") or "Caisse"),
+                                                        "target_tab": "journal",
+                                                        "receipt": {
+                                                            "ref": str(picked_rc.get("reference_externe") or picked_rc.get("id") or "RECU"),
+                                                            "libelle": str(picked_rc.get("libelle") or "Opération commerciale"),
+                                                            "montant": f"{mnt_rc} FCFA",
+                                                            "date": str(picked_rc.get("date_operation") or ""),
+                                                            "compte": str(picked_rc.get("compte_syscohada") or "701"),
+                                                            "tiers": str(picked_rc.get("tiers_nom") or ""),
+                                                            "preuve": str(picked_rc.get("preuve_url") or ""),
+                                                            "source": str(picked_rc.get("source_paiement") or ""),
+                                                            "origine": str(picked_rc.get("origine_preuve") or ""),
+                                                            "ligne_releve": str(picked_rc.get("ligne_releve") or ""),
+                                                            "ref_operateur": str(picked_rc.get("ref_operateur") or ""),
+                                                        },
+                                                    })
+                                                    rep = f"Voilà, j'ai affiché le reçu de {mnt_rc} francs sur ton écran. Tu peux l'imprimer ou l'envoyer directement."
+                                                else:
+                                                    rep = "OPÉRATION NON ENREGISTRÉE : je ne trouve aucune vente, créance ou dette enregistrée pour afficher un reçu."
+                                            except Exception as e_rc_ui:
+                                                print(f"[AFFICHER RECU ECRAN ERR] {e_rc_ui}")
+                                                rep = ""
+
                                         if not rep:
                                             _dem_low = (demande or "").lower()
                                             _write_verbs = ("enregistre", "ajoute", "note ", "vendu", "j'ai vendu", "acheté", "j'ai acheté", "payé", "j'ai payé", "dépensé", "retiré", "versé", "avance ", "prêté", "crédit", "dette")
@@ -4579,6 +4652,63 @@ async def run_gemini_native_live_session(
                                                         )
                                                 except Exception:
                                                     rep = ""
+                                        elif fc_name == "afficher_recu_ecran":
+                                            try:
+                                                from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+                                                kw_rc = str(fc_args.get("mot_cle") or "").strip().lower()
+                                                tp_rc = str(fc_args.get("type_piece") or "TOUT").strip().upper()
+                                                ent_rc = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
+                                                ent_id_rc = str(ent_rc.get("id") or "")
+                                                txs_rc = (await asyncio.to_thread(get_transactions_resilient, ent_id_rc) or []) if ent_id_rc else []
+                                                _pref_map = {
+                                                    "VENTE": ("7",),
+                                                    "CREANCE": ("411",),
+                                                    "DETTE": ("401",),
+                                                    "AVANCE": ("419", "409"),
+                                                }
+                                                _allowed_pref = _pref_map.get(tp_rc, ("7", "411", "401", "419", "409"))
+                                                elig_rc = [
+                                                    t for t in txs_rc
+                                                    if any(str(t.get("compte_syscohada") or "").startswith(p) for p in _allowed_pref)
+                                                ]
+                                                picked_rc = None
+                                                if kw_rc and elig_rc:
+                                                    picked_rc = next(
+                                                        (t for t in elig_rc if kw_rc in f"{t.get('libelle') or ''} {t.get('tiers_nom') or ''}".lower()),
+                                                        None,
+                                                    )
+                                                if not picked_rc and elig_rc:
+                                                    picked_rc = elig_rc[0]
+                                                if picked_rc:
+                                                    mnt_rc = int(round(float(picked_rc.get("montant_fcfa") or 0)))
+                                                    await _push_ui_ev({
+                                                        "type": "ui_action",
+                                                        "action_type": "show_receipt",
+                                                        "title": str(picked_rc.get("libelle") or "Reçu officiel"),
+                                                        "amount_fcfa": mnt_rc,
+                                                        "channel": str(picked_rc.get("source_paiement") or "Caisse"),
+                                                        "target_tab": "journal",
+                                                        "receipt": {
+                                                            "ref": str(picked_rc.get("reference_externe") or picked_rc.get("id") or "RECU"),
+                                                            "libelle": str(picked_rc.get("libelle") or "Opération commerciale"),
+                                                            "montant": f"{mnt_rc} FCFA",
+                                                            "date": str(picked_rc.get("date_operation") or ""),
+                                                            "compte": str(picked_rc.get("compte_syscohada") or "701"),
+                                                            "tiers": str(picked_rc.get("tiers_nom") or ""),
+                                                            "preuve": str(picked_rc.get("preuve_url") or ""),
+                                                            "source": str(picked_rc.get("source_paiement") or ""),
+                                                            "origine": str(picked_rc.get("origine_preuve") or ""),
+                                                            "ligne_releve": str(picked_rc.get("ligne_releve") or ""),
+                                                            "ref_operateur": str(picked_rc.get("ref_operateur") or ""),
+                                                        },
+                                                    })
+                                                    rep = f"Voilà, j'ai affiché le reçu de {mnt_rc} francs sur ton écran. Tu peux l'imprimer ou l'envoyer directement."
+                                                else:
+                                                    rep = "OPÉRATION NON ENREGISTRÉE : je ne trouve aucune vente, créance ou dette enregistrée pour afficher un reçu."
+                                            except Exception as e_rc_ui:
+                                                print(f"[AFFICHER RECU ECRAN ERR] {e_rc_ui}")
+                                                rep = ""
+
                                         if not rep:
                                             await _push_ui_ev({"type": "live_step", "label": "Traitement en cours…", "lang": _lang_live})
                                             _ui_tok = LIVE_UI_ACTIONS_CTX.set(ui_actions_buf)
