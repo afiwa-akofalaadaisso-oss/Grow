@@ -9294,7 +9294,16 @@ async def api_livekit_token(request: Request, payload: Dict[str, Any]):
     room_name = f"growth-{clean_p[-9:]}-{uuid.uuid4().hex[:6]}"
 
     from livekit import api as lk_api
-    from chat_grow.live_pipecat_agent import _ACTIVE_LIVEKIT_ROOMS, _prewarm_live_session, run_livekit_agent_room
+    from chat_grow.live_pipecat_agent import _ACTIVE_LIVEKIT_ROOMS, _LIVEKIT_ROOM_STATUS, _prewarm_live_session, run_livekit_agent_room
+
+    _now_lk = time.time()
+    _recent_429 = any(
+        (_now_lk - float((st or {}).get("ts") or 0)) < 180.0
+        and ("429" in str((st or {}).get("error") or "") or "limit exceeded" in str((st or {}).get("error") or "").lower())
+        for st in list(_LIVEKIT_ROOM_STATUS.values())
+    )
+    if _recent_429:
+        return {"status": "fallback_ws", "message": "LiveKit quota 429 — bascule automatique vers WebSocket direct."}
 
     asyncio.create_task(_prewarm_live_session(clean_p))
 
