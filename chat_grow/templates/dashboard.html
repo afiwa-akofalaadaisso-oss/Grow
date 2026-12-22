@@ -1539,7 +1539,10 @@
                         class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
                         <div class="flex items-center gap-3">
                             <i class="fa-solid fa-crown text-[#c2410c] w-5 text-center"></i>
-                            <span class="text-xs font-bold text-[#110f10]">Abonnement &amp; Essai 7 jours</span>
+                            <div>
+                                <div class="text-xs font-bold text-[#110f10]">Abonnement • 3 500 F / mois</div>
+                                <div id="paramAboVoiceSub" class="text-[10.5px] text-[#5f5b5d]">300 min vocales / mois • Tout inclus</div>
+                            </div>
                         </div>
                         <i class="fa-solid fa-chevron-right text-[11px] text-slate-400"></i>
                     </button>
@@ -13071,6 +13074,17 @@
                 window.verifierAccesAbonnementEtOnboarding(ph);
             };
 
+            window._getGrowthDeviceId = function () {
+                try {
+                    let did = localStorage.getItem('growth_device_id');
+                    if (!did || did.length < 8) {
+                        did = 'dev_' + (crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10)));
+                        localStorage.setItem('growth_device_id', did);
+                    }
+                    return did;
+                } catch (_) { return ''; }
+            };
+
             window.verifierAccesAbonnementEtOnboarding = async function (phoneOpt) {
                 const ph = String(phoneOpt || _getObPhone() || '').replace(/[^0-9]/g, '');
                 const wiz = document.getElementById('growthOnboardingWizard');
@@ -13078,8 +13092,15 @@
                 const ban = document.getElementById('growthTrialBanner');
                 if (!ph) return;
                 try {
-                    const r = await fetch(`/api/pme/abonnement/statut?phone=${encodeURIComponent(ph)}`);
+                    const devId = window._getGrowthDeviceId();
+                    const r = await fetch(`/api/pme/abonnement/statut?phone=${encodeURIComponent(ph)}&device_id=${encodeURIComponent(devId)}`);
                     const d = await r.json();
+                    const subEl = document.getElementById('paramAboVoiceSub');
+                    if (subEl && typeof d.voice_remaining_min === 'number') {
+                        subEl.textContent = d.quota_exhausted
+                            ? 'Quota épuisé • Cliquez pour renouveler (3 500 F)'
+                            : `${d.voice_remaining_min} min vocales restantes • Tout inclus`;
+                    }
                     if (d.locked) {
                         if (wiz) wiz.classList.add('hidden');
                         if (ban) ban.classList.add('hidden');
@@ -14628,12 +14649,17 @@
                         _gvlLkPreconnectKey = targetKey;
                         if (!isPreconnect) _gvlSetConnStatus('connecting');
                         const liveEng = 'gemini_native';
+                        const devId = typeof window._getGrowthDeviceId === 'function' ? window._getGrowthDeviceId() : '';
                         const resp = await fetch('/api/livekit/token', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ phone: ph, session_id: sid, voice_engine: liveEng })
+                            body: JSON.stringify({ phone: ph, session_id: sid, voice_engine: liveEng, device_id: devId })
                         });
                         const d = await resp.json();
+                        if (d && d.status === 'quota_exhausted') {
+                            try { if (typeof window.verifierAccesAbonnementEtOnboarding === 'function') window.verifierAccesAbonnementEtOnboarding(ph); } catch (_) { }
+                            return 'quota_exhausted';
+                        }
                         if (!d || d.status !== 'ok' || !d.token || !d.url) {
                             try { sessionStorage.setItem('growth_lk_skip_until', String(Date.now() + 600000)); } catch (_) { }
                             return false;

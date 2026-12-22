@@ -5,11 +5,10 @@
     <meta charset="UTF-8">
     <meta name="viewport"
         content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#f0fdf9">
+    <meta name="theme-color" content="#ea580c">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <title>Paiement Copilote • GROWTH</title>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    <title>Abonnement • GROWTH By AUTOENGINE</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap"
         rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -21,418 +20,404 @@
             -webkit-tap-highlight-color: transparent;
         }
 
-        /* FOND ULTRA-NATUREL, VIVANT, DOUX ET AÉRÉ */
         body {
-            background:
-                radial-gradient(circle at 50% -10%, #dcfce7 0%, #ecfdf5 25%, #f0fdfa 50%, #f8fafc 90%);
-            background-attachment: fixed;
-            color: #0f172a;
+            background: #f3f4f6;
+            color: #111827;
             min-height: 100vh;
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 16px;
-            position: relative;
-            overflow-x: hidden;
+            padding: 18px 14px 28px;
         }
 
-        /* HALOS NATURELS EN ARRIÈRE-PLAN POUR CRÉER DU RELIEF ET DE LA DOUCEUR */
-        body::before {
-            content: '';
-            position: fixed;
-            top: -100px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 420px;
-            height: 320px;
-            background: radial-gradient(circle, rgba(16, 185, 129, 0.12) 0%, rgba(29, 195, 236, 0.08) 50%, transparent 75%);
-            pointer-events: none;
-            z-index: 0;
-            filter: blur(40px);
-        }
-
-        .checkout-wrapper {
-            position: relative;
-            z-index: 1;
-            max-width: 390px;
+        .wrapper {
             width: 100%;
+            max-width: 410px;
             display: flex;
             flex-direction: column;
+            align-items: center;
             gap: 12px;
-            align-items: center;
         }
 
-        /* HEADER BRAND ÉLÉGANT ET NATUREL */
-        .top-brand-header {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            padding: 4px 12px;
-            background: rgba(255, 255, 255, 0.65);
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            border: 1px solid rgba(226, 232, 240, 0.6);
-            border-radius: 100px;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
-            margin-bottom: 2px;
-        }
-
-        .app-logo {
-            width: 20px;
-            height: 20px;
-            border-radius: 5px;
-            background: #0f172a;
-            object-fit: contain;
-            padding: 2px;
-        }
-
-        .app-title {
-            font-size: 13.5px;
-            font-weight: 800;
-            letter-spacing: 0.8px;
-            color: #0f172a;
-        }
-
-        /* CARTE DE PAIEMENT NATURELLE, SOYEUSE ET PROFILEE */
-        .checkout-card {
-            background: rgba(255, 255, 255, 0.95);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border: 1px solid rgba(226, 232, 240, 0.85);
-            border-radius: 28px;
-            padding: 24px 22px 20px 22px;
-            box-shadow:
-                0 20px 45px -12px rgba(15, 23, 42, 0.07),
-                0 4px 16px -2px rgba(16, 185, 129, 0.04);
-            text-align: center;
+        .single-card {
             width: 100%;
+            background: #ffffff;
+            border-radius: 26px;
+            overflow: hidden;
+            box-shadow: 0 24px 50px -12px rgba(17, 24, 39, 0.16);
+            border: 1px solid rgba(229, 231, 235, 0.9);
         }
 
-        .plan-title {
-            font-size: 21px;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -0.4px;
-            margin-bottom: 3px;
+        /* Header orange avec vague blanche (inspiré carte centrale) */
+        .card-hero {
+            position: relative;
+            background: linear-gradient(145deg, #f97316 0%, #ea580c 100%);
+            color: #ffffff;
+            padding: 26px 22px 46px;
+            text-align: center;
         }
 
-        .plan-desc {
-            font-size: 12.5px;
-            color: #64748b;
-            font-weight: 500;
-            margin-bottom: 16px;
-            line-height: 1.4;
-        }
-
-        /* BADGE QUOTIDIEN SUBTIL ET NATUREL */
-        .badge-daily {
+        .hero-badge {
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            background: #ecfdf5;
-            border: 1px solid #d1fae5;
-            color: #047857;
-            font-size: 12px;
-            font-weight: 700;
-            padding: 4px 14px;
-            border-radius: 100px;
+            background: rgba(255, 255, 255, 0.18);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
             margin-bottom: 10px;
         }
 
-        /* BLOC TARIF HARMONIEUX */
-        .price-box {
-            padding-bottom: 14px;
-            border-bottom: 1px solid #f1f5f9;
-            margin-bottom: 16px;
+        .hero-icon {
+            font-size: 30px;
+            margin-bottom: 8px;
+            opacity: 0.96;
         }
 
-        .price-row {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 6px;
+        .hero-title {
+            font-size: 22px;
+            font-weight: 900;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
         }
 
-        .price-val {
-            font-size: 36px;
-            font-weight: 800;
-            color: #0f172a;
-            letter-spacing: -1px;
-            line-height: 1;
-        }
-
-        .price-curr {
-            font-size: 19px;
-            font-weight: 700;
-            color: #0f172a;
-            line-height: 1;
-        }
-
-        .price-period {
+        .hero-sub {
             font-size: 12px;
             font-weight: 600;
-            color: #64748b;
-            margin-top: 6px;
+            opacity: 0.92;
+            margin-top: 4px;
         }
 
-        /* CADRE DES DÉTAILS ÉPURÉ ET SANS RIGIDITÉ */
-        .summary-box {
-            background: #f8fafc;
-            border: 1px solid #edf2f7;
-            border-radius: 16px;
-            padding: 12px 16px;
-            margin-bottom: 18px;
+        .hero-wave {
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: -1px;
+            width: 100%;
+            height: 36px;
+            display: block;
+        }
+
+        .card-body {
+            padding: 8px 22px 22px;
+            text-align: center;
+        }
+
+        .price-block {
             display: flex;
-            flex-direction: column;
-            gap: 9px;
-            font-size: 13px;
-            text-align: left;
+            align-items: baseline;
+            justify-content: center;
+            gap: 6px;
+            margin-bottom: 4px;
         }
 
-        .summary-row {
+        .price-amount {
+            font-size: 38px;
+            font-weight: 900;
+            color: #111827;
+            letter-spacing: -1px;
+        }
+
+        .price-currency {
+            font-size: 14px;
+            font-weight: 800;
+            color: #4b5563;
+            text-transform: uppercase;
+        }
+
+        .daily-pill {
+            display: inline-block;
+            background: #fff7ed;
+            color: #c2410c;
+            border: 1px solid #fed7aa;
+            font-size: 12px;
+            font-weight: 800;
+            padding: 4px 12px;
+            border-radius: 999px;
+            margin-bottom: 14px;
+        }
+
+        .status-box {
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 14px;
+            padding: 10px 12px;
+            margin-bottom: 14px;
+            text-align: left;
+            font-size: 12px;
+        }
+
+        .status-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            gap: 8px;
+            padding: 2px 0;
         }
 
-        .summary-label {
-            color: #64748b;
-            font-weight: 500;
+        .status-lbl {
+            color: #6b7280;
+            font-weight: 600;
+        }
+
+        .status-val {
+            color: #111827;
+            font-weight: 800;
+        }
+
+        .features-list {
+            list-style: none;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            margin-bottom: 18px;
+        }
+
+        .features-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 9px;
             font-size: 12.5px;
+            line-height: 1.4;
+            color: #374151;
         }
 
-        .summary-val {
-            color: #0f172a;
-            font-weight: 700;
-            letter-spacing: -0.1px;
-            font-size: 13px;
+        .features-list li .dot {
+            width: 18px;
+            height: 18px;
+            border-radius: 999px;
+            background: #fff7ed;
+            color: #ea580c;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            flex-shrink: 0;
+            margin-top: 1px;
         }
 
-        .text-emerald {
-            color: #059669 !important;
-            font-weight: 700;
+        .features-list li strong {
+            color: #111827;
+            font-weight: 800;
         }
 
-        /* BOUTON OFFICIEL WAVE BUSINESS AVEC OMBRE NATURELLE */
-        .btn-wave-action {
+        .btn-pay-wave {
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 10px;
             width: 100%;
-            background: linear-gradient(135deg, #1dc3ec 0%, #00b4e6 100%);
+            background: #111827;
             color: #ffffff;
             text-decoration: none;
-            padding: 12px 18px;
-            border-radius: 16px;
-            font-size: 15.5px;
-            font-weight: 700;
-            letter-spacing: -0.2px;
-            box-shadow: 0 8px 24px -4px rgba(29, 195, 236, 0.45);
-            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-            min-height: 52px;
+            padding: 14px 16px;
+            border-radius: 14px;
+            font-size: 14.5px;
+            font-weight: 800;
+            box-shadow: 0 10px 20px -6px rgba(17, 24, 39, 0.35);
+            transition: transform 0.15s ease, background 0.15s ease;
         }
 
-        .btn-wave-action:hover {
-            transform: translateY(-1.5px);
-            box-shadow: 0 12px 28px -4px rgba(29, 195, 236, 0.55);
-            color: #ffffff;
-            text-decoration: none;
+        .btn-pay-wave:hover {
+            background: #1f2937;
+            transform: translateY(-1px);
         }
 
-        .btn-wave-action:active {
-            transform: scale(0.98);
+        .btn-pay-wave img {
+            width: 24px;
+            height: 24px;
+            border-radius: 6px;
+            object-fit: cover;
         }
 
-        .wave-badge-img {
-            width: 32px;
-            height: 32px;
-            border-radius: 9px;
-            object-fit: contain;
-            flex-shrink: 0;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+        .proof-box {
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: 14px;
+            background: #f8fafc;
+            border: 1px dashed #cbd5e1;
+            text-align: center;
         }
 
-        .btn-wave-label {
-            color: #ffffff;
-            font-weight: 700;
+        .proof-title {
+            font-size: 12px;
+            font-weight: 800;
+            color: #111827;
+            margin-bottom: 4px;
         }
 
-        /* NOTE DE RÉASSURANCE DISCRÈTE */
-        .reassurance-note {
-            margin-top: 11px;
+        .proof-sub {
             font-size: 11px;
-            color: #94a3b8;
+            color: #6b7280;
+            margin-bottom: 8px;
             line-height: 1.35;
         }
 
-        /* RETOUR DISCRET ET ÉLÉGANT VERS LE TABLEAU DE BORD */
-        .subtle-dash-link {
+        .btn-upload-proof {
             display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 7px;
-            color: #64748b;
+            width: 100%;
+            background: #ea580c;
+            color: #ffffff;
+            border: none;
+            padding: 10px 14px;
+            border-radius: 10px;
             font-size: 12.5px;
-            font-weight: 600;
-            text-decoration: none;
-            padding: 9px 16px;
-            border-radius: 100px;
-            background: rgba(255, 255, 255, 0.65);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            border: 1px solid rgba(226, 232, 240, 0.7);
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.02);
-            transition: all 0.15s ease;
-            margin-top: 2px;
+            font-weight: 800;
+            cursor: pointer;
         }
 
-        .subtle-dash-link:hover {
-            background: rgba(255, 255, 255, 0.9);
-            color: #0f172a;
-            border-color: #cbd5e1;
-            text-decoration: none;
+        .btn-upload-proof:disabled {
+            opacity: 0.6;
+            cursor: wait;
         }
 
-        .subtle-dash-link i {
-            color: #10b981;
+        .proof-msg {
+            margin-top: 8px;
             font-size: 12px;
+            font-weight: 700;
+            display: none;
+        }
+
+        .lock-alert {
+            display: none;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+            border-radius: 12px;
+            padding: 10px 12px;
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 12px;
+            text-align: left;
+            line-height: 1.4;
+        }
+
+        .back-link {
+            font-size: 12.5px;
+            font-weight: 700;
+            color: #4b5563;
+            text-decoration: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+        }
+
+        .back-link:hover {
+            color: #111827;
         }
     </style>
 </head>
 
 <body>
-
-    <div class="checkout-wrapper">
-
-        <!-- LOGO BRAND CENTRÉ AU SOMMET -->
-        <header class="top-brand-header">
-            <img src="/static/images/grow_logo.png" alt="GROWTH" class="app-logo" onerror="this.style.display='none'">
-            <span class="app-title">GROWTH</span>
-        </header>
-
-        <!-- CARTE DE PAIEMENT CENTRÉE -->
-        <main class="checkout-card" style="max-width: 480px;">
-            <h1 class="plan-title">Abonnement Growth PME</h1>
-            <p class="plan-desc">Votre copilote comptable &amp; financier SYSCOHADA 24h/24</p>
-
-            <!-- BLOC ESSAI GRATUIT 7 JOURS (MASQUÉ SI DÉJÀ UTILISÉ) -->
-            <div id="trial7jBox" style="margin: 14px 0; padding: 14px; border-radius: 16px; background: #fff7ed; border: 1.5px solid #ea580c; text-align: left;">
-                <div style="font-size: 12px; font-weight: 800; color: #c2410c; text-transform: uppercase; letter-spacing: .04em;">
-                    <i class="fa-solid fa-gift"></i> Essai gratuit 7 jours
-                </div>
-                <p id="trial7jDesc" style="font-size: 12.5px; color: #110f10; margin: 6px 0 10px; line-height: 1.4;">
-                    Testez toute l'application gratuitement pendant 7 jours avant de payer. Passé 7 jours, l'accès se bloque jusqu'au paiement.
-                </p>
-                <button type="button" id="btnActiverEssai7j" onclick="activerEssai7Jours()"
-                    style="width: 100%; padding: 11px 14px; border-radius: 999px; border: none; background: #110f10; color: #ffffff; font-size: 13px; font-weight: 800; cursor: pointer;">
-                    Activer mes 7 jours gratuits
-                </button>
-                <div id="trial7jMsg" style="display:none; margin-top: 8px; font-size: 12px; font-weight: 700;"></div>
+    <div class="wrapper">
+        <main class="single-card">
+            <div class="card-hero">
+                <div class="hero-badge"><i class="fa-solid fa-crown"></i> Offre Unique Tout-En-Un</div>
+                <div class="hero-icon"><i class="fa-solid fa-rocket"></i></div>
+                <h1 class="hero-title">Growth Intégral</h1>
+                <p class="hero-sub">Votre copilote comptable &amp; vocal 8 Piliers SYSCOHADA</p>
+                <svg class="hero-wave" viewBox="0 0 400 40" preserveAspectRatio="none">
+                    <path d="M0,22 C110,48 260,-6 400,20 L400,40 L0,40 Z" fill="#ffffff"></path>
+                </svg>
             </div>
 
-            <!-- FORMULE 1 : 3 000 FCFA / MOIS (DISPONIBLE) -->
-            <div class="price-box" style="text-align: left;">
-                <div class="badge-daily">
-                    <i class="fa-solid fa-bolt"></i> Formule 1 • Essentiel (Disponible)
+            <div class="card-body">
+                <div class="price-block">
+                    <span class="price-amount">3 500</span>
+                    <span class="price-currency">FCFA / mois</span>
                 </div>
-                <div class="price-row" style="justify-content: flex-start; margin-top: 6px;">
-                    <span class="price-val">3 000</span>
-                    <span class="price-curr">FCFA / mois</span>
-                </div>
-                <div class="price-period" style="margin-bottom: 10px;">
-                    Accès complet à toute l'application Growth. Vous saisissez vous-même vos encaissements (espèces, Wave, OM) et dépenses.
-                </div>
-                <div class="summary-box" style="margin-bottom: 10px;">
-                    <div class="summary-row">
-                        <span class="summary-label">Compte</span>
-                        <strong class="summary-val" id="displayPhone">Votre compte</strong>
+                <div class="daily-pill">Soit ~115 FCFA / jour • Sans engagement</div>
+
+                <div id="lockAlertBox" class="lock-alert"></div>
+
+                <div class="status-box">
+                    <div class="status-row">
+                        <span class="status-lbl">Compte</span>
+                        <span class="status-val" id="displayPhone">Votre boutique</span>
                     </div>
-                    <div class="summary-row">
-                        <span class="summary-label">Validité</span>
-                        <strong class="summary-val">1 mois (30 jours)</strong>
+                    <div class="status-row">
+                        <span class="status-lbl">Quota vocal inclus</span>
+                        <span class="status-val" style="color:#ea580c;">+300 min / mois (cumulables)</span>
+                    </div>
+                    <div class="status-row">
+                        <span class="status-lbl">Minutes restantes</span>
+                        <span class="status-val" id="displayVoiceRem">-- min</span>
                     </div>
                 </div>
-                <a id="btnWaveDirect" href="https://pay.wave.com/m/M_sn_YgEkibrMRghV/c/sn/?a=3000" class="btn-wave-action">
-                    <img src="/static/images/wave_app_badge.png" alt="Wave Business" class="wave-badge-img">
-                    <span class="btn-wave-label">Payer 3 000 F avec Wave</span>
+
+                <ul class="features-list">
+                    <li>
+                        <span class="dot"><i class="fa-solid fa-microphone"></i></span>
+                        <span><strong>Copilote Vocal Live 300 min/mois</strong> (Français &amp; Wolof) — les minutes non utilisées sont conservées et ajoutées au réabonnement.</span>
+                    </li>
+                    <li>
+                        <span class="dot"><i class="fa-solid fa-boxes-stacked"></i></span>
+                        <span><strong>Stock &amp; Inventaire temps réel</strong> : déduction automatique à chaque vente, prix d'achat/vente et alertes rupture.</span>
+                    </li>
+                    <li>
+                        <span class="dot"><i class="fa-solid fa-book"></i></span>
+                        <span><strong>Journal Comptable SYSCOHADA</strong> : enregistrement complet des ventes (701), dépenses (6xx), frais marchands (631) et virements (585).</span>
+                    </li>
+                    <li>
+                        <span class="dot"><i class="fa-solid fa-handshake"></i></span>
+                        <span><strong>Carnets Crédits Clients (411) &amp; Dettes (401)</strong> : suivi exact des restes à payer, échéances et encaissements partiels.</span>
+                    </li>
+                    <li>
+                        <span class="dot"><i class="fa-solid fa-receipt"></i></span>
+                        <span><strong>Génération de Factures &amp; Reçus</strong> : reçu officiel instantané, impression directe et partage WhatsApp en 1 clic.</span>
+                    </li>
+                    <li>
+                        <span class="dot"><i class="fa-solid fa-chart-pie"></i></span>
+                        <span><strong>États Financiers &amp; Trésorerie</strong> : soldes Espèces, Wave, Orange Money, Banque, immobilisations et marges nettes.</span>
+                    </li>
+                    <li>
+                        <span class="dot"><i class="fa-solid fa-camera"></i></span>
+                        <span><strong>Avances (4191/4091/421) &amp; Justificatifs</strong> : photo des reçus fournisseurs, rappels automatiques et dossiers prêts pour la banque.</span>
+                    </li>
+                </ul>
+
+                <a id="btnWaveDirect"
+                    href="https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500"
+                    target="_blank" rel="noopener" class="btn-pay-wave">
+                    <img src="/static/images/wave_app_badge.png" alt="Wave" onerror="this.style.display='none'">
+                    <span>Payer 3 500 F avec Wave</span>
                 </a>
-            </div>
 
-            <!-- FORMULE 2 : 4 200 FCFA / MOIS (BIENTÔT DISPONIBLE) -->
-            <div style="margin-top: 12px; padding: 14px; border-radius: 16px; background: #f8fafc; border: 1px solid #e5e7eb; text-align: left; opacity: 0.88;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                    <span style="font-size: 12px; font-weight: 800; color: #110f10;">Formule 2 • Business Auto</span>
-                    <span style="font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #110f10; color: #fb923c;">Bientôt disponible</span>
+                <div class="proof-box">
+                    <div class="proof-title">Déjà payé sur Wave ? Activez vos +300 min</div>
+                    <div class="proof-sub">Envoyez la capture d'écran de votre reçu Wave de <strong>3 500 FCFA</strong> : vérification automatique et activation immédiate.</div>
+                    <input type="file" id="waveProofInput" accept="image/*" style="display:none;" onchange="envoyerRecuWaveAbo(this)">
+                    <button type="button" id="btnUploadProof" class="btn-upload-proof" onclick="document.getElementById('waveProofInput').click()">
+                        <i class="fa-solid fa-check-double"></i>
+                        <span>Valider mon reçu Wave (3 500 F)</span>
+                    </button>
+                    <div id="proofMsg" class="proof-msg"></div>
                 </div>
-                <div style="font-size: 20px; font-weight: 900; color: #110f10; margin: 4px 0;">4 200 <span style="font-size: 12px; font-weight: 700;">FCFA / mois</span></div>
-                <p style="font-size: 12px; color: #5f5b5d; margin: 0 0 10px; line-height: 1.4;">
-                    Automatisation directe de tous vos encaissements Wave &amp; Orange Money (via paramètres dédiés validés par notre équipe).
-                </p>
-                <button type="button" disabled style="width:100%; padding: 9px 12px; border-radius: 999px; border: 1px solid #d1d5db; background: #e5e7eb; color: #6b7280; font-size: 12px; font-weight: 800; cursor: not-allowed;">
-                    Indisponible pour le moment
-                </button>
             </div>
-
-            <!-- FORMULE 3 : 5 000 FCFA 1ER MOIS PUIS 4 200 FCFA / MOIS (BIENTÔT DISPONIBLE) -->
-            <div style="margin-top: 12px; padding: 14px; border-radius: 16px; background: #f8fafc; border: 1px solid #e5e7eb; text-align: left; opacity: 0.88;">
-                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-                    <span style="font-size: 12px; font-weight: 800; color: #110f10;">Formule 3 • Reprise &amp; Intégrale</span>
-                    <span style="font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; background: #110f10; color: #fb923c;">Bientôt disponible</span>
-                </div>
-                <div style="font-size: 20px; font-weight: 900; color: #110f10; margin: 4px 0;">5 000 <span style="font-size: 12px; font-weight: 700;">FCFA le 1er mois, puis 4 200 FCFA / mois</span></div>
-                <p style="font-size: 12px; color: #5f5b5d; margin: 0 0 10px; line-height: 1.4;">
-                    Réconciliation complète de tous vos dossiers depuis la création (RCCM/NINEA jusqu'à aujourd'hui) + suivi automatisé continu.
-                </p>
-                <button type="button" disabled style="width:100%; padding: 9px 12px; border-radius: 999px; border: 1px solid #d1d5db; background: #e5e7eb; color: #6b7280; font-size: 12px; font-weight: 800; cursor: not-allowed;">
-                    Indisponible pour le moment
-                </button>
-            </div>
-
-            <p class="reassurance-note" style="margin-top: 14px;">
-                <i class="fa-solid fa-shield-halved"></i> Paiement direct et sécurisé sur l'application Wave
-            </p>
         </main>
 
-        <!-- RETOUR DISCRET VERS LE TABLEAU DE BORD FINANCIER (MASQUÉ SI EXPIRÉ) -->
-        <a id="linkRetourDash" href="javascript:void(0)" onclick="retournerAuDashboard()" class="subtle-dash-link">
-            <i class="fa-solid fa-chart-line"></i>
-            <span>Accéder aux données financières</span>
+        <a id="linkRetourDash" href="javascript:void(0)" onclick="retournerAuDashboard()" class="back-link">
+            <i class="fa-solid fa-arrow-left"></i>
+            <span>Retour à l'application</span>
         </a>
-
     </div>
 
     <script>
         const urlParams = new URLSearchParams(window.location.search);
-        const userPhone = urlParams.get('phone') || '';
-        const promo = urlParams.get('promo');
-        let montantAbo = parseInt(urlParams.get('montant') || '3000', 10);
+        const userPhone = (urlParams.get('phone') || '').replace(/\D/g, '');
 
-        // Application d'une offre promo éventuelle
-        if (promo === 'RENOUV1K' || montantAbo === 2500) {
-            montantAbo = 2500;
-            const priceVal = document.querySelector('.price-val');
-            if (priceVal) priceVal.textContent = '2 500';
-            const badgeDaily = document.querySelector('.badge-daily');
-            if (badgeDaily) {
-                badgeDaily.innerHTML = '<i class="fa-solid fa-gift"></i> 80 F / jour • Réduction fidélité';
-            }
-            const pricePeriod = document.querySelector('.price-period');
-            if (pricePeriod) {
-                pricePeriod.innerHTML = '<span style="color: #059669; font-weight: 700;">Soit 2 500 FCFA / mois (Réduction fidélité)</span>';
-            }
-            const btnLabel = document.querySelector('.btn-wave-label');
-            if (btnLabel) btnLabel.textContent = 'Payer 2 500 F avec Wave';
-        }
-
-        // Formatage aéré et naturel du numéro de téléphone
-        function formaterTelephone(raw) {
-            if (!raw || raw === '221788773827' || raw === '+221788773827') {
-                return 'Votre compte Growth';
-            }
-            const clean = raw.replace(/\D/g, '');
+        function formaterTelephone(clean) {
+            if (!clean) return 'Votre boutique Growth';
             if (clean.length === 12 && clean.startsWith('221')) {
                 return `+221 ${clean.substring(3, 5)} ${clean.substring(5, 8)} ${clean.substring(8, 10)} ${clean.substring(10, 12)}`;
             }
@@ -443,83 +428,74 @@
         }
 
         const displayPhoneEl = document.getElementById('displayPhone');
-        if (displayPhoneEl) {
-            displayPhoneEl.textContent = formaterTelephone(userPhone);
-        }
-
-        // Configuration dynamique du lien direct Wave Business
-        const customWaveUrl = urlParams.get('wave_url') || urlParams.get('wave_link');
-        const waveMerchantId = urlParams.get('wave_id') || urlParams.get('merchant_id') || 'M_sn_YgEkibrMRghV';
-        const btnWave = document.getElementById('btnWaveDirect');
-        if (btnWave) {
-            if (customWaveUrl) {
-                btnWave.href = customWaveUrl;
-            } else {
-                btnWave.href = `https://pay.wave.com/m/${waveMerchantId}/c/sn/?a=${montantAbo}`;
-            }
-        }
+        if (displayPhoneEl) displayPhoneEl.textContent = formaterTelephone(userPhone);
 
         function retournerAuDashboard() {
             if (window.parent && window.parent !== window) {
                 try { window.parent.postMessage({ type: 'GROWTH_UNLOCK_APP' }, '*'); } catch (_) { }
             }
-            if (userPhone && userPhone !== '221788773827') {
-                window.location.href = `/dashboard?phone=${encodeURIComponent(userPhone)}`;
-            } else {
-                window.location.href = `/dashboard`;
-            }
+            window.location.href = userPhone ? `/dashboard?phone=${encodeURIComponent(userPhone)}` : '/dashboard';
         }
 
-        async function activerEssai7Jours() {
-            const btn = document.getElementById('btnActiverEssai7j');
-            const msgEl = document.getElementById('trial7jMsg');
-            const ph = (userPhone || '').replace(/\D/g, '');
-            if (!ph) {
-                if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = '#b91c1c'; msgEl.textContent = 'Connectez d’abord votre numéro de téléphone.'; }
+        async function envoyerRecuWaveAbo(inputEl) {
+            const file = inputEl && inputEl.files && inputEl.files[0];
+            if (!file) return;
+            const msgEl = document.getElementById('proofMsg');
+            const btn = document.getElementById('btnUploadProof');
+            if (!userPhone) {
+                msgEl.style.display = 'block';
+                msgEl.style.color = '#b91c1c';
+                msgEl.textContent = 'Connectez votre numéro avant de valider le reçu.';
                 return;
             }
-            if (btn) { btn.disabled = true; btn.textContent = 'Activation en cours...'; }
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Vérification du reçu Wave...</span>';
+            msgEl.style.display = 'none';
             try {
-                const r = await fetch('/api/pme/abonnement/activer-essai', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone: ph })
-                });
+                const fd = new FormData();
+                fd.append('phone', userPhone);
+                fd.append('image', file);
+                const r = await fetch('/api/pme/abonnement/verifier-recu-wave', { method: 'POST', body: fd });
                 const d = await r.json();
-                if (!r.ok) {
-                    if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = '#b91c1c'; msgEl.textContent = d.message || 'Essai déjà utilisé.'; }
-                    if (btn) { btn.disabled = true; btn.textContent = 'Essai déjà utilisé'; }
+                msgEl.style.display = 'block';
+                if (!r.ok || d.status !== 'success') {
+                    msgEl.style.color = '#b91c1c';
+                    msgEl.textContent = d.message || 'Reçu non reconnu. Vérifiez que le montant est bien 3 500 FCFA.';
                     return;
                 }
-                if (msgEl) { msgEl.style.display = 'block'; msgEl.style.color = '#15803d'; msgEl.textContent = d.message || 'Essai 7 jours activé !'; }
-                if (window.parent && window.parent !== window) {
-                    window.parent.postMessage({ type: 'GROWTH_UNLOCK_APP' }, '*');
-                } else {
-                    setTimeout(() => retournerAuDashboard(), 500);
-                }
+                msgEl.style.color = '#15803d';
+                msgEl.textContent = d.message || 'Abonnement activé ! +300 minutes ajoutées.';
+                setTimeout(() => retournerAuDashboard(), 900);
             } catch (e) {
-                if (btn) { btn.disabled = false; btn.textContent = 'Activer mes 7 jours gratuits'; }
+                msgEl.style.display = 'block';
+                msgEl.style.color = '#b91c1c';
+                msgEl.textContent = 'Erreur réseau lors de la vérification.';
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-check-double"></i> <span>Valider mon reçu Wave (3 500 F)</span>';
+                inputEl.value = '';
             }
         }
 
-        (async function initStatutEssai() {
-            const ph = (userPhone || '').replace(/\D/g, '');
-            if (!ph) return;
+        (async function initStatut() {
+            if (!userPhone) return;
             try {
-                const r = await fetch(`/api/pme/abonnement/statut?phone=${encodeURIComponent(ph)}`);
+                const devId = localStorage.getItem('growth_device_id') || '';
+                const r = await fetch(`/api/pme/abonnement/statut?phone=${encodeURIComponent(userPhone)}&device_id=${encodeURIComponent(devId)}`);
                 const d = await r.json();
-                const btn = document.getElementById('btnActiverEssai7j');
-                const desc = document.getElementById('trial7jDesc');
+                const remEl = document.getElementById('displayVoiceRem');
+                if (remEl && typeof d.voice_remaining_min === 'number') {
+                    remEl.textContent = `${d.voice_remaining_min} min`;
+                }
                 const ret = document.getElementById('linkRetourDash');
-                if (d.essai_7j_utilise) {
-                    if (btn) btn.style.display = 'none';
-                    if (d.locked) {
-                        if (desc) desc.innerHTML = '<strong style="color:#b91c1c;">Votre essai gratuit de 7 jours est expiré.</strong> Réglez la Formule 1 (3 000 FCFA / mois) pour débloquer immédiatement toute l’application.';
-                        if (ret) ret.style.display = 'none';
-                    } else if (d.essai_7j_actif && desc) {
-                        desc.innerHTML = `<strong style="color:#15803d;">Essai gratuit actif : ${d.jours_restants} jour(s) restant(s)</strong> (jusqu’au ${d.date_expiration_fr || ''}). Pensez à régler avant la fin pour éviter tout blocage.`;
-                    } else if (desc) {
-                        desc.textContent = 'Essai gratuit déjà utilisé sur ce compte.';
+                const lockBox = document.getElementById('lockAlertBox');
+                if (d.locked) {
+                    if (ret) ret.style.display = 'none';
+                    if (lockBox) {
+                        lockBox.style.display = 'block';
+                        lockBox.textContent = d.quota_exhausted
+                            ? 'Votre quota gratuit de 15 minutes ou votre abonnement est épuisé. Réglez 3 500 FCFA par Wave pour débloquer l’application et recevoir +300 min.'
+                            : 'Votre abonnement mensuel est expiré. Réglez 3 500 FCFA par Wave pour continuer à utiliser Growth.';
                     }
                 }
             } catch (_) { }

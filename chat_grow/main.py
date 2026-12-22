@@ -1063,14 +1063,8 @@ VOICE_TRIAL_SECONDS = 900  # 15 minutes gratuites par premier téléchargement /
 
 
 def _plan_voice_seconds(plan: str = "", montant: float = 0.0) -> int:
-    """Retourne le quota vocal mensuel en secondes selon la formule d'abonnement."""
-    p_low = str(plan or "").lower()
-    m_f = float(montant or 0.0)
-    if "pro" in p_low or m_f >= 15000.0:
-        return 360 * 60
-    if "business" in p_low or m_f >= 8000.0:
-        return 180 * 60
-    return 60 * 60
+    """Retourne le quota vocal mensuel en secondes (Formule unique 3 500 FCFA = 300 min = 18 000 s)."""
+    return 300 * 60
 
 
 def _is_device_trial_used(device_id: str, current_phone: str) -> bool:
@@ -11710,13 +11704,14 @@ async def api_valider_abonnement_client(payload: dict = Body(...)):
 
 
 @app.get("/api/pme/abonnement/statut")
-async def api_pme_abonnement_statut(phone: str = ""):
-    """Retourne l'état d'abonnement, d'essai gratuit 7 jours et d'onboarding pour l'app."""
+async def api_pme_abonnement_statut(phone: str = "", device_id: str = ""):
+    """Retourne l'état d'abonnement, du quota vocal 15 min / 300 min et du verrouillage d'accès."""
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
         return {"status": "no_phone", "est_abonne": False, "locked": False, "essai_7j_utilise": False}
     ob = get_onboarding_state(clean_p, force_db=True) or {}
     info = obtenir_info_abonnement(clean_p)
+    q_st = await asyncio.to_thread(_check_and_init_voice_quota, clean_p, device_id)
     etape = str(ob.get("etape") or "NOUVEAU")
     statut_ob = str(ob.get("statut") or "NOUVEAU")
     onboarding_termine = (etape == "TERMINE" or statut_ob == "COMPLET")
@@ -11724,9 +11719,14 @@ async def api_pme_abonnement_statut(phone: str = ""):
         ob.get("essai_7j_utilise")
         or ob.get("date_debut_essai")
         or ob.get("date_paiement_abonnement")
+        or q_st.get("is_exhausted")
     )
     est_abonne = bool(info.get("est_abonne"))
+    est_expire = bool(info.get("est_expire"))
     essai_actif = bool(est_abonne and ob.get("statut_abonnement") == "ESSAI_7J")
+    exempt = bool(q_st.get("exempt"))
+    quota_epuise = bool(not exempt and q_st.get("is_exhausted"))
+    locked = bool(not exempt and onboarding_termine and (quota_epuise or est_expire or not est_abonne))
     return {
         "status": "ok",
         "phone": clean_p,
@@ -11734,13 +11734,102 @@ async def api_pme_abonnement_statut(phone: str = ""):
         "statut_onboarding": statut_ob,
         "onboarding_termine": onboarding_termine,
         "est_abonne": est_abonne,
-        "est_expire": bool(info.get("est_expire")),
+        "est_expire": est_expire,
         "essai_7j_utilise": essai_utilise,
         "essai_7j_actif": essai_actif,
         "jours_restants": int(info.get("jours_restants") or 0),
         "date_expiration_fr": info.get("date_expiration_fr") or "",
-        "locked": bool(onboarding_termine and not est_abonne),
+        "voice_remaining_sec": int(q_st.get("remaining_sec") or 0),
+        "voice_remaining_min": int(q_st.get("remaining_min") or 0),
+        "voice_quota_total_sec": int(q_st.get("total_sec") or VOICE_TRIAL_SECONDS),
+        "quota_exhausted": quota_epuise,
+        "locked": locked,
     }
+
+
+@app.post("/api/pme/abonnement/verifier-recu-wave")
+async def api_verifier_recu_wave_abonnement(
+    phone: str = Form(...),
+    image: UploadFile = File(...),
+):
+    """Vérifie par Gemini Vision une capture de reçu Wave (montant >= 3 500 F, destinataire Growth/AUTOENGINE, référence unique) et crédite +300 min."""
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Numéro de téléphone requis."}, status_code=400)
+    raw_bytes = await image.read()
+    if not raw_bytes or len(raw_bytes) < 500:
+        return JSONResponse({"status": "error", "message": "Image du reçu Wave invalide ou vide."}, status_code=400)
+
+    mime = (image.content_type or "image/jpeg").split(";")[0].strip()
+    if not mime.startswith("image/"):
+        mime = "image/jpeg"
+
+    try:
+        from google import genai
+        from google.genai import types as gtypes
+        api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or ""
+        if not api_key:
+            return JSONResponse({"status": "error", "message": "Vérification automatique indisponible (clé Gemini manquante)."}, status_code=500)
+        client = genai.Client(api_key=api_key)
+        prompt_v = (
+            "Analyse cette capture d'écran d'un reçu de paiement Wave au Sénégal. "
+            "Réponds UNIQUEMENT en JSON valide avec les champs exacts suivants : "
+            "{\"est_recu_wave\": true/false, \"montant_fcfa\": nombre_entier, "
+            "\"destinataire\": \"texte\", \"reference\": \"id_transaction_wave\", \"statut_ok\": true/false}."
+        )
+        resp_v = await asyncio.to_thread(
+            lambda: client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=[
+                    gtypes.Part.from_bytes(data=raw_bytes, mime_type=mime),
+                    prompt_v,
+                ],
+                config=gtypes.GenerateContentConfig(response_mime_type="application/json", temperature=0.0),
+            )
+        )
+        parsed = json.loads(resp_v.text or "{}")
+    except Exception as e_vis:
+        return JSONResponse({"status": "error", "message": f"Impossible de lire la capture Wave : {e_vis}"}, status_code=400)
+
+    est_wave = bool(parsed.get("est_recu_wave"))
+    mnt_lu = int(float(parsed.get("montant_fcfa") or 0))
+    dest_lu = str(parsed.get("destinataire") or "").lower()
+    ref_lu = re.sub(r"\s+", "", str(parsed.get("reference") or "")).strip()
+    statut_ok = bool(parsed.get("statut_ok", True))
+
+    if not est_wave or not statut_ok:
+        return JSONResponse({"status": "error", "message": "Cette image ne semble pas être un reçu Wave validé."}, status_code=400)
+    if mnt_lu < 3500:
+        return JSONResponse({"status": "error", "message": f"Montant insuffisant détecté ({mnt_lu} F). Le tarif est de 3 500 FCFA."}, status_code=400)
+    if dest_lu and not any(k in dest_lu for k in ("autoengine", "growth", "afiwa", "3500")):
+        # Tolérer si le destinataire n'est pas lisible, mais bloquer si un autre nom commercial évident apparaît
+        if len(dest_lu) > 3 and not any(k in dest_lu for k in ("wave", "marchand", "paiement")):
+            return JSONResponse({"status": "error", "message": f"Le destinataire lu ({parsed.get('destinataire')}) ne correspond pas à Growth By AUTOENGINE."}, status_code=400)
+
+    ref_key = ref_lu or __import__("hashlib").sha256(raw_bytes).hexdigest()[:20]
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("CREATE TABLE IF NOT EXISTS wave_abo_receipts_used (ref_id TEXT PRIMARY KEY, phone TEXT NOT NULL, montant INTEGER NOT NULL, created_at TEXT NOT NULL)")
+        cur.execute("SELECT phone FROM wave_abo_receipts_used WHERE ref_id = ?", (ref_key,))
+        if cur.fetchone():
+            return JSONResponse({"status": "error", "message": "Ce reçu Wave a déjà été utilisé pour activer un abonnement."}, status_code=400)
+        cur.execute(
+            "INSERT INTO wave_abo_receipts_used (ref_id, phone, montant, created_at) VALUES (?, ?, ?, ?)",
+            (ref_key, clean_p, mnt_lu, datetime.utcnow().isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    res_act = activer_ou_renouveler_abonnement(clean_p, float(mnt_lu), "WAVE", ref_key, "Growth Intégral")
+    return JSONResponse({
+        "status": "success",
+        "message": f"Paiement de {mnt_lu} FCFA validé ! +300 minutes ajoutées (total : {int(res_act.get('voice_remaining_sec', 0)) // 60} min).",
+        "voice_remaining_sec": res_act.get("voice_remaining_sec", 18000),
+        "date_expiration_fr": res_act.get("date_expiration_fr", ""),
+    })
 
 
 @app.post("/api/pme/abonnement/activer-essai")
