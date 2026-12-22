@@ -3021,6 +3021,20 @@ async def run_gemini_native_live_session(
                                                             rep = f"{art['produit']} est bien disponible : {q_dispo_txt} en stock" + (f" à {int(pv)} francs l'unité." if pv else ".")
                                                     else:
                                                         rep = f"{art['produit']} : {q_dispo_txt} en stock" + (f", prix de vente {int(pv)} francs." if pv else ".")
+                                                    await _push_ui_ev({
+                                                        "type": "ui_action",
+                                                        "action_type": "stock",
+                                                        "title": f"Stock • {art.get('produit')}",
+                                                        "amount_fcfa": int(pv or 0),
+                                                        "channel": u_stk,
+                                                        "produit": str(art.get("produit") or ""),
+                                                        "stock_before": float(art.get("quantite") or 0),
+                                                        "stock_after": float(art.get("quantite") or 0),
+                                                        "stock_delta": 0,
+                                                        "stock_unite": str(u_stk),
+                                                        "impact": f"Disponible : {q_dispo_txt}",
+                                                        "target_tab": "stock",
+                                                    })
                                             except Exception as e_vs:
                                                 print(f"[DIRECT STOCK ERR] {e_vs}")
                                                 rep = ""
@@ -3249,21 +3263,28 @@ async def run_gemini_native_live_session(
                                                                 "ESPECES": "espèces", "BANQUE": "banque",
                                                             }.get(src_v, src_v)
                                                             rep = f"C'est noté, {mnt_v} francs pour {lib_v} sur {_src_lbl}."
+                                                            _mnt_fr_ev = 0
+                                                            _net_v_ev = mnt_v
                                                             try:
                                                                 _f_cfg = (ob_s or {}).get("frais_marchand_config") if isinstance(ob_s, dict) else None
                                                                 if isinstance(_f_cfg, dict) and _f_cfg.get("actif") and src_v in ("WAVE_BUSINESS", "ORANGE_BUSINESS"):
                                                                     _pct_k = "wave_business_pct" if src_v == "WAVE_BUSINESS" else "orange_business_pct"
                                                                     _pct_f = float(_f_cfg.get(_pct_k) or 0.0)
                                                                     if _pct_f > 0:
-                                                                        _mnt_fr = int(round(mnt_v * _pct_f / 100.0))
-                                                                        _net_v = mnt_v - _mnt_fr
-                                                                        if _mnt_fr > 0:
+                                                                        _mnt_fr_ev = int(round(mnt_v * _pct_f / 100.0))
+                                                                        _net_v_ev = mnt_v - _mnt_fr_ev
+                                                                        if _mnt_fr_ev > 0:
                                                                             rep = (
                                                                                 f"C'est noté : encaissement {mnt_v} francs sur {_src_lbl}, "
-                                                                                f"prélèvement de frais {_mnt_fr} francs, soit {_net_v} francs nets encaissés."
+                                                                                f"prélèvement de frais {_mnt_fr_ev} francs, soit {_net_v_ev} francs nets encaissés."
                                                                             )
                                                             except Exception:
                                                                 pass
+                                                            _stk_prod = chk.get("produit") or prod_v or ""
+                                                            _stk_before = chk.get("disponible")
+                                                            _stk_delta = q_v if (q_v and _stk_before is not None) else None
+                                                            _stk_after = max(0.0, float(_stk_before) - float(_stk_delta)) if (_stk_before is not None and _stk_delta is not None) else None
+                                                            _dt_v_str = __import__("datetime").datetime.now().strftime("%d/%m/%Y %H:%M")
                                                             await _push_ui_ev({
                                                                 "type": "ui_action",
                                                                 "action_type": "vente",
@@ -3271,6 +3292,22 @@ async def run_gemini_native_live_session(
                                                                 "amount_fcfa": mnt_v,
                                                                 "channel": src_v,
                                                                 "target_tab": "journal",
+                                                                "produit": _stk_prod,
+                                                                "stock_before": _stk_before,
+                                                                "stock_after": _stk_after,
+                                                                "stock_delta": _stk_delta,
+                                                                "stock_unite": chk.get("unite") or u_v or "",
+                                                                "fee_fcfa": _mnt_fr_ev,
+                                                                "net_fcfa": _net_v_ev,
+                                                                "receipt": {
+                                                                    "ref": f"REC-{__import__('datetime').datetime.now().strftime('%Y-%m%d')}",
+                                                                    "libelle": lib_v,
+                                                                    "montant": f"{mnt_v} FCFA",
+                                                                    "date": _dt_v_str,
+                                                                    "compte": "701",
+                                                                    "tiers": "",
+                                                                    "source": src_v,
+                                                                },
                                                             })
                                             except Exception as e_vd:
                                                 print(f"[DIRECT VENTE ERR] {e_vd}")
@@ -3303,6 +3340,15 @@ async def run_gemini_native_live_session(
                                                     f"Banque : {int(soldes_s.get('banque_5211', 0))} francs{_cust_txt}. "
                                                     f"Aujourd'hui : {v_jour} francs de ventes et {d_jour} francs de dépenses."
                                                 )
+                                                await _push_ui_ev({
+                                                    "type": "ui_action",
+                                                    "action_type": "soldes",
+                                                    "title": "Soldes de trésorerie",
+                                                    "amount_fcfa": int(soldes_s.get("total_tresorerie") or 0),
+                                                    "channel": "Trésorerie",
+                                                    "impact": f"Espèces {int(soldes_s.get('caisse_571', 0))} F • Wave {int(soldes_s.get('wave_5212', 0))} F • OM {int(soldes_s.get('orange_5213', 0))} F",
+                                                    "target_tab": "etats",
+                                                })
                                             except Exception as e_cs:
                                                 print(f"[DIRECT SOLDES ERR] {e_cs}")
                                                 rep = ""
@@ -3574,6 +3620,10 @@ async def run_gemini_native_live_session(
                                                         "title": lib_tr,
                                                         "amount_fcfa": mnt_tr,
                                                         "channel": f"{src_tr} → {dest_tr}",
+                                                        "source_canal": src_tr,
+                                                        "dest_canal": dest_tr,
+                                                        "frais_fcfa": frais_tr,
+                                                        "net_fcfa": net_tr,
                                                         "target_tab": "journal",
                                                     })
                                             except Exception as e_tr:
@@ -3835,6 +3885,15 @@ async def run_gemini_native_live_session(
                                                         f"dotation annuelle {tot_d} francs, valeur nette comptable {tot_v} francs. "
                                                         + " | ".join(det_c)
                                                     )
+                                                    await _push_ui_ev({
+                                                        "type": "ui_action",
+                                                        "action_type": "immobilisation",
+                                                        "title": f"Immobilisations ({len(lignes_c)})",
+                                                        "amount_fcfa": tot_b,
+                                                        "channel": "SYSCOHADA 2xx",
+                                                        "impact": f"Dotation {tot_d} F/an • VNC {tot_v} F",
+                                                        "target_tab": "etats",
+                                                    })
                                             except Exception as e_cim:
                                                 print(f"[DIRECT CONSULT IMMO ERR] {e_cim}")
                                                 rep = ""
@@ -3875,6 +3934,15 @@ async def run_gemini_native_live_session(
                                                     det_ch = [f"{lb} : {mn} F ({sr})" for lb, mn, sr, _ in charges_out[:8]]
                                                     per_lbl = "aujourd'hui" if per_ch == "AUJOURD_HUI" else ("ce mois-ci" if per_ch == "MOIS" else "au total")
                                                     rep = f"Total des charges {per_lbl} : {tot_ch} francs sur {len(charges_out)} opération(s). " + " | ".join(det_ch)
+                                                    await _push_ui_ev({
+                                                        "type": "ui_action",
+                                                        "action_type": "depense",
+                                                        "title": f"Charges {per_lbl} ({len(charges_out)} op.)",
+                                                        "amount_fcfa": tot_ch,
+                                                        "channel": "6xx",
+                                                        "impact": " | ".join(det_ch[:2]),
+                                                        "target_tab": "journal",
+                                                    })
                                             except Exception as e_ch:
                                                 print(f"[DIRECT CHARGES ERR] {e_ch}")
                                                 rep = ""
@@ -4104,6 +4172,15 @@ async def run_gemini_native_live_session(
                                                             f"Avances fournisseurs versées (4091) : {tot_4091} francs, "
                                                             f"Avances salaires (421) : {tot_421} francs. " + " | ".join(det_av)
                                                         )
+                                                        await _push_ui_ev({
+                                                            "type": "ui_action",
+                                                            "action_type": "carnet",
+                                                            "title": "Avances 4191 / 4091 / 421",
+                                                            "amount_fcfa": tot_4191 + tot_4091 + tot_421,
+                                                            "channel": "Avances",
+                                                            "impact": f"4191: {tot_4191} F • 4091: {tot_4091} F • 421: {tot_421} F",
+                                                            "target_tab": "carnets",
+                                                        })
                                                 elif dom_q in ("STOCK", "INVENTAIRE", "CATALOGUE", "PRODUITS"):
                                                     from chat_grow.stock_catalogue import charger_catalogue_stock
                                                     arts_q, _, _ = charger_catalogue_stock(ob_q)
@@ -4131,6 +4208,15 @@ async def run_gemini_native_live_session(
                                                             + ("Alertes stock bas/rupture : " + ", ".join(rupt_q[:5]) + ". " if rupt_q else "")
                                                             + " | ".join(det_stk)
                                                         )
+                                                        await _push_ui_ev({
+                                                            "type": "ui_action",
+                                                            "action_type": "stock",
+                                                            "title": f"Stock ({len(arts_q)} articles)",
+                                                            "amount_fcfa": val_tot,
+                                                            "channel": "Inventaire",
+                                                            "impact": " • ".join(det_stk[:3]),
+                                                            "target_tab": "stock",
+                                                        })
                                                 elif dom_q in ("CARNETS", "CREDITS", "DETTES"):
                                                     _dirty_ts_d = _LIVE_STOCK_DIRTY_AT.get(_clean_phone_key, 0.0)
                                                     det_q = list(live_ob_cache.get("dettes") or [])
@@ -4172,6 +4258,49 @@ async def run_gemini_native_live_session(
                                                             for d in actifs_q[:6]
                                                         ]
                                                         rep = f"Créances clients (411) : {tot_cr} francs, Dettes fournisseurs (401) : {tot_dt} francs. " + " | ".join(det_lines)
+                                                        _top_c = actifs_q[0]
+                                                        _is_single_c = bool(kw_q) or len(actifs_q) == 1
+                                                        _c_filter = "411" if cpt_q == "411" else ("401" if cpt_q == "401" else "ALL")
+                                                        _c_items = [
+                                                            {
+                                                                "id": str(d.get("id") or ""),
+                                                                "tiers_nom": str(d.get("tiers_nom") or "Tiers"),
+                                                                "type": str(d.get("type") or "CREANCE_CLIENT"),
+                                                                "motif": str(d.get("libelle") or d.get("motif") or ""),
+                                                                "date_debut": str(d.get("date_debut") or d.get("created_at") or "")[:10],
+                                                                "montant_initial": int(round(float(d.get("montant_initial_fcfa") or d.get("montant_restant_fcfa") or 0))),
+                                                                "montant_paye": int(round(float(d.get("montant_paye_fcfa") or 0))),
+                                                                "montant_restant": int(round(float(d.get("montant_restant_fcfa") or 0))),
+                                                            }
+                                                            for d in actifs_q[:20]
+                                                        ]
+                                                        await _push_ui_ev({
+                                                            "type": "ui_action",
+                                                            "action_type": "carnet",
+                                                            "carnet_mode": "single" if _is_single_c else "list",
+                                                            "carnet_filter": _c_filter,
+                                                            "carnet_items": _c_items,
+                                                            "title": (
+                                                                str(_top_c.get("tiers_nom") or "Carnet")
+                                                                if _is_single_c
+                                                                else ("Clients qui vous doivent" if _c_filter == "411" else ("Dettes fournisseurs" if _c_filter == "401" else "Crédits & Dettes"))
+                                                            ),
+                                                            "amount_fcfa": (
+                                                                int(round(float(_top_c.get("montant_restant_fcfa") or 0)))
+                                                                if _is_single_c
+                                                                else (tot_cr if _c_filter == "411" else (tot_dt if _c_filter == "401" else tot_cr + tot_dt))
+                                                            ),
+                                                            "channel": "411" if _c_filter == "411" else ("401" if _c_filter == "401" else "411 / 401"),
+                                                            "tiers_nom": str(_top_c.get("tiers_nom") or ""),
+                                                            "is_fournisseur": (str(_top_c.get("type") or "").upper() == "DETTE_FOURNISSEUR"),
+                                                            "motif": str(_top_c.get("libelle") or _top_c.get("motif") or ""),
+                                                            "date_debut": str(_top_c.get("date_debut") or _top_c.get("created_at") or "")[:10],
+                                                            "montant_initial": int(round(float(_top_c.get("montant_initial_fcfa") or _top_c.get("montant_restant_fcfa") or 0))),
+                                                            "montant_paye": int(round(float(_top_c.get("montant_paye_fcfa") or 0))),
+                                                            "montant_restant": int(round(float(_top_c.get("montant_restant_fcfa") or 0))),
+                                                            "impact": f"Créances 411: {tot_cr} F • Dettes 401: {tot_dt} F",
+                                                            "target_tab": "carnets",
+                                                        })
                                                 elif dom_q in ("BILAN", "RESUME", "TRESORERIE"):
                                                     soldes_q = live_ob_cache.get("soldes") or calculer_soldes_canaux_smt(
                                                         txs_q,
@@ -4235,6 +4364,15 @@ async def run_gemini_native_live_session(
                                                         tot_q = sum(x[1] for x in matched_q)
                                                         det_q = [f"{lb} : {mn} F ({sr})" for lb, mn, sr, _ in matched_q[:6]]
                                                         rep = f"Total ({len(matched_q)} opération(s)) : {tot_q} francs. " + " | ".join(det_q)
+                                                        await _push_ui_ev({
+                                                            "type": "ui_action",
+                                                            "action_type": "depense" if dom_q in ("CHARGES", "ACHATS") else ("transfert" if dom_q == "VIREMENTS" else "vente"),
+                                                            "title": f"{dom_q.title()} ({len(matched_q)} op.)",
+                                                            "amount_fcfa": tot_q,
+                                                            "channel": dom_q,
+                                                            "impact": " • ".join(det_q[:2]),
+                                                            "target_tab": "journal",
+                                                        })
                                             except Exception as e_iq:
                                                 print(f"[DIRECT QUERY ERR] {e_iq}")
                                                 rep = ""
@@ -4440,12 +4578,20 @@ async def run_gemini_native_live_session(
                                                         await _push_ui_ev({
                                                             "type": "ui_action",
                                                             "action_type": "carnet" if cpt_c in ("411", "401", "4191", "4091", "421") else "depense",
+                                                            "carnet_mode": "single",
+                                                            "is_fournisseur": (cpt_c in ("401", "4091")),
                                                             "title": lib_full_c,
                                                             "amount_fcfa": mnt_c,
                                                             "channel": "Caisse extérieure" if is_ext_c else src_eff_c.replace("_", " "),
                                                             "target_tab": "carnets" if cpt_c in ("411", "401", "4191", "4091", "421") else "journal",
                                                             "require_justificatif": need_justif_c,
                                                             "allow_receipt": (cpt_c in ("4191", "411")),
+                                                            "tiers_nom": tiers_c,
+                                                            "compte_syscohada": cpt_c,
+                                                            "montant_initial": mnt_c,
+                                                            "montant_paye": mnt_c if cpt_c in ("4191", "4091", "421") else 0,
+                                                            "montant_restant": 0 if cpt_c in ("4191", "4091", "421") else mnt_c,
+                                                            "motif": lib_c,
                                                         })
                                             except Exception as e_cd:
                                                 print(f"[DIRECT CARNET ERR] {e_cd}")
@@ -4563,12 +4709,19 @@ async def run_gemini_native_live_session(
                                                             await _push_ui_ev({
                                                                 "type": "ui_action",
                                                                 "action_type": "carnet",
+                                                                "carnet_mode": "single",
                                                                 "title": f"{'Règlement' if is_fourn_r else 'Remboursement'} {tiers_nom_r}",
                                                                 "amount_fcfa": mnt_eff_r,
                                                                 "channel": "Caisse extérieure" if is_ext_r else src_eff_r.replace("_", " "),
                                                                 "target_tab": "carnets",
                                                                 "allow_receipt": (not is_fourn_r),
                                                                 "require_justificatif": is_fourn_r,
+                                                                "tiers_nom": tiers_nom_r,
+                                                                "compte_syscohada": "401" if is_fourn_r else "411",
+                                                                "montant_initial": int(round(float(match_d.get("montant_initial_fcfa") or (mnt_eff_r + nouv_r)))),
+                                                                "montant_paye": int(round(float(match_d.get("montant_paye_fcfa") or 0) + mnt_eff_r)),
+                                                                "montant_restant": int(round(nouv_r)),
+                                                                "is_fournisseur": is_fourn_r,
                                                             })
                                             except Exception as e_rg:
                                                 print(f"[DIRECT REGL ERR] {e_rg}")
