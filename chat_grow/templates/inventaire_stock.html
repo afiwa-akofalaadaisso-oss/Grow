@@ -680,8 +680,7 @@
                         <thead class="hidden md:table-header-group">
                             <tr
                                 class="bg-[#110f10] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
-                                <th class="py-3 px-3 w-10 text-center whitespace-nowrap">#</th>
-                                <th class="py-3 px-2 min-w-[235px] whitespace-nowrap"><i class="fa-solid fa-box text-[#fb923c] mr-1.5"></i>Produit / Article</th>
+                                <th class="py-3 px-3 min-w-[235px] whitespace-nowrap"><i class="fa-solid fa-box text-[#fb923c] mr-1.5"></i>Produit / Article</th>
                                 <th class="py-3 px-2 w-32 whitespace-nowrap"><i class="fa-solid fa-table-cells-large text-[#fb923c] mr-1.5"></i>Catégorie</th>
                                 <th class="py-3 px-2 w-24 whitespace-nowrap"><i class="fa-solid fa-cubes text-[#fb923c] mr-1.5"></i>Quantité</th>
                                 <th class="py-3 px-2 w-32 whitespace-nowrap"><i class="fa-solid fa-tag text-[#fb923c] mr-1.5"></i>Unité / Cond.</th>
@@ -2008,12 +2007,10 @@
                         </div>
                     </td>
 
-                    <td class="${mobHideCls} col-span-6 min-w-0 md:py-2 md:px-2 text-left md:text-center font-bold text-[#110f10] order-1 md:order-none md:table-cell">
+                    <td class="${mobHideCls} col-span-6 min-w-0 md:hidden text-left font-bold text-[#110f10] order-1">
                         <div class="flex md:hidden items-center gap-2">
-                            <span class="inline-flex w-6 h-6 rounded-md bg-[#f5f6f8] border border-[#e5e7eb] items-center justify-center text-[11px] font-black text-[#110f10]">${idx + 1}</span>
                             <span class="text-[11px] font-bold text-[#5f5b5d]">Produit <span class="text-[#c2410c]">*</span></span>
                         </div>
-                        <span class="hidden md:inline text-[#5f5b5d]">${idx + 1}</span>
                     </td>
                     <td class="${mobHideCls} col-span-12 min-w-0 md:min-w-[235px] md:py-5 md:px-2 md:align-top order-3 md:order-none md:table-cell">
                         <div class="flex items-start gap-2.5">
@@ -2170,7 +2167,7 @@
                     <button type="button" onclick="clearStockSearch()" class="mt-2.5 px-3.5 py-1.5 rounded-full bg-[#110f10] text-white text-[11px] font-bold cursor-pointer">Effacer la recherche</button>
                 </td></tr>`;
             }
-            tbody.innerHTML = html || `<tr><td colspan="10" class="py-8 text-center text-[#5f5b5d]">Aucun article trouvé pour ce filtre.</td></tr>`;
+            tbody.innerHTML = html || `<tr><td colspan="9" class="py-8 text-center text-[#5f5b5d]">Aucun article trouvé pour ce filtre.</td></tr>`;
         }
 
         function renderHistorique() {
