@@ -2673,6 +2673,8 @@
             function clearSp() {
                 const bd = document.getElementById('growthSpotlightBackdrop');
                 if (bd) bd.classList.add('hidden');
+                const cw = document.getElementById('growthSpotlightCloneWrap');
+                if (cw) { cw.classList.add('hidden'); cw.innerHTML = ''; }
                 const cb = document.getElementById('growthSpotlightCloseBtn');
                 if (cb) { cb.classList.add('hidden'); cb.classList.remove('flex'); }
                 document.querySelectorAll('.growth-spotlight-active').forEach(el => el.classList.remove('growth-spotlight-active'));
@@ -2703,29 +2705,56 @@
                         else target = cards[1] || cards[0];
                     }
                     if (!target) return;
-                    let bd = document.getElementById('growthSpotlightBackdrop');
-                    if (!bd) {
-                        bd = document.createElement('div');
-                        bd.id = 'growthSpotlightBackdrop';
-                        bd.className = 'fixed inset-0 z-[175] bg-slate-900/35 backdrop-blur-[6px]';
-                        document.body.appendChild(bd);
-                    }
-                    let cb = document.getElementById('growthSpotlightCloseBtn');
-                    if (!cb) {
-                        cb = document.createElement('button');
-                        cb.type = 'button';
-                        cb.id = 'growthSpotlightCloseBtn';
-                        cb.title = 'Fermer la mise en avant';
-                        cb.className = 'fixed top-4 right-4 z-[195] w-10 h-10 rounded-full bg-[#110f10] hover:bg-[#c2410c] text-white border border-white/25 shadow-2xl items-center justify-center cursor-pointer transition';
-                        cb.innerHTML = '<i class="fa-solid fa-xmark text-base"></i>';
-                        cb.onclick = clearSp;
-                        document.body.appendChild(cb);
-                    }
-                    bd.classList.remove('hidden');
-                    cb.classList.remove('hidden');
-                    cb.classList.add('flex');
-                    target.classList.add('growth-spotlight-active');
-                    try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { }
+                    try { target.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' }); } catch (_) { }
+                    setTimeout(() => {
+                        let bd = document.getElementById('growthSpotlightBackdrop');
+                        if (!bd) {
+                            bd = document.createElement('div');
+                            bd.id = 'growthSpotlightBackdrop';
+                            bd.className = 'fixed inset-0 z-[175] bg-slate-900/35 backdrop-blur-[6px]';
+                            document.body.appendChild(bd);
+                        }
+                        let cw = document.getElementById('growthSpotlightCloneWrap');
+                        if (!cw) {
+                            cw = document.createElement('div');
+                            cw.id = 'growthSpotlightCloneWrap';
+                            cw.className = 'fixed z-[185] rounded-2xl overflow-hidden shadow-[0_24px_60px_rgba(17,15,16,0.42)] ring-4 ring-[#ea580c] bg-white transition-transform duration-300 scale-[1.03]';
+                            document.body.appendChild(cw);
+                        }
+                        let cb = document.getElementById('growthSpotlightCloseBtn');
+                        if (!cb) {
+                            cb = document.createElement('button');
+                            cb.type = 'button';
+                            cb.id = 'growthSpotlightCloseBtn';
+                            cb.title = 'Fermer la mise en avant';
+                            cb.className = 'fixed top-4 right-4 z-[195] w-10 h-10 rounded-full bg-[#110f10] hover:bg-[#c2410c] text-white border border-white/25 shadow-2xl items-center justify-center cursor-pointer transition';
+                            cb.innerHTML = '<i class="fa-solid fa-xmark text-base"></i>';
+                            cb.onclick = clearSp;
+                            document.body.appendChild(cb);
+                        }
+                        const rect = target.getBoundingClientRect();
+                        cw.style.top = Math.round(rect.top) + 'px';
+                        cw.style.left = Math.round(rect.left) + 'px';
+                        cw.style.width = Math.round(rect.width) + 'px';
+                        cw.innerHTML = '';
+                        if (target.tagName === 'TR') {
+                            const tbl = document.createElement('table');
+                            tbl.className = 'w-full bg-white text-xs';
+                            const tb = document.createElement('tbody');
+                            tb.appendChild(target.cloneNode(true));
+                            tbl.appendChild(tb);
+                            cw.appendChild(tbl);
+                        } else {
+                            const cl = target.cloneNode(true);
+                            cl.style.margin = '0';
+                            cl.style.width = '100%';
+                            cw.appendChild(cl);
+                        }
+                        bd.classList.remove('hidden');
+                        cw.classList.remove('hidden');
+                        cb.classList.remove('hidden');
+                        cb.classList.add('flex');
+                    }, 80);
                 }, 260);
             });
         })();

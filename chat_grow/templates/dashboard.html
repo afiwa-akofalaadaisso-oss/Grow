@@ -13310,6 +13310,8 @@
     </style>
     <div id="growthSpotlightBackdrop"
         class="hidden fixed inset-0 z-[175] bg-slate-900/35 backdrop-blur-[6px] transition-opacity duration-300"></div>
+    <div id="growthSpotlightCloneWrap"
+        class="hidden fixed z-[185] pointer-events-auto rounded-2xl overflow-hidden shadow-[0_24px_60px_rgba(17,15,16,0.42)] ring-4 ring-[#ea580c] bg-white transition-transform duration-300 scale-[1.03]"></div>
     <button type="button" id="growthSpotlightCloseBtn"
         onclick="window._clearGrowthSpotlight && window._clearGrowthSpotlight()"
         class="hidden fixed top-4 right-4 z-[195] w-10 h-10 rounded-full bg-[#110f10] hover:bg-[#c2410c] text-white border border-white/25 shadow-2xl items-center justify-center cursor-pointer transition"
@@ -15876,6 +15878,8 @@
             window._clearGrowthSpotlight = function () {
                 const bd = document.getElementById('growthSpotlightBackdrop');
                 if (bd) bd.classList.add('hidden');
+                const cw = document.getElementById('growthSpotlightCloneWrap');
+                if (cw) { cw.classList.add('hidden'); cw.innerHTML = ''; }
                 const cb = document.getElementById('growthSpotlightCloseBtn');
                 if (cb) { cb.classList.add('hidden'); cb.classList.remove('flex'); }
                 document.querySelectorAll('.growth-spotlight-active').forEach(el => el.classList.remove('growth-spotlight-active'));
@@ -15890,17 +15894,48 @@
                 window._clearGrowthSpotlight();
                 const tab = String(msg.target_tab || '').toLowerCase();
                 const bd = document.getElementById('growthSpotlightBackdrop');
+                const cw = document.getElementById('growthSpotlightCloneWrap');
                 const cb = document.getElementById('growthSpotlightCloseBtn');
+                const hideProofOverlay = () => {
+                    const tk = document.getElementById('gvlProofTicket');
+                    if (tk) tk.classList.add('hidden');
+                };
                 const activateSpotlight = (els) => {
                     const list = (Array.isArray(els) ? els : [els]).filter(Boolean);
                     if (!list.length) return;
-                    if (bd) bd.classList.remove('hidden');
-                    if (cb) { cb.classList.remove('hidden'); cb.classList.add('flex'); }
-                    list.forEach(el => el.classList.add('growth-spotlight-active'));
-                    try { list[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { }
+                    hideProofOverlay();
+                    try { list[0].scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' }); } catch (_) { }
+                    setTimeout(() => {
+                        const rect = list[0].getBoundingClientRect();
+                        if (bd) bd.classList.remove('hidden');
+                        if (cb) { cb.classList.remove('hidden'); cb.classList.add('flex'); }
+                        if (cw && rect.width > 20 && rect.height > 20) {
+                            cw.style.top = Math.round(rect.top) + 'px';
+                            cw.style.left = Math.round(rect.left) + 'px';
+                            cw.style.width = Math.round(rect.width) + 'px';
+                            cw.innerHTML = '';
+                            if (list[0].tagName === 'TR') {
+                                const tbl = document.createElement('table');
+                                tbl.className = 'w-full bg-white text-xs';
+                                const tb = document.createElement('tbody');
+                                list.forEach(tr => tb.appendChild(tr.cloneNode(true)));
+                                tbl.appendChild(tb);
+                                cw.appendChild(tbl);
+                            } else {
+                                list.forEach(el => {
+                                    const cl = el.cloneNode(true);
+                                    cl.style.margin = '0';
+                                    cl.style.width = '100%';
+                                    cw.appendChild(cl);
+                                });
+                            }
+                            cw.classList.remove('hidden');
+                        }
+                    }, 80);
                 };
 
                 if (tab === 'stock' || tab === 'carnets') {
+                    hideProofOverlay();
                     const fr = document.getElementById('pmeEmbeddedFrame');
                     if (!fr) return;
                     const payload = {
@@ -15926,10 +15961,11 @@
                             activateSpotlight(document.getElementById('etatsImmoCard'));
                             return;
                         }
-                        const q = String(msg.spotlight_query || msg.channel || msg.title || '').toLowerCase();
-                        const cards = Array.from(wrap.querySelectorAll('.etats-kpi-card, .kpi-card, [data-card-key], .rounded-2xl, .rounded-3xl'));
-                        const match = q ? cards.find(c => (c.textContent || '').toLowerCase().includes(q)) : null;
-                        activateSpotlight(match || cards[0]);
+                        const q = String(msg.spotlight_query || msg.channel || msg.title || '').toLowerCase().trim();
+                        const allCards = Array.from(wrap.querySelectorAll('.etats-kpi-card, .kpi-card, [data-card-key], .rounded-2xl, .rounded-3xl'))
+                            .filter(c => c.offsetParent !== null && c.getBoundingClientRect().width > 80 && !c.querySelector('.rounded-2xl'));
+                        const match = q ? allCards.find(c => (c.textContent || '').toLowerCase().includes(q)) : null;
+                        activateSpotlight(match || allCards[0]);
                     }, 220);
                     return;
                 }
