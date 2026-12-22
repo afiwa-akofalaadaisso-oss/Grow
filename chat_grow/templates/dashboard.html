@@ -2851,21 +2851,17 @@
                 <div class="w-10 h-1.5 rounded-full bg-slate-300"></div>
             </div>
 
-            <!-- Header épuré et prestigieux -->
+            <!-- Header épuré -->
             <div
                 class="px-5 sm:px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0">
                 <div class="flex items-center gap-2.5">
                     <div
-                        class="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 text-xs font-bold shadow-2xs">
-                        <i class="fa-solid fa-file-shield text-sm"></i>
+                        class="w-8 h-8 rounded-xl bg-[#fff7ed] border border-[#fed7aa] flex items-center justify-center text-[#c2410c] text-xs font-bold shadow-2xs">
+                        <i class="fa-solid fa-receipt text-sm"></i>
                     </div>
                     <div>
-                        <div
-                            class="text-[10px] font-extrabold uppercase tracking-wider text-[#222222] flex items-center gap-1.5">
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#fff7ed]0 animate-pulse"></span>
-                            <span>Scellé Probatoire Légal &bull; 10 Ans SYSCOHADA</span>
-                        </div>
-                        <div class="text-xs font-mono font-bold text-slate-800" id="pcModalRef">PC-2026-01-05-001</div>
+                        <div class="text-sm font-extrabold text-[#110f10]">Reçu</div>
+                        <div class="hidden" id="pcModalRef">PC-2026-01-05-001</div>
                     </div>
                 </div>
 
@@ -2878,17 +2874,10 @@
             <!-- Corps défilant du reçu avec typographie soignée -->
             <div class="p-5 sm:p-6 overflow-y-auto space-y-3 flex-1 bg-white">
 
-                <!-- En-tête de la pièce justificative archivée -->
-                <div id="pcArchiveHeader" class="flex items-center justify-between text-xs pb-1">
-                    <span
-                        class="font-extrabold uppercase tracking-wider text-slate-700 text-[11px] flex items-center gap-1.5">
-                        <i class="fa-solid fa-receipt text-[#222222]"></i>
-                        <span id="pcArchiveHeaderLabel">Pièce Justificative Archivée</span>
-                    </span>
-                    <span id="pcCertBadge"
-                        class="text-[10px] font-extrabold text-emerald-700 bg-[#fff7ed] border border-emerald-200 px-2 py-0.5 rounded-md">
-                        Certifié Conforme DGID
-                    </span>
+                <!-- En-tête masqué -->
+                <div id="pcArchiveHeader" class="hidden" style="display: none;">
+                    <span id="pcArchiveHeaderLabel"></span>
+                    <span id="pcCertBadge"></span>
                 </div>
 
                 <!-- 1. Photo / Reçu original -->
