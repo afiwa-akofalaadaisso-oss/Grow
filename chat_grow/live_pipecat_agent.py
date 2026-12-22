@@ -4259,13 +4259,42 @@ async def run_gemini_native_live_session(
                                                         ]
                                                         rep = f"Créances clients (411) : {tot_cr} francs, Dettes fournisseurs (401) : {tot_dt} francs. " + " | ".join(det_lines)
                                                         _top_c = actifs_q[0]
+                                                        _is_single_c = bool(kw_q) or len(actifs_q) == 1
+                                                        _c_filter = "411" if cpt_q == "411" else ("401" if cpt_q == "401" else "ALL")
+                                                        _c_items = [
+                                                            {
+                                                                "id": str(d.get("id") or ""),
+                                                                "tiers_nom": str(d.get("tiers_nom") or "Tiers"),
+                                                                "type": str(d.get("type") or "CREANCE_CLIENT"),
+                                                                "motif": str(d.get("libelle") or d.get("motif") or ""),
+                                                                "date_debut": str(d.get("date_debut") or d.get("created_at") or "")[:10],
+                                                                "montant_initial": int(round(float(d.get("montant_initial_fcfa") or d.get("montant_restant_fcfa") or 0))),
+                                                                "montant_paye": int(round(float(d.get("montant_paye_fcfa") or 0))),
+                                                                "montant_restant": int(round(float(d.get("montant_restant_fcfa") or 0))),
+                                                            }
+                                                            for d in actifs_q[:20]
+                                                        ]
                                                         await _push_ui_ev({
                                                             "type": "ui_action",
                                                             "action_type": "carnet",
-                                                            "title": f"Carnets 411/401 ({len(actifs_q)} actifs)",
-                                                            "amount_fcfa": tot_cr + tot_dt,
-                                                            "channel": "411 / 401",
+                                                            "carnet_mode": "single" if _is_single_c else "list",
+                                                            "carnet_filter": _c_filter,
+                                                            "carnet_items": _c_items,
+                                                            "title": (
+                                                                str(_top_c.get("tiers_nom") or "Carnet")
+                                                                if _is_single_c
+                                                                else ("Clients qui vous doivent" if _c_filter == "411" else ("Dettes fournisseurs" if _c_filter == "401" else "Crédits & Dettes"))
+                                                            ),
+                                                            "amount_fcfa": (
+                                                                int(round(float(_top_c.get("montant_restant_fcfa") or 0)))
+                                                                if _is_single_c
+                                                                else (tot_cr if _c_filter == "411" else (tot_dt if _c_filter == "401" else tot_cr + tot_dt))
+                                                            ),
+                                                            "channel": "411" if _c_filter == "411" else ("401" if _c_filter == "401" else "411 / 401"),
                                                             "tiers_nom": str(_top_c.get("tiers_nom") or ""),
+                                                            "is_fournisseur": (str(_top_c.get("type") or "").upper() == "DETTE_FOURNISSEUR"),
+                                                            "motif": str(_top_c.get("libelle") or _top_c.get("motif") or ""),
+                                                            "date_debut": str(_top_c.get("date_debut") or _top_c.get("created_at") or "")[:10],
                                                             "montant_initial": int(round(float(_top_c.get("montant_initial_fcfa") or _top_c.get("montant_restant_fcfa") or 0))),
                                                             "montant_paye": int(round(float(_top_c.get("montant_paye_fcfa") or 0))),
                                                             "montant_restant": int(round(float(_top_c.get("montant_restant_fcfa") or 0))),
@@ -4549,6 +4578,8 @@ async def run_gemini_native_live_session(
                                                         await _push_ui_ev({
                                                             "type": "ui_action",
                                                             "action_type": "carnet" if cpt_c in ("411", "401", "4191", "4091", "421") else "depense",
+                                                            "carnet_mode": "single",
+                                                            "is_fournisseur": (cpt_c in ("401", "4091")),
                                                             "title": lib_full_c,
                                                             "amount_fcfa": mnt_c,
                                                             "channel": "Caisse extérieure" if is_ext_c else src_eff_c.replace("_", " "),
@@ -4678,6 +4709,7 @@ async def run_gemini_native_live_session(
                                                             await _push_ui_ev({
                                                                 "type": "ui_action",
                                                                 "action_type": "carnet",
+                                                                "carnet_mode": "single",
                                                                 "title": f"{'Règlement' if is_fourn_r else 'Remboursement'} {tiers_nom_r}",
                                                                 "amount_fcfa": mnt_eff_r,
                                                                 "channel": "Caisse extérieure" if is_ext_r else src_eff_r.replace("_", " "),
