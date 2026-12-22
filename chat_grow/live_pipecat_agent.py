@@ -2785,7 +2785,7 @@ async def run_gemini_native_live_session(
             return False
         s_u = str(src_code or "").upper()
         if s_u in ("WAVE", "WAVE_BUSINESS"):
-            return bool(re.search(r"\b(?:wave|wef|wéf|web\s+business|oueve|ouef)\b", txt_ch))
+            return bool(re.search(r"\b(?:wave|wef|wéf|web\s+business|oui[\s,]+business|wa\s+business|way\s+business|oueve|ouef)\b", txt_ch))
         if s_u in ("ORANGE_MONEY", "ORANGE_BUSINESS"):
             return bool(re.search(r"\b(?:orange|om|o\.m)\b", txt_ch))
         if s_u == "BANQUE":
@@ -3152,7 +3152,7 @@ async def run_gemini_native_live_session(
                                                 )
                                                 if not _ch_ok_v:
                                                     awaiting_channel_clarification = True
-                                                    rep = "OPÉRATION NON ENREGISTRÉE — NE DIS JAMAIS que la vente est enregistrée. Demande d'abord au commerçant par quel canal il a encaissé (Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque), puis appelle à nouveau enregistrer_vente_direct dès qu'il te répond."
+                                                    rep = "OPÉRATION NON ENREGISTRÉE — BLOCAGE : DIS AU COMMERCANT : Je n'ai pas encore enregistré la vente, précise-moi exactement par quel canal tu as encaissé (Espèces, Wave, Wave Business, Orange Money, OM Business ou Banque). NE DIS JAMAIS que c'est noté ou enregistré."
                                                 else:
                                                     awaiting_channel_clarification = False
                                                     await _push_ui_ev({"type": "live_step", "label": "J'entre dans votre stock pour vérifier…", "lang": _lang_live})
@@ -3343,7 +3343,7 @@ async def run_gemini_native_live_session(
                                                 )
                                                 if not _ch_ok_d:
                                                     awaiting_channel_clarification = True
-                                                    rep = "OPÉRATION NON ENREGISTRÉE — NE DIS JAMAIS que la dépense est enregistrée. Demande d'abord au commerçant par quel canal il a payé (Espèces, Wave, Wave Business, Orange Money, OM Business, Banque ou caisse extérieure), puis appelle à nouveau enregistrer_depense_direct dès qu'il te répond."
+                                                    rep = "OPÉRATION NON ENREGISTRÉE — BLOCAGE : DIS AU COMMERCANT : Je n'ai pas encore enregistré la dépense, précise-moi exactement par quel canal tu as payé (Espèces, Wave, Wave Business, Orange Money, OM Business, Banque ou caisse extérieure). NE DIS JAMAIS que c'est noté ou enregistré."
                                                 elif mnt_d <= 0:
                                                     rep = "Il manque le montant exact en FCFA."
                                                 elif (dep_treso_arg is None) and (not is_caisse_ext):
