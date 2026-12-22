@@ -342,8 +342,8 @@
 
                 <div class="status-box">
                     <div class="status-row">
-                        <span class="status-lbl">Compte</span>
-                        <span class="status-val" id="displayPhone">Votre boutique</span>
+                        <span class="status-lbl">NINEA</span>
+                        <span class="status-val" id="displayNinea">Chargement...</span>
                     </div>
                     <div class="status-row">
                         <span class="status-lbl">Quota vocal inclus</span>
@@ -361,12 +361,20 @@
                         <span><strong>Copilote Vocal Live 300 min/mois</strong> (Français &amp; Wolof) — les minutes non utilisées sont conservées et ajoutées au réabonnement.</span>
                     </li>
                     <li>
+                        <span class="dot"><i class="fa-solid fa-landmark"></i></span>
+                        <span><strong>5 Livres obligatoires DGID &amp; SYSCOHADA</strong> : Livre des Recettes, Livre des Dépenses, Registre Créances &amp; Dettes, Livre d'Inventaire (Stock) et Registre des Immobilisations.</span>
+                    </li>
+                    <li>
+                        <span class="dot"><i class="fa-solid fa-chart-pie"></i></span>
+                        <span><strong>États Financiers (Bilan Comptable &amp; Compte de Résultat)</strong> : trésorerie multi-canaux (Espèces, Wave, OM, Banque) et dossiers prêts pour vos demandes de crédit bancaire.</span>
+                    </li>
+                    <li>
                         <span class="dot"><i class="fa-solid fa-boxes-stacked"></i></span>
                         <span><strong>Stock &amp; Inventaire temps réel</strong> : déduction automatique à chaque vente, prix d'achat/vente et alertes rupture.</span>
                     </li>
                     <li>
                         <span class="dot"><i class="fa-solid fa-book"></i></span>
-                        <span><strong>Journal Comptable SYSCOHADA</strong> : enregistrement complet des ventes (701), dépenses (6xx), frais marchands (631) et virements (585).</span>
+                        <span><strong>Journal Comptable SYSCOHADA</strong> : ventes (701), dépenses (6xx), frais marchands (631) et virements internes (585).</span>
                     </li>
                     <li>
                         <span class="dot"><i class="fa-solid fa-handshake"></i></span>
@@ -377,12 +385,8 @@
                         <span><strong>Génération de Factures &amp; Reçus</strong> : reçu officiel instantané, impression directe et partage WhatsApp en 1 clic.</span>
                     </li>
                     <li>
-                        <span class="dot"><i class="fa-solid fa-chart-pie"></i></span>
-                        <span><strong>États Financiers &amp; Trésorerie</strong> : soldes Espèces, Wave, Orange Money, Banque, immobilisations et marges nettes.</span>
-                    </li>
-                    <li>
                         <span class="dot"><i class="fa-solid fa-camera"></i></span>
-                        <span><strong>Avances (4191/4091/421) &amp; Justificatifs</strong> : photo des reçus fournisseurs, rappels automatiques et dossiers prêts pour la banque.</span>
+                        <span><strong>Avances (4191 / 4091 / 421) &amp; Justificatifs</strong> : photo des reçus fournisseurs et rappels automatiques.</span>
                     </li>
                 </ul>
 
@@ -415,20 +419,6 @@
     <script>
         const urlParams = new URLSearchParams(window.location.search);
         const userPhone = (urlParams.get('phone') || '').replace(/\D/g, '');
-
-        function formaterTelephone(clean) {
-            if (!clean) return 'Votre boutique Growth';
-            if (clean.length === 12 && clean.startsWith('221')) {
-                return `+221 ${clean.substring(3, 5)} ${clean.substring(5, 8)} ${clean.substring(8, 10)} ${clean.substring(10, 12)}`;
-            }
-            if (clean.length === 9) {
-                return `+221 ${clean.substring(0, 2)} ${clean.substring(2, 5)} ${clean.substring(5, 7)} ${clean.substring(7, 9)}`;
-            }
-            return '+' + clean;
-        }
-
-        const displayPhoneEl = document.getElementById('displayPhone');
-        if (displayPhoneEl) displayPhoneEl.textContent = formaterTelephone(userPhone);
 
         function retournerAuDashboard() {
             if (window.parent && window.parent !== window) {
@@ -486,6 +476,10 @@
                 const remEl = document.getElementById('displayVoiceRem');
                 if (remEl && typeof d.voice_remaining_min === 'number') {
                     remEl.textContent = `${d.voice_remaining_min} min`;
+                }
+                const nineaEl = document.getElementById('displayNinea');
+                if (nineaEl) {
+                    nineaEl.textContent = (d.ninea && d.ninea.trim()) ? d.ninea.trim() : ((d.nom_entreprise && d.nom_entreprise.trim()) ? `${d.nom_entreprise.trim()} (NINEA non renseigné)` : 'Non renseigné');
                 }
                 const ret = document.getElementById('linkRetourDash');
                 const lockBox = document.getElementById('lockAlertBox');

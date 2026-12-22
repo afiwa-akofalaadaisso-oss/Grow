@@ -11744,6 +11744,8 @@ async def api_pme_abonnement_statut(phone: str = "", device_id: str = ""):
         "voice_quota_total_sec": int(q_st.get("total_sec") or VOICE_TRIAL_SECONDS),
         "quota_exhausted": quota_epuise,
         "locked": locked,
+        "ninea": str(ob.get("ninea") or "").strip(),
+        "nom_entreprise": str(ob.get("nom_entreprise") or "").strip(),
     }
 
 
