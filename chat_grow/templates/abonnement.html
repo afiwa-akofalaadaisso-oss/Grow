@@ -31,6 +31,10 @@
             padding: 18px 14px 28px;
         }
 
+        body.embed-mode {
+            background: transparent !important;
+        }
+
         .wrapper {
             width: 100%;
             max-width: 410px;
@@ -347,7 +351,7 @@
                     </div>
                     <div class="status-row">
                         <span class="status-lbl">Quota vocal inclus</span>
-                        <span class="status-val" style="color:#c2410c;">+300 min / mois (cumulables)</span>
+                        <span class="status-val" style="background:#c2410c;color:#ffffff;padding:3px 10px;border-radius:999px;font-size:11.5px;">+300 min / mois (cumulables)</span>
                     </div>
                     <div class="status-row">
                         <span class="status-lbl">Minutes restantes</span>
@@ -394,9 +398,6 @@
                     <img src="/static/images/wave_app_badge.png" alt="Wave" onerror="this.style.display='none'">
                     <span>Payer 3 500 F avec Wave</span>
                 </button>
-                <p style="margin-top:10px;font-size:11.5px;color:#6b7280;font-weight:600;line-height:1.4;">
-                    <i class="fa-solid fa-shield-halved" style="color:#c2410c;"></i> Paiement sécurisé Wave • <strong>+300 min</strong> ajoutées automatiquement à votre solde existant.
-                </p>
             </div>
         </main>
 
@@ -409,6 +410,9 @@
     <script>
         const urlParams = new URLSearchParams(window.location.search);
         const userPhone = (urlParams.get('phone') || '').replace(/\D/g, '');
+        if (urlParams.get('embed') === '1') {
+            document.body.classList.add('embed-mode');
+        }
 
         function retournerAuDashboard() {
             if (window.parent && window.parent !== window) {
@@ -429,9 +433,9 @@
                 });
                 const d = await r.json();
                 const targetUrl = (d && d.url) ? d.url : 'https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500';
-                window.open(targetUrl, '_blank', 'noopener');
+                (window.top || window).location.href = targetUrl;
             } catch (_) {
-                window.open('https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500', '_blank', 'noopener');
+                (window.top || window).location.href = 'https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500';
             } finally {
                 if (btn) btn.disabled = false;
             }

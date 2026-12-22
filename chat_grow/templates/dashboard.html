@@ -12263,19 +12263,9 @@
         </div>
     </div>
 
-    <!-- MUR DE BLOCAGE STRICT SI ESSAI 7 JOURS EXPIRÉ SANS PAIEMENT -->
-    <div id="growthPaywallOverlay" class="hidden fixed inset-0 z-[9999] bg-[#110f10]/95 flex flex-col">
-        <div class="px-4 py-3 bg-[#110f10] text-white border-b-2 border-[#c2410c] flex items-center justify-between">
-            <div class="flex items-center gap-2">
-                <i class="fa-solid fa-lock text-[#ea580c]"></i>
-                <span class="text-xs sm:text-sm font-black">Abonnement requis — Accès temporairement bloqué</span>
-            </div>
-            <button type="button" onclick="window.verifierAccesAbonnementEtOnboarding()"
-                class="px-3 py-1 rounded-full bg-[#c2410c] text-white text-[11px] font-extrabold cursor-pointer">
-                J'ai payé &bull; Vérifier
-            </button>
-        </div>
-        <iframe id="growthPaywallFrame" src="" class="w-full flex-1 border-0 bg-[#f7f7f5]"></iframe>
+    <!-- OVERLAY ABONNEMENT FLOUTÉ AU-DESSUS DU MENU -->
+    <div id="growthPaywallOverlay" class="hidden fixed inset-0 z-[9999] bg-black/35 backdrop-blur-md flex flex-col">
+        <iframe id="growthPaywallFrame" src="" allowtransparency="true" class="w-full h-full border-0 bg-transparent"></iframe>
     </div>
 
     <script>
