@@ -14677,27 +14677,31 @@
                             }
                         });
                         await room.connect(d.url, d.token);
-                        if (!isPreconnect) {
-                            try { await room.startAudio(); } catch (_) { }
-                            await room.localParticipant.setMicrophoneEnabled(true);
-                            _gvlSetConnStatus('connected');
-                            if (_gvlActive) {
-                                if (_gvlLkReady || (room.remoteParticipants && room.remoteParticipants.size > 0)) {
+                            if (!isPreconnect) {
+                                try { await room.startAudio(); } catch (_) { }
+                                await room.localParticipant.setMicrophoneEnabled(true);
+                                if (!_gvlLkReady && (!room.remoteParticipants || room.remoteParticipants.size === 0)) {
+                                    // Attendre max 2s que l'agent LiveKit entre dans la salle ; sinon retourner false pour basculer proprement avec micro sur /ws/live-voice
+                                    await new Promise((resLk) => {
+                                        let doneLk = false;
+                                        const finLk = () => { if (!doneLk) { doneLk = true; resLk(); } };
+                                        room.once(LK.RoomEvent.ParticipantConnected, finLk);
+                                        setTimeout(finLk, 2000);
+                                    });
+                                }
+                                if (!_gvlLkReady && (!room.remoteParticipants || room.remoteParticipants.size === 0)) {
+                                    console.warn('[LIVEKIT AGENT NOT JOINED -> CLEAN FALLBACK WS WITH MIC]');
+                                    try { room.disconnect(); } catch (_) { }
+                                    if (_gvlLkRoom === room) _gvlLkRoom = null;
+                                    _gvlLkReady = false;
+                                    return false;
+                                }
+                                _gvlSetConnStatus('connected');
+                                if (_gvlActive) {
                                     _gvlLkReady = true;
                                     _gvlSetUi('Écoute...', 'Parlez maintenant pour poursuivre la conversation', false);
-                                } else {
-                                    _gvlSetUi('Connexion...', 'Préparation de l’écoute…', false);
-                                    setTimeout(() => {
-                                        if (_gvlActive && !_gvlLkReady && _gvlLkRoom === room && (!room.remoteParticipants || room.remoteParticipants.size === 0)) {
-                                            console.warn('[LIVEKIT AGENT TIMEOUT 3.5s -> FALLBACK WS]');
-                                            try { room.disconnect(); } catch (_) { }
-                                            if (_gvlLkRoom === room) _gvlLkRoom = null;
-                                            _gvlConnectWs(ph, sid);
-                                        }
-                                    }, 3500);
                                 }
                             }
-                        }
                         return true;
                     } catch (eLk) {
                         console.warn('[LIVEKIT FALLBACK WS]', eLk);
