@@ -2947,11 +2947,11 @@
         } catch (_) { }
 
         (function () {
-            let _spTimer = null;
             function clearSp() {
-                clearTimeout(_spTimer);
                 const bd = document.getElementById('growthSpotlightBackdrop');
                 if (bd) bd.classList.add('hidden');
+                const cb = document.getElementById('growthSpotlightCloseBtn');
+                if (cb) { cb.classList.add('hidden'); cb.classList.remove('flex'); }
                 document.querySelectorAll('.growth-spotlight-active').forEach(el => el.classList.remove('growth-spotlight-active'));
             }
             window.addEventListener('message', (ev) => {
@@ -2983,14 +2983,25 @@
                     if (!bd) {
                         bd = document.createElement('div');
                         bd.id = 'growthSpotlightBackdrop';
-                        bd.className = 'fixed inset-0 z-[175] bg-slate-900/35 backdrop-blur-[6px] cursor-pointer';
-                        bd.onclick = clearSp;
+                        bd.className = 'fixed inset-0 z-[175] bg-slate-900/35 backdrop-blur-[6px]';
                         document.body.appendChild(bd);
                     }
+                    let cb = document.getElementById('growthSpotlightCloseBtn');
+                    if (!cb) {
+                        cb = document.createElement('button');
+                        cb.type = 'button';
+                        cb.id = 'growthSpotlightCloseBtn';
+                        cb.title = 'Fermer la mise en avant';
+                        cb.className = 'fixed top-4 right-4 z-[195] w-10 h-10 rounded-full bg-[#110f10] hover:bg-[#c2410c] text-white border border-white/25 shadow-2xl items-center justify-center cursor-pointer transition';
+                        cb.innerHTML = '<i class="fa-solid fa-xmark text-base"></i>';
+                        cb.onclick = clearSp;
+                        document.body.appendChild(cb);
+                    }
                     bd.classList.remove('hidden');
+                    cb.classList.remove('hidden');
+                    cb.classList.add('flex');
                     target.classList.add('growth-spotlight-active');
                     try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { }
-                    _spTimer = setTimeout(clearSp, 7500);
                 }, 280);
             });
         })();

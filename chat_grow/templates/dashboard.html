@@ -13309,8 +13309,13 @@
         }
     </style>
     <div id="growthSpotlightBackdrop"
-        class="hidden fixed inset-0 z-[175] bg-slate-900/35 backdrop-blur-[6px] transition-opacity duration-300 cursor-pointer"
-        onclick="window._clearGrowthSpotlight && window._clearGrowthSpotlight()"></div>
+        class="hidden fixed inset-0 z-[175] bg-slate-900/35 backdrop-blur-[6px] transition-opacity duration-300"></div>
+    <button type="button" id="growthSpotlightCloseBtn"
+        onclick="window._clearGrowthSpotlight && window._clearGrowthSpotlight()"
+        class="hidden fixed top-4 right-4 z-[195] w-10 h-10 rounded-full bg-[#110f10] hover:bg-[#c2410c] text-white border border-white/25 shadow-2xl items-center justify-center cursor-pointer transition"
+        title="Fermer la mise en avant">
+        <i class="fa-solid fa-xmark text-base"></i>
+    </button>
 
     <!-- SCÈNE VIVANTE 8 PILIERS (#gvlProofTicket) : Orbe Orange à gauche + Carte Vivante animée à droite -->
     <div id="gvlProofTicket"
@@ -15868,11 +15873,11 @@
                 _gvlShowProofTicket(msg);
             }
 
-            let _gvlSpotlightTimer = null;
             window._clearGrowthSpotlight = function () {
-                clearTimeout(_gvlSpotlightTimer);
                 const bd = document.getElementById('growthSpotlightBackdrop');
                 if (bd) bd.classList.add('hidden');
+                const cb = document.getElementById('growthSpotlightCloseBtn');
+                if (cb) { cb.classList.add('hidden'); cb.classList.remove('flex'); }
                 document.querySelectorAll('.growth-spotlight-active').forEach(el => el.classList.remove('growth-spotlight-active'));
                 try {
                     const fr = document.getElementById('pmeEmbeddedFrame');
@@ -15885,14 +15890,14 @@
                 window._clearGrowthSpotlight();
                 const tab = String(msg.target_tab || '').toLowerCase();
                 const bd = document.getElementById('growthSpotlightBackdrop');
+                const cb = document.getElementById('growthSpotlightCloseBtn');
                 const activateSpotlight = (els) => {
                     const list = (Array.isArray(els) ? els : [els]).filter(Boolean);
                     if (!list.length) return;
                     if (bd) bd.classList.remove('hidden');
+                    if (cb) { cb.classList.remove('hidden'); cb.classList.add('flex'); }
                     list.forEach(el => el.classList.add('growth-spotlight-active'));
                     try { list[0].scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) { }
-                    clearTimeout(_gvlSpotlightTimer);
-                    _gvlSpotlightTimer = setTimeout(() => window._clearGrowthSpotlight(), 7500);
                 };
 
                 if (tab === 'stock' || tab === 'carnets') {
