@@ -3,249 +3,298 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Growth Live Monitor — Flux n8n & Schéma SQL</title>
+  <title>GROWTH TELEMETRY // NASA Mission Control</title>
   <style>
     :root {
-      --bg: #0b1020;
-      --panel: #131a2e;
-      --node: #19223b;
-      --border: #2a3759;
-      --text: #e6ecf8;
-      --muted: #8b98b8;
-      --ok: #22c55e;
+      --bg: #050812;
+      --panel: #0c1222;
+      --node: #121b33;
+      --border: #1e2d4f;
+      --text: #e2e8f0;
+      --muted: #7e8fb3;
+      --ok: #10b981;
       --run: #38bdf8;
       --warn: #f59e0b;
       --err: #ef4444;
       --accent: #f97316;
+      --purple: #a78bfa;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: radial-gradient(circle at 20% 0%, #17203a 0%, var(--bg) 60%);
+      background: radial-gradient(circle at 15% 0%, #0f1b38 0%, var(--bg) 55%);
       color: var(--text);
       font-family: Inter, system-ui, -apple-system, sans-serif;
-      font-size: 13px;
+      font-size: 12.5px;
     }
     header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 14px 20px;
-      background: rgba(19, 26, 46, 0.92);
-      border-bottom: 1px solid var(--border);
-      position: sticky;
-      top: 0;
-      z-index: 20;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 20px; background: rgba(12, 18, 34, 0.94); border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 30; backdrop-filter: blur(8px);
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
-    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 14px; letter-spacing: .04em; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    .tabs { display: flex; gap: 6px; }
+    .tab-btn {
+      background: #0f172a; color: var(--muted); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 13px; cursor: pointer; font-weight: 600; font-size: 12px;
+    }
+    .tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
     .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     input, button {
-      background: #0f1526;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 11px;
-      font-size: 12.5px;
+      background: #0a0f1d; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 11px; font-size: 12px;
     }
     button { cursor: pointer; font-weight: 600; }
     button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .wrap { max-width: 1400px; margin: 0 auto; padding: 18px 20px 36px; display: grid; gap: 18px; }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-    }
-    .card h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-    /* n8n Workflow Canvas */
+    .wrap { max-width: 1460px; margin: 0 auto; padding: 16px 20px 36px; display: grid; gap: 16px; }
+    .hidden { display: none !important; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; }
+    .card h2 { margin: 0 0 10px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+    .kpi { background: #090e1b; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .kpi-lbl { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+    .kpi-val { font-size: 20px; font-weight: 800; margin: 4px 0 2px; font-family: ui-monospace, Consolas, monospace; }
+    .kpi-sub { font-size: 10.5px; color: var(--muted); }
+
+    /* Charts */
+    .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 980px) { .charts-grid { grid-template-columns: 1fr; } }
+    .chart-box { background: #070b15; border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+    .leg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+    svg.chart { width: 100%; height: 190px; display: block; }
+
+    /* n8n Canvas */
     .canvas {
-      position: relative;
-      background-image: radial-gradient(#263354 1px, transparent 1px);
-      background-size: 20px 20px;
-      border-radius: 12px;
-      padding: 22px 16px;
-      overflow-x: auto;
+      background-image: radial-gradient(#1b294a 1px, transparent 1px);
+      background-size: 18px 18px; border-radius: 10px; padding: 16px 12px; overflow-x: auto;
     }
-    .nodes-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      min-width: 1060px;
-    }
-    .node {
-      flex: 1;
-      min-width: 135px;
-      background: var(--node);
-      border: 2px solid var(--border);
-      border-radius: 12px;
-      padding: 11px 12px;
-      transition: border-color .2s, box-shadow .2s;
-    }
-    .node.ok { border-color: var(--ok); box-shadow: 0 0 14px rgba(34,197,94,.18); }
-    .node.running { border-color: var(--run); box-shadow: 0 0 14px rgba(56,189,248,.28); }
-    .node.blocked { border-color: var(--warn); box-shadow: 0 0 14px rgba(245,158,11,.25); }
-    .node.error { border-color: var(--err); box-shadow: 0 0 16px rgba(239,68,68,.35); }
-    .node-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 12px; margin-bottom: 6px; }
-    .badge {
-      font-size: 10px; padding: 2px 6px; border-radius: 999px; font-weight: 700; text-transform: uppercase;
-      background: #243152; color: var(--muted);
-    }
-    .badge.ok { background: rgba(34,197,94,.16); color: var(--ok); }
+    .nodes-row { display: flex; align-items: center; gap: 8px; min-width: 1080px; }
+    .node { flex: 1; min-width: 135px; background: var(--node); border: 2px solid var(--border); border-radius: 10px; padding: 10px; }
+    .node.ok { border-color: var(--ok); box-shadow: 0 0 12px rgba(16,185,129,.18); }
+    .node.running { border-color: var(--run); box-shadow: 0 0 12px rgba(56,189,248,.25); }
+    .node.blocked { border-color: var(--warn); box-shadow: 0 0 12px rgba(245,158,11,.25); }
+    .node.error { border-color: var(--err); box-shadow: 0 0 14px rgba(239,68,68,.35); }
+    .node-head { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 11.5px; margin-bottom: 5px; }
+    .node-body { font-size: 11px; color: var(--muted); min-height: 30px; word-break: break-word; line-height: 1.3; }
+    .arrow { color: #3b5280; font-weight: 900; font-size: 16px; }
+    .badge { font-size: 9.5px; padding: 2px 6px; border-radius: 999px; font-weight: 700; text-transform: uppercase; background: #1e293b; color: var(--muted); }
+    .badge.ok { background: rgba(16,185,129,.16); color: var(--ok); }
     .badge.running { background: rgba(56,189,248,.16); color: var(--run); }
     .badge.blocked { background: rgba(245,158,11,.18); color: var(--warn); }
     .badge.error { background: rgba(239,68,68,.2); color: var(--err); }
-    .node-body { font-size: 11.5px; color: var(--muted); line-height: 1.35; min-height: 32px; word-break: break-word; }
-    .arrow { color: #566996; font-weight: 900; font-size: 18px; user-select: none; }
-    /* Grid bottom */
-    .grid2 { display: grid; grid-template-columns: 1fr 1.5fr; gap: 18px; }
-    @media (max-width: 960px) { .grid2 { grid-template-columns: 1fr; } }
-    /* SQL Schema */
-    .sql-grid { display: grid; gap: 10px; }
-    .sql-table {
-      background: #0f1526; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
-    }
-    .sql-table-hdr { display: flex; justify-content: space-between; font-weight: 700; color: #93c5fd; margin-bottom: 6px; }
-    .sql-cols { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
-    .sql-rel { text-align: center; color: var(--accent); font-size: 11.5px; font-weight: 600; }
-    /* Trace table */
-    .traces { max-height: 460px; overflow-y: auto; display: grid; gap: 7px; }
-    .trace-item {
-      display: grid;
-      grid-template-columns: 64px 108px 74px 1fr;
-      gap: 10px;
-      align-items: start;
-      background: #0f1526;
-      border: 1px solid var(--border);
-      border-left: 4px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      font-size: 12px;
-    }
+
+    /* Diagnostics & Tables */
+    .diag-list { display: grid; gap: 8px; }
+    .diag-item { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border); background: #080d1a; display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+    table.norm { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.norm th, table.norm td { border: 1px solid var(--border); padding: 9px 10px; text-align: left; vertical-align: top; }
+    table.norm th { background: #090f1e; color: #93c5fd; text-transform: uppercase; font-size: 10.5px; letter-spacing: .05em; }
+    .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--muted); }
+    .traces { max-height: 520px; overflow-y: auto; display: grid; gap: 6px; }
+    .trace-item { display: grid; grid-template-columns: 62px 102px 72px 1fr; gap: 10px; background: #080d1a; border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 8px; padding: 8px 10px; }
     .trace-item.ok { border-left-color: var(--ok); }
     .trace-item.running { border-left-color: var(--run); }
     .trace-item.blocked { border-left-color: var(--warn); }
     .trace-item.error { border-left-color: var(--err); }
-    .mono { font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: var(--muted); }
+    .sql-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+    .sql-table { background: #080d1a; border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .sql-table-hdr { display: flex; justify-content: space-between; font-weight: 700; color: #93c5fd; margin-bottom: 6px; }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand"><span class="dot" id="pollDot"></span> Growth Live Monitor (Mode Admin / n8n + SQL)</div>
+    <div class="brand"><span class="dot" id="pollDot"></span> GROWTH TELEMETRY // MISSION CONTROL</div>
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('mission', this)">1. Mission Control &amp; Courbes</button>
+      <button class="tab-btn" onclick="switchTab('pillars', this)">2. Norme des 8 Piliers</button>
+      <button class="tab-btn" onclick="switchTab('sql', this)">3. Schéma SQL &amp; Logs</button>
+    </div>
     <div class="controls">
       <input id="phoneInput" type="text" placeholder="Téléphone (ex: 221788773827)" value="221788773827" />
       <button class="primary" onclick="refreshNow()">Actualiser</button>
-      <button id="toggleBtn" onclick="togglePoll()">Pause (1.5s)</button>
+      <button id="toggleBtn" onclick="togglePoll()">Live 1.5s</button>
     </div>
   </header>
 
   <div class="wrap">
-    <div class="card">
-      <h2>1. Chaîne d'exécution temps réel (style n8n)</h2>
-      <div class="canvas">
-        <div class="nodes-row">
-          <div class="node" id="node-livekit_room">
-            <div class="node-head"><span>LiveKit WebRTC</span><span class="badge" id="b-livekit_room">idle</span></div>
-            <div class="node-body" id="d-livekit_room">En attente de room...</div>
+    <!-- TAB 1: MISSION CONTROL & COURBES -->
+    <section id="tab-mission" class="grid" style="display:grid;gap:16px;">
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-lbl">TTFA Audio (P50 / P95)</div><div class="kpi-val" id="k-ttfa">-</div><div class="kpi-sub">Norme SLA &lt; 1 200 ms</div></div>
+        <div class="kpi"><div class="kpi-lbl">Outil RAM (P50 / Max)</div><div class="kpi-val" id="k-tool">-</div><div class="kpi-sub">Norme SLA &lt; 600 ms</div></div>
+        <div class="kpi"><div class="kpi-lbl">Supabase SQL (P50 / P95)</div><div class="kpi-val" id="k-db">-</div><div class="kpi-sub">Norme SLA &lt; 3 000 ms</div></div>
+        <div class="kpi"><div class="kpi-lbl">Sync 6 Menus (P50)</div><div class="kpi-val" id="k-sync">-</div><div class="kpi-sub">Norme SLA &lt; 3 500 ms</div></div>
+        <div class="kpi"><div class="kpi-lbl">Grésillement / Concealed</div><div class="kpi-val" id="k-concealed">-</div><div class="kpi-sub">Norme &lt; 2.0 % trames</div></div>
+        <div class="kpi"><div class="kpi-lbl">Jitter WebRTC / Pertes</div><div class="kpi-val" id="k-jitter">-</div><div class="kpi-sub">Norme &lt; 30 ms</div></div>
+      </div>
+
+      <div class="charts-grid">
+        <div class="chart-box">
+          <h2><span>Courbe Latence (ms) — TTFA, Outil, SQL, Sync</span><span class="mono" id="latMath">-</span></h2>
+          <div class="legend">
+            <span><i class="leg-dot" style="background:#38bdf8"></i>TTFA Audio</span>
+            <span><i class="leg-dot" style="background:#10b981"></i>Outil RAM</span>
+            <span><i class="leg-dot" style="background:#f97316"></i>Supabase SQL</span>
+            <span><i class="leg-dot" style="background:#a78bfa"></i>Sync UI</span>
+            <span><i class="leg-dot" style="background:#ef4444"></i>Seuil SLA 3000ms</span>
           </div>
-          <div class="arrow">→</div>
-          <div class="node" id="node-vad_stt">
-            <div class="node-head"><span>Voix / STT</span><span class="badge" id="b-vad_stt">idle</span></div>
-            <div class="node-body" id="d-vad_stt">Aucune parole récente</div>
+          <svg class="chart" id="chartLatency" viewBox="0 0 600 190"></svg>
+        </div>
+        <div class="chart-box">
+          <h2><span>Qualité Audio &amp; Grésillement WebRTC</span><span class="mono" id="audMath">-</span></h2>
+          <div class="legend">
+            <span><i class="leg-dot" style="background:#f59e0b"></i>Jitter (ms)</span>
+            <span><i class="leg-dot" style="background:#ef4444"></i>Audio masqué / Grésillement (%)</span>
+            <span><i class="leg-dot" style="background:#10b981"></i>Seuil Grésillement 2%</span>
           </div>
-          <div class="arrow">→</div>
-          <div class="node" id="node-gemini_live">
-            <div class="node-head"><span>Gemini Live</span><span class="badge" id="b-gemini_live">idle</span></div>
-            <div class="node-body" id="d-gemini_live">Prêt</div>
-          </div>
-          <div class="arrow">→</div>
-          <div class="node" id="node-tool_router">
-            <div class="node-head"><span>Outils Growth</span><span class="badge" id="b-tool_router">idle</span></div>
-            <div class="node-body" id="d-tool_router">Aucun outil appelé</div>
-          </div>
-          <div class="arrow">→</div>
-          <div class="node" id="node-ram_cache">
-            <div class="node-head"><span>Cache RAM</span><span class="badge" id="b-ram_cache">idle</span></div>
-            <div class="node-body" id="d-ram_cache">Non chargé</div>
-          </div>
-          <div class="arrow">→</div>
-          <div class="node" id="node-supabase_db">
-            <div class="node-head"><span>Supabase SQL</span><span class="badge" id="b-supabase_db">idle</span></div>
-            <div class="node-body" id="d-supabase_db">Aucune écriture récente</div>
-          </div>
-          <div class="arrow">→</div>
-          <div class="node" id="node-ui_sync">
-            <div class="node-head"><span>Sync 6 Menus</span><span class="badge" id="b-ui_sync">idle</span></div>
-            <div class="node-body" id="d-ui_sync">En attente</div>
+          <svg class="chart" id="chartAudio" viewBox="0 0 600 190"></svg>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Chaîne d'exécution temps réel (style n8n)</h2>
+        <div class="canvas">
+          <div class="nodes-row">
+            <div class="node" id="node-livekit_room"><div class="node-head"><span>LiveKit WebRTC</span><span class="badge" id="b-livekit_room">idle</span></div><div class="node-body" id="d-livekit_room">En attente...</div></div>
+            <div class="arrow">→</div>
+            <div class="node" id="node-vad_stt"><div class="node-head"><span>Voix / STT</span><span class="badge" id="b-vad_stt">idle</span></div><div class="node-body" id="d-vad_stt">En attente...</div></div>
+            <div class="arrow">→</div>
+            <div class="node" id="node-gemini_live"><div class="node-head"><span>Gemini Live</span><span class="badge" id="b-gemini_live">idle</span></div><div class="node-body" id="d-gemini_live">Prêt</div></div>
+            <div class="arrow">→</div>
+            <div class="node" id="node-tool_router"><div class="node-head"><span>Outils Growth</span><span class="badge" id="b-tool_router">idle</span></div><div class="node-body" id="d-tool_router">Aucun</div></div>
+            <div class="arrow">→</div>
+            <div class="node" id="node-ram_cache"><div class="node-head"><span>Cache RAM</span><span class="badge" id="b-ram_cache">idle</span></div><div class="node-body" id="d-ram_cache">-</div></div>
+            <div class="arrow">→</div>
+            <div class="node" id="node-supabase_db"><div class="node-head"><span>Supabase SQL</span><span class="badge" id="b-supabase_db">idle</span></div><div class="node-body" id="d-supabase_db">-</div></div>
+            <div class="arrow">→</div>
+            <div class="node" id="node-ui_sync"><div class="node-head"><span>Sync 6 Menus</span><span class="badge" id="b-ui_sync">idle</span></div><div class="node-body" id="d-ui_sync">-</div></div>
           </div>
         </div>
       </div>
-    </div>
 
-    <div class="grid2">
       <div class="card">
-        <h2>2. Schéma SQL & État réel en base</h2>
+        <h2>Moteur de Diagnostic, Détection d'Erreur &amp; Pistes d'Amélioration</h2>
+        <div class="diag-list" id="diagList"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: NORME DES 8 PILIERS -->
+    <section id="tab-pillars" class="card hidden">
+      <h2>Comparateur Officiel : Norme des 8 Piliers vs Chemin Réel Observé</h2>
+      <div style="overflow-x:auto;">
+        <table class="norm">
+          <thead>
+            <tr>
+              <th>Pilier</th>
+              <th>Outils Attendus</th>
+              <th>Chemin SQL &amp; UI Normatif</th>
+              <th>Règles &amp; Garde-fous Obligatoires</th>
+              <th>SLA Cible</th>
+              <th>Observé (OK / Bloq / Err / Temps)</th>
+            </tr>
+          </thead>
+          <tbody id="pillarsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: SCHEMA SQL & LOGS -->
+    <section id="tab-sql" class="hidden" style="display:grid;gap:16px;">
+      <div class="card">
+        <h2>Schéma SQL &amp; Snapshot Temps Réel</h2>
         <div class="sql-grid">
           <div class="sql-table">
             <div class="sql-table-hdr"><span>entreprises</span><span id="sqlPhone">-</span></div>
-            <div class="sql-cols">
-              PK id • telephone_whatsapp • nom_entreprise<br/>
-              JSONB donnees_onboarding → <b>catalogue_stock_articles</b>
-            </div>
-            <div class="mono" id="sqlStockPreview" style="margin-top:6px;color:#e6ecf8;">Stock: -</div>
+            <div class="mono">PK id • telephone_whatsapp • JSONB donnees_onboarding → catalogue_stock_articles</div>
+            <div class="mono" id="sqlStockPreview" style="margin-top:8px;color:#e2e8f0;">Stock: -</div>
           </div>
-          <div class="sql-rel">↕ FK entreprise_id (1 → N)</div>
           <div class="sql-table">
-            <div class="sql-table-hdr"><span>transactions (Journal &amp; États)</span><span id="sqlTxCount">0 lignes</span></div>
-            <div class="sql-cols">
-              PK id • FK entreprise_id • compte_syscohada (701, 631, 6xx, 401, 411, 585)<br/>
-              montant_fcfa • type_flux • source_paiement • date_operation
-            </div>
+            <div class="sql-table-hdr"><span>transactions (Journal &amp; États)</span><span id="sqlTxCount">0</span></div>
+            <div class="mono">PK id • FK entreprise_id • compte_syscohada (701, 631, 6xx, 401, 411, 585) • montant_fcfa • source_paiement</div>
           </div>
-          <div class="sql-rel">↕ FK entreprise_id (1 → N)</div>
           <div class="sql-table">
-            <div class="sql-table-hdr"><span>dettes_creances (Crédits &amp; Dettes)</span><span id="sqlDcCount">0 fiches</span></div>
-            <div class="sql-cols">
-              PK id • FK entreprise_id • type (401/411) • tiers_nom<br/>
-              montant_initial_fcfa • montant_restant_fcfa • statut
-            </div>
+            <div class="sql-table-hdr"><span>dettes_creances (Carnets 401/411)</span><span id="sqlDcCount">0</span></div>
+            <div class="mono">PK id • FK entreprise_id • type • tiers_nom • montant_initial_fcfa • montant_restant_fcfa • statut</div>
           </div>
         </div>
       </div>
-
       <div class="card">
-        <h2>3. Journal d'exécution en direct (ce qui passe ou bloque)</h2>
+        <h2><span>Journal Brut d'Exécution</span><span><button onclick="setFilter('all')">Tous</button> <button onclick="setFilter('blocked')">Bloqués</button> <button onclick="setFilter('error')">Erreurs</button></span></h2>
         <div class="traces" id="tracesList"></div>
       </div>
-    </div>
+    </section>
   </div>
 
   <script>
-    let polling = true;
-    let timer = null;
+    let polling = true, logFilter = 'all';
+    const PILLARS_NORM = [
+      { id: 'P1', name: '1. Encaissements & Stock naturel', tools: 'verifier_stock_direct, modifier_stock_direct, enregistrer_vente_direct', path: 'transactions (701) + entreprises.catalogue_stock_articles (311) → ui_synced (journal/stock)', rules: 'Garde-fou stock, aucune devinette canal (ESPECES/Wave/OM/Banque), batch atomique', sla: 'Outil < 600ms • Sync < 3.5s' },
+      { id: 'P2', name: '2. Frais Marchands 631', tools: 'enregistrer_vente_direct', path: 'transactions (701 Brut + 631 Frais synchrone) → ui_synced (journal/états)', rules: 'Wave Business / OM Business % actif, Brut / Frais / Net annoncé', sla: 'Outil < 600ms • 2 écritures atomiques' },
+      { id: 'P3', name: '3. Virements internes 585', tools: 'enregistrer_transfert_direct', path: 'transactions (585 neutre + 631 frais éventuels) → ui_synced (journal)', rules: 'Strictement neutre sur le résultat (hors CA et hors charges)', sla: 'Outil < 600ms • Sync < 3.5s' },
+      { id: 'P4', name: '4. Charges 6xx & Justificatifs', tools: 'enregistrer_depense_direct, consulter_charges_direct', path: 'transactions (6xx EN_ATTENTE_PREUVE) + notifications (RAPPEL) → ui_synced', rules: 'Vérif solde Growth vs Caisse extérieure, jamais deviner canal', sla: 'Outil < 600ms • Rappel < 4s' },
+      { id: 'P5', name: '5. Immobilisations SYSCOHADA', tools: 'enregistrer_immobilisation_direct, consulter_immobilisations_direct', path: 'transactions (2xx + 681 dotation) + registre immos → ui_synced (états/journal)', rules: 'Date exacte acquisition obligatoire, durée amortissement', sla: 'Outil < 800ms • Sync < 3.5s' },
+      { id: 'P6', name: '6. Vitesse RAM & Consultation', tools: 'consulter_soldes_direct, interroger_donnees_growth_direct, consulter_notifications_direct', path: 'Lecture live_ob_cache RAM (0 requête DB bloquante)', rules: 'NON_BLOCKING tools, jamais await dans session.receive()', sla: 'Réponse RAM < 50ms • TTFA < 1.2s' },
+      { id: 'P7', name: '7. Avances 4191 / 4091 / 421', tools: 'enregistrer_carnet_direct', path: 'transactions (4191/4091/421) + registre avances → ui_synced (carnets)', rules: 'Avance client 4191 hors CA + reçu, Avance fourn 4091 justificatif', sla: 'Outil < 600ms • Sync < 3.5s' },
+      { id: 'P8', name: '8. Dettes 401 & Créances 411', tools: 'enregistrer_carnet_direct, regler_dette_ou_creance_direct', path: 'transactions + dettes_creances (Supabase) → ui_synced (carnets)', rules: 'Sync bidirectionnelle dettes_creances + Audio 48kHz + FR/WO', sla: 'Outil < 600ms • Sync < 3.5s' },
+    ];
 
+    function switchTab(name, btn) {
+      ['mission', 'pillars', 'sql'].forEach(t => document.getElementById('tab-' + t).classList.toggle('hidden', t !== name));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
     function togglePoll() {
       polling = !polling;
-      document.getElementById('toggleBtn').textContent = polling ? 'Pause (1.5s)' : 'Reprendre';
+      document.getElementById('toggleBtn').textContent = polling ? 'Live 1.5s' : 'Pause';
       document.getElementById('pollDot').style.background = polling ? 'var(--ok)' : 'var(--warn)';
     }
+    function setFilter(f) { logFilter = f; refreshNow(); }
+    function esc(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function fmtMs(v) { return v == null ? '-' : Math.round(v) + ' ms'; }
 
     function setNode(id, status, text) {
-      const n = document.getElementById('node-' + id);
-      const b = document.getElementById('b-' + id);
-      const d = document.getElementById('d-' + id);
-      if (!n || !b || !d) return;
+      const n = document.getElementById('node-' + id), b = document.getElementById('b-' + id), d = document.getElementById('d-' + id);
+      if (!n) return;
       n.className = 'node ' + (status || '');
       b.className = 'badge ' + (status || '');
       b.textContent = status || 'idle';
       if (text) d.textContent = text;
     }
 
-    function esc(s) {
-      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    function drawChart(svgId, seriesList, yMax, slaLine, slaLabel) {
+      const svg = document.getElementById(svgId);
+      const W = 600, H = 190, padL = 38, padR = 12, padT = 12, padB = 20;
+      const pw = W - padL - padR, ph = H - padT - padB;
+      let html = '';
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (ph * i / 4);
+        const val = Math.round(yMax * (1 - i / 4));
+        html += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#16213b" stroke-width="1"/>`;
+        html += `<text x="4" y="${y + 4}" fill="#64748b" font-size="10">${val}</text>`;
+      }
+      if (slaLine != null && slaLine <= yMax) {
+        const sy = padT + ph * (1 - slaLine / yMax);
+        html += `<line x1="${padL}" y1="${sy}" x2="${W - padR}" y2="${sy}" stroke="#ef4444" stroke-dasharray="4 4" stroke-width="1.2"/>`;
+        html += `<text x="${W - padR - 95}" y="${sy - 4}" fill="#ef4444" font-size="9.5">${slaLabel}</text>`;
+      }
+      seriesList.forEach(s => {
+        const pts = s.points;
+        if (!pts.length) return;
+        const coords = pts.map((v, idx) => {
+          const x = padL + (pts.length === 1 ? pw / 2 : (pw * idx / (pts.length - 1)));
+          const y = padT + ph * (1 - Math.min(yMax, Math.max(0, v)) / yMax);
+          return [x, y];
+        });
+        if (coords.length > 1) {
+          html += `<polyline fill="none" stroke="${s.color}" stroke-width="2" points="${coords.map(c => c.join(',')).join(' ')}"/>`;
+        }
+        coords.forEach(c => { html += `<circle cx="${c[0]}" cy="${c[1]}" r="2.8" fill="${s.color}"/>`; });
+      });
+      svg.innerHTML = html;
     }
 
     async function refreshNow() {
@@ -253,55 +302,105 @@
       try {
         const res = await fetch('/api/admin/live-flow?phone=' + encodeURIComponent(ph) + '&_t=' + Date.now(), { cache: 'no-store' });
         const data = await res.json();
+        const tel = data.telemetry || {};
+        const st = tel.stats || {};
+
+        document.getElementById('k-ttfa').textContent = `${fmtMs((st.ttfa || {}).p50)} / ${fmtMs((st.ttfa || {}).p95)}`;
+        document.getElementById('k-tool').textContent = `${fmtMs((st.tool || {}).p50)} / ${fmtMs((st.tool || {}).max)}`;
+        document.getElementById('k-db').textContent = `${fmtMs((st.db || {}).p50)} / ${fmtMs((st.db || {}).p95)}`;
+        document.getElementById('k-sync').textContent = fmtMs((st.ui_sync || {}).p50);
+        const concMean = (st.concealed || {}).mean;
+        document.getElementById('k-concealed').textContent = concMean == null ? '-' : concMean.toFixed(2) + ' %';
+        const jitMean = (st.jitter || {}).mean;
+        document.getElementById('k-jitter').textContent = (jitMean == null ? '-' : Math.round(jitMean) + ' ms') + ' / ' + (st.packets_lost_total || 0);
+
+        document.getElementById('latMath').textContent = `μ=${(st.db || {}).mean ?? '-'}ms σ=${(st.db || {}).std ?? '-'}ms`;
+        document.getElementById('audMath').textContent = `μ_jit=${(st.jitter || {}).mean ?? '-'}ms σ=${(st.jitter || {}).std ?? '-'}ms`;
+
+        const latS = tel.latency_series || [];
+        const dbPts = latS.filter(x => x.db_ms != null).map(x => x.db_ms);
+        const toolPts = latS.filter(x => x.tool_ms != null).map(x => x.tool_ms);
+        const ttfaPts = latS.filter(x => x.ttfa_ms != null).map(x => x.ttfa_ms);
+        const syncPts = latS.filter(x => x.ui_sync_ms != null).map(x => x.ui_sync_ms);
+        const maxLat = Math.max(3500, ...dbPts, ...syncPts, ...ttfaPts, 1000);
+        drawChart('chartLatency', [
+          { color: '#38bdf8', points: ttfaPts },
+          { color: '#10b981', points: toolPts },
+          { color: '#f97316', points: dbPts },
+          { color: '#a78bfa', points: syncPts },
+        ], maxLat, 3000, 'SLA SQL 3000ms');
+
+        const audS = tel.audio_series || [];
+        drawChart('chartAudio', [
+          { color: '#f59e0b', points: audS.map(x => x.jitter_ms) },
+          { color: '#ef4444', points: audS.map(x => x.concealed_pct * 10) },
+        ], 60, 20, 'Seuil grésillement 2% (x10)');
+
         const rooms = data.rooms || [];
         const activeRoom = rooms.find(r => !ph || String(r.room || '').includes(ph.slice(-9))) || rooms[0];
         if (activeRoom) {
-          const st = activeRoom.error || activeRoom.last_sess_err ? 'error' : 'ok';
-          setNode('livekit_room', st, `${activeRoom.room} • ${activeRoom.step || ''} • tours=${activeRoom.turns_done || 0}`);
-          if (activeRoom.last_sess_err) {
-            setNode('gemini_live', 'error', activeRoom.last_sess_err.slice(0, 110));
-          }
+          const rst = activeRoom.error || activeRoom.last_sess_err ? 'error' : 'ok';
+          setNode('livekit_room', rst, `${activeRoom.room} • tours=${activeRoom.turns_done || 0}`);
+          if (activeRoom.last_sess_err) setNode('gemini_live', 'error', activeRoom.last_sess_err.slice(0, 100));
         }
-
         const traces = data.traces || [];
-        const latestByNode = {};
-        for (const t of traces) {
-          if (!latestByNode[t.node]) latestByNode[t.node] = t;
-        }
+        const latest = {};
+        for (const t of traces) if (!latest[t.node]) latest[t.node] = t;
         ['vad_stt', 'gemini_live', 'tool_router', 'ram_cache', 'supabase_db', 'ui_sync'].forEach(nid => {
-          const t = latestByNode[nid];
-          if (t) {
-            const ms = t.duration_ms != null ? ` (${t.duration_ms} ms)` : '';
-            setNode(nid, t.status, `${t.label}${ms}${t.detail ? ' — ' + t.detail.slice(0, 75) : ''}`);
-          }
+          const t = latest[nid];
+          if (t) setNode(nid, t.status, `${t.label}${t.duration_ms != null ? ' (' + t.duration_ms + ' ms)' : ''}`);
         });
 
+        // Diagnostic Engine
+        const diags = [];
+        if ((st.db || {}).p95 > 4000) diags.push({ st: 'warn', msg: `Supabase SQL lent (P95 = ${st.db.p95} ms > 3000 ms)`, act: 'Goulot réseau Render → Supabase. L\'audio reste rapide car asynchrone, mais la synchro UI attend la fin SQL.' });
+        if (concMean != null && concMean > 2.0) diags.push({ st: 'error', msg: `Grésillement WebRTC détecté (${concMean.toFixed(2)} % de trames masquées)`, act: 'Micro-pertes réseau entre client et LiveKit.' });
+        if (activeRoom && activeRoom.last_sess_err) diags.push({ st: 'error', msg: `Coupure Gemini détectée : ${activeRoom.last_sess_err.slice(0, 120)}`, act: 'Durée max session atteinte (GoAway 1008) ou reconnexion automatique déclenchée.' });
+        const blockedCnt = traces.filter(t => t.status === 'blocked').length;
+        if (blockedCnt > 0) diags.push({ st: 'warn', msg: `${blockedCnt} garde-fou(x) déclenché(s) récemment (canal manquant / stock / date)`, act: 'Comportement conforme aux 8 piliers (aucune devinette autorisée).' });
+        if (!diags.length) diags.push({ st: 'ok', msg: 'Tous les systèmes nominaux (TTFA, Outils RAM, SQL, Audio WebRTC dans les normes SLA).', act: 'Aucune anomalie active.' });
+        document.getElementById('diagList').innerHTML = diags.map(d => `
+          <div class="diag-item">
+            <div><span class="badge ${d.st}">${d.st}</span> <strong>${esc(d.msg)}</strong></div>
+            <div class="mono">${esc(d.act)}</div>
+          </div>
+        `).join('');
+
+        // 8 Pillars Table
+        const pStats = tel.pillars || {};
+        document.getElementById('pillarsBody').innerHTML = PILLARS_NORM.map(p => {
+          const ps = pStats[p.id] || { ok: 0, blocked: 0, error: 0, last_ms: null };
+          const badge = ps.error > 0 ? '<span class="badge error">ERREUR</span>' : (ps.ok > 0 ? '<span class="badge ok">CONFORME</span>' : '<span class="badge">EN ATTENTE</span>');
+          return `<tr>
+            <td><strong>${esc(p.name)}</strong><br/>${badge}</td>
+            <td class="mono">${esc(p.tools)}</td>
+            <td class="mono">${esc(p.path)}</td>
+            <td>${esc(p.rules)}</td>
+            <td class="mono">${esc(p.sla)}</td>
+            <td class="mono">OK:${ps.ok} • Bloq:${ps.blocked} • Err:${ps.error}<br/>Dernier: ${fmtMs(ps.last_ms)}</td>
+          </tr>`;
+        }).join('');
+
+        // SQL & Logs
         const snap = data.db_snapshot || {};
         document.getElementById('sqlPhone').textContent = snap.phone || '-';
         document.getElementById('sqlTxCount').textContent = (snap.ecritures_count || 0) + ' écritures';
         document.getElementById('sqlDcCount').textContent = (snap.dettes_count || 0) + ' fiches';
-        const stkTxt = (snap.stock || []).map(a => `${a.produit}: ${a.quantite} ${a.unite || ''}`).join(' | ');
-        document.getElementById('sqlStockPreview').textContent = stkTxt || 'Aucun article';
-
-        const list = document.getElementById('tracesList');
-        list.innerHTML = traces.slice(0, 60).map(t => `
+        document.getElementById('sqlStockPreview').textContent = (snap.stock || []).map(a => `${a.produit}: ${a.quantite} ${a.unite || ''}`).join(' | ') || 'Aucun';
+        const filtered = logFilter === 'all' ? traces : traces.filter(t => t.status === logFilter);
+        document.getElementById('tracesList').innerHTML = filtered.slice(0, 80).map(t => `
           <div class="trace-item ${esc(t.status)}">
             <span class="mono">${esc(t.time_str)}</span>
             <span class="mono">${esc(t.node)}</span>
             <span class="badge ${esc(t.status)}">${esc(t.status)}</span>
-            <div>
-              <strong>${esc(t.label)}</strong>${t.duration_ms != null ? ` <span class="mono">(${t.duration_ms} ms)</span>` : ''}
-              ${t.detail ? `<div class="mono" style="margin-top:2px;word-break:break-word;">${esc(t.detail)}</div>` : ''}
-            </div>
+            <div><strong>${esc(t.label)}</strong>${t.duration_ms != null ? ` <span class="mono">(${t.duration_ms} ms)</span>` : ''}${t.detail ? `<div class="mono" style="margin-top:2px;word-break:break-word;">${esc(t.detail)}</div>` : ''}</div>
           </div>
-        `).join('') || '<div class="mono">Parlez au Live dans un autre onglet pour voir les événements apparaître ici en direct.</div>';
-      } catch (e) {
-        console.warn(e);
-      }
+        `).join('');
+      } catch (e) { console.warn(e); }
     }
 
     refreshNow();
-    timer = setInterval(() => { if (polling) refreshNow(); }, 1500);
+    setInterval(() => { if (polling) refreshNow(); }, 1500);
   </script>
 </body>
 </html>

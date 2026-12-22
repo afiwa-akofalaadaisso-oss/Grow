@@ -9343,11 +9343,12 @@ async def page_live_monitor(request: Request):
 
 @app.get("/api/admin/live-flow")
 async def api_admin_live_flow(phone: str = ""):
-    from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS, get_live_flow_traces
+    from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS, get_live_flow_traces, get_live_telemetry_bundle
     from chat_grow.stock_catalogue import charger_catalogue_stock
     clean_p = re.sub(r"\D", "", str(phone or ""))
     rooms = sorted(_LIVEKIT_ROOM_STATUS.items(), key=lambda kv: float((kv[1] or {}).get("ts") or 0), reverse=True)
     traces = get_live_flow_traces(clean_p, limit=120)
+    telemetry = get_live_telemetry_bundle(clean_p)
     db_snapshot = {"phone": clean_p, "stock": [], "ecritures_count": 0, "dettes_count": 0}
     if clean_p:
         try:
@@ -9368,14 +9369,18 @@ async def api_admin_live_flow(phone: str = ""):
     return JSONResponse({
         "rooms": [{"room": k, **(v or {})} for k, v in rooms[:5]],
         "traces": traces,
+        "telemetry": telemetry,
         "db_snapshot": db_snapshot,
     }, headers=_NO_STORE_HEADERS)
 
 
 @app.post("/api/livekit/client-stats")
 async def api_livekit_client_stats(payload: Dict[str, Any]):
-    from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS
+    from chat_grow.live_pipecat_agent import _LIVEKIT_ROOM_STATUS, record_audio_telemetry
     rn = str(payload.get("room") or "").strip()
+    m_ph = re.search(r"growth-(\d+)-", rn)
+    ph_cs = m_ph.group(1) if m_ph else ""
+    record_audio_telemetry(ph_cs, rn, payload.get("jitter_ms"), payload.get("packets_lost"), payload.get("concealed_pct"))
     if rn and rn in _LIVEKIT_ROOM_STATUS:
         _LIVEKIT_ROOM_STATUS[rn]["client_webrtc"] = {
             "jitter_ms": payload.get("jitter_ms"),

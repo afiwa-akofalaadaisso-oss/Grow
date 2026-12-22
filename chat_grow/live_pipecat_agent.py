@@ -37,6 +37,176 @@ _TTS_RAM_CACHE_MAX = 200
 _LIVE_STOCK_DIRTY_AT: Dict[str, float] = {}
 _ACTIVE_LIVE_REFRESHERS: Dict[str, Any] = {}
 _LIVE_FLOW_EVENTS: deque = deque(maxlen=400)
+_LIVE_LATENCY_SAMPLES: deque = deque(maxlen=80)
+_LIVE_AUDIO_SAMPLES: deque = deque(maxlen=80)
+_LAST_TOOL_START_TS: Dict[str, float] = {}
+_LAST_TOOL_NAME_BY_PHONE: Dict[str, str] = {}
+
+_PILLAR_TOOL_MAP = {
+    "verifier_stock_direct": "P1",
+    "modifier_stock_direct": "P1",
+    "enregistrer_vente_direct": "P1_P2",
+    "enregistrer_transfert_direct": "P3",
+    "enregistrer_depense_direct": "P4",
+    "consulter_charges_direct": "P4",
+    "enregistrer_immobilisation_direct": "P5",
+    "consulter_immobilisations_direct": "P5",
+    "consulter_soldes_direct": "P6",
+    "interroger_donnees_growth_direct": "P6",
+    "consulter_notifications_direct": "P6",
+    "configurer_canal_ou_solde_direct": "P1",
+    "enregistrer_carnet_direct": "P7_P8",
+    "regler_dette_ou_creance_direct": "P8",
+}
+
+
+def record_audio_telemetry(phone: str, room_name: str, jitter_ms: Any = None, packets_lost: Any = None, concealed_pct: Any = None) -> None:
+    try:
+        clean_p = re.sub(r"\D", "", str(phone or ""))
+        _LIVE_AUDIO_SAMPLES.append({
+            "ts": time.time(),
+            "time_str": time.strftime("%H:%M:%S"),
+            "phone": clean_p,
+            "room": str(room_name or ""),
+            "jitter_ms": float(jitter_ms or 0.0),
+            "packets_lost": int(packets_lost or 0),
+            "concealed_pct": float(concealed_pct or 0.0),
+        })
+    except Exception:
+        pass
+
+
+def record_ttfa_telemetry(phone: str, room_name: str, ttfa_ms: int) -> None:
+    try:
+        if 50 <= int(ttfa_ms) <= 20000:
+            clean_p = re.sub(r"\D", "", str(phone or ""))
+            _LIVE_LATENCY_SAMPLES.append({
+                "ts": time.time(),
+                "time_str": time.strftime("%H:%M:%S"),
+                "phone": clean_p,
+                "room": str(room_name or ""),
+                "ttfa_ms": int(ttfa_ms),
+                "tool_ms": None,
+                "db_ms": None,
+                "ui_sync_ms": None,
+            })
+    except Exception:
+        pass
+
+
+def _emit_flow_trace(
+    room_name: str,
+    phone: str,
+    node_id: str,
+    status: str,
+    label: str,
+    detail: str = "",
+    duration_ms: Optional[int] = None,
+) -> None:
+    """Enregistre un événement temps réel pour l'inspecteur /live-monitor (0 ms RAM, jamais bloquant)."""
+    try:
+        clean_p = re.sub(r"\D", "", str(phone or ""))
+        now_t = time.time()
+        dur_eff = duration_ms
+        if node_id == "tool_router" and status == "running":
+            _LAST_TOOL_START_TS[clean_p] = now_t
+            _LAST_TOOL_NAME_BY_PHONE[clean_p] = str(label or "").replace("Appel ", "").strip()
+        elif node_id == "ui_sync" and "ui_synced" in str(label or ""):
+            t0 = _LAST_TOOL_START_TS.get(clean_p)
+            if t0 and (now_t - t0) < 40.0:
+                dur_eff = int((now_t - t0) * 1000)
+                _LIVE_LATENCY_SAMPLES.append({
+                    "ts": now_t, "time_str": time.strftime("%H:%M:%S"), "phone": clean_p,
+                    "room": str(room_name or ""), "ttfa_ms": None, "tool_ms": None,
+                    "db_ms": None, "ui_sync_ms": dur_eff,
+                })
+        elif node_id == "tool_router" and status in ("ok", "blocked", "error") and duration_ms is not None:
+            _LIVE_LATENCY_SAMPLES.append({
+                "ts": now_t, "time_str": time.strftime("%H:%M:%S"), "phone": clean_p,
+                "room": str(room_name or ""), "ttfa_ms": None, "tool_ms": int(duration_ms),
+                "db_ms": None, "ui_sync_ms": None,
+            })
+        elif node_id == "supabase_db" and duration_ms is not None:
+            _LIVE_LATENCY_SAMPLES.append({
+                "ts": now_t, "time_str": time.strftime("%H:%M:%S"), "phone": clean_p,
+                "room": str(room_name or ""), "ttfa_ms": None, "tool_ms": None,
+                "db_ms": int(duration_ms), "ui_sync_ms": None,
+            })
+
+        _LIVE_FLOW_EVENTS.appendleft({
+            "id": uuid.uuid4().hex[:10],
+            "ts": now_t,
+            "time_str": time.strftime("%H:%M:%S"),
+            "room": str(room_name or ""),
+            "phone": clean_p,
+            "node": str(node_id or ""),
+            "status": str(status or "ok"),
+            "label": str(label or "")[:120],
+            "detail": str(detail or "")[:360],
+            "duration_ms": dur_eff,
+        })
+    except Exception:
+        pass
+
+
+def _calc_stats(vals: list) -> dict:
+    clean = sorted(float(v) for v in vals if v is not None)
+    if not clean:
+        return {"count": 0, "mean": None, "std": None, "p50": None, "p95": None, "max": None}
+    n = len(clean)
+    mean = sum(clean) / n
+    var = sum((x - mean) ** 2 for x in clean) / n
+    p50 = clean[int(0.50 * (n - 1))]
+    p95 = clean[int(0.95 * (n - 1))]
+    return {
+        "count": n,
+        "mean": round(mean, 1),
+        "std": round(var ** 0.5, 1),
+        "p50": round(p50, 1),
+        "p95": round(p95, 1),
+        "max": round(clean[-1], 1),
+    }
+
+
+def get_live_telemetry_bundle(phone: str = "") -> dict:
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    lat = [x for x in _LIVE_LATENCY_SAMPLES if not clean_p or x.get("phone") == clean_p or not x.get("phone")]
+    aud = [x for x in _LIVE_AUDIO_SAMPLES if not clean_p or x.get("phone") == clean_p or not x.get("phone")]
+    tr = get_live_flow_traces(clean_p, limit=300)
+
+    ttfa_vals = [x["ttfa_ms"] for x in lat if x.get("ttfa_ms") is not None]
+    tool_vals = [x["tool_ms"] for x in lat if x.get("tool_ms") is not None]
+    db_vals = [x["db_ms"] for x in lat if x.get("db_ms") is not None]
+    sync_vals = [x["ui_sync_ms"] for x in lat if x.get("ui_sync_ms") is not None]
+
+    pillars = {f"P{i}": {"ok": 0, "blocked": 0, "error": 0, "last_ms": None, "last_label": ""} for i in range(1, 9)}
+    for ev in tr:
+        if ev.get("node") == "tool_router" and str(ev.get("label") or "").startswith("Fin "):
+            fn = str(ev.get("label") or "").replace("Fin ", "").strip()
+            p_map = _PILLAR_TOOL_MAP.get(fn, "")
+            targets = ["P1", "P2"] if p_map == "P1_P2" else (["P7", "P8"] if p_map == "P7_P8" else ([p_map] if p_map in pillars else []))
+            st = ev.get("status")
+            for pk in targets:
+                if st in ("ok", "blocked", "error"):
+                    pillars[pk][st] += 1
+                if pillars[pk]["last_ms"] is None and ev.get("duration_ms") is not None:
+                    pillars[pk]["last_ms"] = ev.get("duration_ms")
+                    pillars[pk]["last_label"] = fn
+
+    return {
+        "latency_series": lat[-40:],
+        "audio_series": aud[-40:],
+        "stats": {
+            "ttfa": _calc_stats(ttfa_vals),
+            "tool": _calc_stats(tool_vals),
+            "db": _calc_stats(db_vals),
+            "ui_sync": _calc_stats(sync_vals),
+            "jitter": _calc_stats([x["jitter_ms"] for x in aud]),
+            "concealed": _calc_stats([x["concealed_pct"] for x in aud]),
+            "packets_lost_total": sum(int(x.get("packets_lost") or 0) for x in aud),
+        },
+        "pillars": pillars,
+    }
 
 
 def _emit_flow_trace(
@@ -4475,6 +4645,8 @@ async def run_gemini_native_live_session(
                                                 speaking = True
                                                 thinking_sent = False
                                                 user_talking = False
+                                                if last_speech_ts > 0:
+                                                    record_ttfa_telemetry(phone, _rn_key, int((last_bot_audio_ts - last_speech_ts) * 1000))
                                                 await websocket.send_text(json.dumps({"type": "state", "state": "speaking"}))
                                             await websocket.send_bytes(idata.data)
                                 if getattr(sc, "turn_complete", False) or getattr(sc, "generation_complete", False) or getattr(sc, "waiting_for_input", False) or str(getattr(sc, "interaction_status", "") or "").upper().endswith("IDLE"):
