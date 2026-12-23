@@ -6269,13 +6269,22 @@ def generer_email_bienvenue_comptable_html(nom_complet: str, nom_cabinet: str, n
 
 
 @app.get("/api/comptable/dernier-scelle")
-async def api_comptable_dernier_scelle():
-    """Retourne le dernier cabinet scellé pour garantir la persistance même après F5 ou réinitialisation."""
-    try:
-        from chat_grow.database import obtenir_dernier_cabinet_scelle
-    except ImportError:
-        from database import obtenir_dernier_cabinet_scelle
-    return obtenir_dernier_cabinet_scelle()
+async def api_comptable_dernier_scelle(request: Request):
+    """Retourne uniquement le profil du cabinet authentifié."""
+    sess = _require_cabinet_session(request)
+    cab = sess.get("cabinet") or {}
+    return {
+        "status": "success",
+        "comptable": {
+            "id": cab.get("id"),
+            "nom_complet": cab.get("nom_complet"),
+            "nom_cabinet": cab.get("nom_cabinet"),
+            "numero_ordre": cab.get("numero_ordre"),
+            "email": cab.get("email"),
+            "telephone": cab.get("telephone"),
+            "statut_validation": cab.get("statut_validation"),
+        },
+    }
 
 
 @app.post("/api/comptable/inscription")
@@ -6305,6 +6314,9 @@ async def api_comptable_inscription(payload: Dict[str, Any], response: Response)
         telephone=telephone,
         mot_de_passe=mot_de_passe
     )
+
+    if res.get("http_status") == 503:
+        return JSONResponse({"status": "error", "message": res.get("message", "Service indisponible.")}, status_code=503)
 
     if res.get("status") == "success":
         # Compte enregistré avec succès dans le registre (comptables_registry.json)
@@ -6352,6 +6364,8 @@ async def api_comptable_connexion(request: Request, payload: Dict[str, Any], res
         }
 
     res = authentifier_comptable(identifiant, mot_de_passe)
+    if res.get("http_status") == 503:
+        return JSONResponse({"status": "error", "message": res.get("message", "Service indisponible.")}, status_code=503)
     if res.get("status") == "success":
         reinitialiser_echecs_auth(identifiant)
         c = res.get("comptable", {})
@@ -6373,8 +6387,10 @@ async def api_comptable_connexion(request: Request, payload: Dict[str, Any], res
 
 
 @app.get("/api/comptable/email-bienvenue-preview", response_class=HTMLResponse)
-async def api_comptable_email_preview(nom_complet: str = "Mamadou Diallo", nom_cabinet: str = "Cabinet Diallo & Associés", numero_ordre: str = "SEC-2024-0418", email: str = "contact@cabinet-diallo.sn"):
+async def api_comptable_email_preview(request: Request, nom_complet: str = "Mamadou Diallo", nom_cabinet: str = "Cabinet Diallo & Associés", numero_ordre: str = "SEC-2024-0418", email: str = "contact@cabinet-diallo.sn"):
     """Prévisualisation directe de l'email de bienvenue officiel pour les comptables."""
+    if not (_verify_cabinet_session_for_phone(request, "") or check_creator_access(request)):
+        raise HTTPException(status_code=401, detail="Authentification requise.")
     html_content = generer_email_bienvenue_comptable_html(nom_complet, nom_cabinet, numero_ordre, email)
     return HTMLResponse(content=html_content)
 
@@ -6446,27 +6462,15 @@ async def api_comptable_pmes(request: Request):
     (cloisonnement strict). Consolide Supabase + SQLite + donnees_onboarding + onboarding_states.json
     afin que toute PME rattachée sur WhatsApp apparaisse INSTANTANÉMENT dans le portail cabinet.
     """
+    sess = _require_cabinet_session(request)
+    cab = sess.get("cabinet") or {}
     pmes = []
-    cab_nom = request.cookies.get("growth_cabinet_nom")
-    cab_id = request.cookies.get("growth_cabinet_id")
-    if cab_nom:
-        cab_nom = urllib.parse.unquote(cab_nom).strip('"').strip("'")
-    if cab_id:
-        cab_id = urllib.parse.unquote(cab_id).strip('"').strip("'")
-
+    cab_nom = str(cab.get("nom_cabinet") or "").strip()
+    cab_id = str(cab.get("id") or "").strip()
     if not cab_nom:
-        try:
-            from chat_grow.database import obtenir_dernier_cabinet_scelle
-            sc = obtenir_dernier_cabinet_scelle()
-            if sc and sc.get("comptable"):
-                cab_nom = sc["comptable"].get("nom_cabinet")
-                cab_id = sc["comptable"].get("id")
-        except Exception:
-            pass
-
-    cab_nom = cab_nom or "Cabinet Adaisso & Partenaires"
-    cab_nom_low = cab_nom.strip().lower()
-    cab_id_str = str(cab_id or "").strip()
+        raise HTTPException(status_code=401, detail="Session cabinet invalide.")
+    cab_nom_low = cab_nom.lower()
+    cab_id_str = cab_id
 
     # Charger aussi onboarding_states.json pour compléter les rattachements frais
     ob_states = load_onboarding_states() or {}
@@ -6894,6 +6898,8 @@ async def api_comptable_pmes(request: Request):
 @app.post("/api/comptable/ajouter-pme")
 async def api_comptable_ajouter_pme(payload: Dict[str, Any], request: Request):
     """Permet au cabinet d'ajouter une nouvelle PME cliente rattachée exclusivement à son portefeuille."""
+    sess = _require_cabinet_session(request, require_csrf=True)
+    cab = sess.get("cabinet") or {}
     nom = payload.get("nom_entreprise", "").strip()
     telephone = payload.get("telephone", "").strip()
     ninea = payload.get("ninea", "").strip()
@@ -6901,8 +6907,8 @@ async def api_comptable_ajouter_pme(payload: Dict[str, Any], request: Request):
     adresse = payload.get("adresse", "").strip() or "Dakar, Sénégal"
     regime = payload.get("regime", "SYSCOHADA SMT").strip()
 
-    cab_nom = request.cookies.get("growth_cabinet_nom") or "Cabinet Adaisso & Partenaires"
-    cab_id = request.cookies.get("growth_cabinet_id") or ""
+    cab_nom = str(cab.get("nom_cabinet") or "").strip() or "Cabinet Partenaire Growth"
+    cab_id = str(cab.get("id") or "").strip()
 
     if not nom:
         return {"status": "error", "message": "Le nom de l'entreprise est obligatoire."}
@@ -6979,8 +6985,11 @@ async def api_comptable_ajouter_pme(payload: Dict[str, Any], request: Request):
 @app.post("/api/comptable/certifier-ecritures")
 async def api_comptable_certifier_ecritures(payload: Dict[str, Any], request: Request):
     """Scelle et certifie officiellement le journal des écritures pour une PME."""
+    tel_c = str(payload.get("telephone") or "").strip()
+    sess = _require_cabinet_session(request, target_phone=tel_c, require_csrf=True)
+    cab = sess.get("cabinet") or {}
     nom_pme = payload.get("nom_pme", "").strip()
-    cab_nom = request.cookies.get("growth_cabinet_nom") or "Cabinet Comptable Partenaire"
+    cab_nom = str(cab.get("nom_cabinet") or "").strip() or "Cabinet Comptable Partenaire"
     now_str = datetime.now().strftime("%d/%m/%Y à %H:%M:%S")
     visa_ref = f"VISA-SYSCOHADA-{abs(hash(nom_pme + now_str)) % 1000000:06d}"
 
@@ -6994,11 +7003,13 @@ async def api_comptable_certifier_ecritures(payload: Dict[str, Any], request: Re
 
 
 @app.get("/api/comptable/auditer-dossier")
-async def api_comptable_auditer_dossier(telephone: str = ""):
+async def api_comptable_auditer_dossier(request: Request, telephone: str = ""):
     """Parcourt CNI, Selfie WhatsApp et tous les documents du dossier (NINEA/RCCM/Attestation) pour vérifier que tout est réglo."""
+    _require_cabinet_session(request)
     phone = re.sub(r"\D", "", str(telephone or ""))
     if not phone:
         return JSONResponse({"status": "error", "message": "Téléphone PME requis."}, status_code=400)
+    _require_cabinet_session(request, target_phone=phone)
     ent = get_entreprise_by_phone_resilient(phone) or {}
     ob = get_onboarding_state(phone) or {}
     docs_off = lister_preuves_documents_officiels_resilient(entreprise_id=str(ent.get("id") or ""), phone=phone)
@@ -7013,12 +7024,14 @@ async def api_comptable_auditer_dossier(telephone: str = ""):
 
 
 @app.post("/api/comptable/treso-arbitrage")
-async def api_comptable_treso_arbitrage(payload: Dict[str, Any]):
+async def api_comptable_treso_arbitrage(payload: Dict[str, Any], request: Request):
     """Arbitrage Trésorerie cabinet (Piliers 2 & 8) : bouclage 585 ou validation billetage caisse 571."""
+    _require_cabinet_session(request, require_csrf=True)
     phone = re.sub(r"\D", "", str(payload.get("telephone") or ""))
     action = str(payload.get("action") or "").upper().strip()
     if not phone or action not in ("CLOTURER_585", "VALIDER_BILLETAGE"):
         return JSONResponse({"status": "error", "message": "Paramètres téléphone ou action invalides."}, status_code=400)
+    _require_cabinet_session(request, target_phone=phone)
 
     sp = get_supabase()
     ent_cur = get_entreprise_by_phone_resilient(phone) or {}
@@ -7065,10 +7078,12 @@ async def api_comptable_immo_arbitrage(payload: Dict[str, Any], request: Request
       - FORCER_605 : reclasse l'immobilisation en charge d'exploitation 605
       - FORCER_24X : passe une ligne en immobilisation 24x validée
     """
+    _require_cabinet_session(request, require_csrf=True)
     phone = re.sub(r"\D", "", str(payload.get("telephone") or ""))
     action = str(payload.get("action") or "").upper().strip()
     if not phone or action not in ("SET_SEUIL", "VALIDER_IMMO", "FORCER_605", "FORCER_24X", "TOGGLE_STOCK"):
         return JSONResponse({"status": "error", "message": "Paramètres téléphone ou action invalides."}, status_code=400)
+    _require_cabinet_session(request, target_phone=phone)
 
     sp = get_supabase()
     ob_cur = get_onboarding_state(phone) or {}
@@ -7161,10 +7176,13 @@ async def api_comptable_immo_arbitrage(payload: Dict[str, Any], request: Request
 @app.post("/api/comptable/certifier-exercices")
 async def api_comptable_certifier_exercices(payload: dict, request: Request):
     """Validation groupée ONECCA (rattrapage 2 à 4 ans) : fait basculer les exercices J-PROV de PROVISOIRE_NON_CERTIFIE_ONECCA à CERTIFIE_ONECCA."""
+    sess = _require_cabinet_session(request, require_csrf=True)
+    cab = sess.get("cabinet") or {}
     phone_c = re.sub(r"[^\d]", "", str(payload.get("telephone") or ""))
     annees_raw = payload.get("annees") or []
     if not phone_c or not isinstance(annees_raw, list) or not annees_raw:
         raise HTTPException(status_code=400, detail="Paramètres invalides : telephone et annees requis.")
+    _require_cabinet_session(request, target_phone=phone_c)
     annees_val = sorted({int(y) for y in annees_raw if str(y).isdigit() and 2000 <= int(y) <= 2100})
     if not annees_val:
         raise HTTPException(status_code=400, detail="Aucune année fiscale valide fournie.")
@@ -7172,7 +7190,7 @@ async def api_comptable_certifier_exercices(payload: dict, request: Request):
     deja = {int(y) for y in (ob_c.get("exercices_certifies_onecca") or []) if str(y).isdigit()}
     nouveau_set = sorted(deja.union(annees_val))
     update_onboarding_state(phone_c, "exercices_certifies_onecca", nouveau_set)
-    cab_nom_c = request.cookies.get("growth_cabinet_nom") or ob_c.get("cabinet_nom") or "Cabinet ONECCA"
+    cab_nom_c = str(cab.get("nom_cabinet") or "").strip() or ob_c.get("cabinet_nom") or "Cabinet ONECCA"
     update_onboarding_state(phone_c, "derniere_certification_onecca", {
         "cabinet": cab_nom_c,
         "annees": nouveau_set,
@@ -7191,12 +7209,15 @@ async def api_comptable_certifier_exercices(payload: dict, request: Request):
 @app.post("/api/comptable/arbitrer-identite")
 async def api_comptable_arbitrer_identite(payload: Dict[str, Any], request: Request):
     """Permet au cabinet de certifier ou rejeter manuellement une identité KYC (CNI/Selfie), un capital ou une alerte fraude."""
+    sess = _require_cabinet_session(request, require_csrf=True)
+    cab = sess.get("cabinet") or {}
     phone = re.sub(r"\D", "", str(payload.get("telephone") or ""))
     decision = str(payload.get("decision") or "").upper().strip()
     motif = str(payload.get("motif") or "").strip()
-    cab_nom = request.cookies.get("growth_cabinet_nom") or "Cabinet Comptable"
+    cab_nom = str(cab.get("nom_cabinet") or "").strip() or "Cabinet Comptable"
     if not phone or decision not in ("CERTIFIER", "REJETER", "VENTILER_LIBERATION_PARTIELLE"):
         return JSONResponse({"status": "error", "message": "Téléphone PME et décision (CERTIFIER|REJETER|VENTILER_LIBERATION_PARTIELLE) requis."}, status_code=400)
+    _require_cabinet_session(request, target_phone=phone)
 
     ob_cur = get_onboarding_state(phone) or {}
     ent_cur = get_entreprise_by_phone_resilient(phone) or {}
@@ -7303,20 +7324,36 @@ async def api_comptable_arbitrer_identite(payload: Dict[str, Any], request: Requ
 @app.get("/api/comptable/demandes-visa")
 async def api_comptable_demandes_visa(request: Request):
     """Retourne la liste des demandes de visa et bilans en attente spécifiques au cabinet connecté."""
+    sess = _require_cabinet_session(request)
+    cab = sess.get("cabinet") or {}
+    allowed_phones = sess.get("allowed_phones") or set()
     from chat_grow.visa_manager import obtenir_demandes_en_attente
-    cab_nom = request.cookies.get("growth_cabinet_nom")
-    demandes = obtenir_demandes_en_attente(cab_nom)
+    cab_nom = str(cab.get("nom_cabinet") or "").strip()
+    demandes_raw = obtenir_demandes_en_attente(cab_nom)
+    demandes = [
+        d for d in demandes_raw
+        if not d.get("telephone") or _normalize_pme_phone_digits(d.get("telephone")) in allowed_phones
+    ]
     return {"status": "success", "demandes": demandes, "total": len(demandes)}
 
 
 @app.get("/api/comptable/messagerie")
 async def api_comptable_messagerie(request: Request):
-    """Retourne tous les messages (Boîte de réception, Envoyés, En attente, Suivis, Brouillons) pour la Messagerie Cabinet."""
+    """Retourne uniquement les messages des PME comprises dans le périmètre du Cabinet."""
+    sess = _require_cabinet_session(request)
+    allowed_phones = sess.get("allowed_phones") or set()
     from chat_grow.visa_manager import load_demandes_visa
     from chat_grow.messagerie_cabinet import lister_messages_cabinet
     sp = get_supabase()
-    demandes = load_demandes_visa()
-    msgs = lister_messages_cabinet(sp, demandes_visa=demandes)
+    demandes = [
+        d for d in (load_demandes_visa() or [])
+        if _normalize_pme_phone_digits(d.get("telephone")) in allowed_phones
+    ]
+    all_msgs = lister_messages_cabinet(sp, demandes_visa=demandes)
+    msgs = [
+        m for m in all_msgs
+        if _normalize_pme_phone_digits(m.get("pme_phone")) in allowed_phones
+    ]
     non_lus = sum(1 for m in msgs if m.get("dossier") == "inbox" and not m.get("lu"))
     return {"status": "success", "messages": msgs, "non_lus": non_lus, "total": len(msgs)}
 
@@ -7324,6 +7361,8 @@ async def api_comptable_messagerie(request: Request):
 @app.post("/api/comptable/messagerie/envoyer")
 async def api_comptable_messagerie_envoyer(payload: Dict[str, Any], request: Request):
     """Envoie un message direct du Cabinet vers le WhatsApp de la PME et l'archive dans Messages envoyés."""
+    sess = _require_cabinet_session(request, require_csrf=True)
+    cab = sess.get("cabinet") or {}
     from chat_grow.messagerie_cabinet import enregistrer_message_cabinet
     pme_phone = re.sub(r"\D", "", str(payload.get("pme_phone") or ""))
     pme_nom = str(payload.get("pme_nom") or "Entreprise PME").strip()
@@ -7332,7 +7371,9 @@ async def api_comptable_messagerie_envoyer(payload: Dict[str, Any], request: Req
     libelle = str(payload.get("libelle") or "Message PME").strip()
     is_draft = bool(payload.get("brouillon", False))
     draft_id = str(payload.get("id") or "").strip() or None
-    cab_nom = request.cookies.get("growth_cabinet_nom") or "Cabinet Partenaire Growth"
+    cab_nom = str(cab.get("nom_cabinet") or "").strip() or "Cabinet Partenaire Growth"
+    if pme_phone:
+        _require_cabinet_session(request, target_phone=pme_phone)
 
     if not corps and not is_draft:
         return JSONResponse({"status": "error", "message": "Le contenu du message est vide."}, status_code=400)
@@ -7378,13 +7419,20 @@ async def api_comptable_messagerie_envoyer(payload: Dict[str, Any], request: Req
 
 
 @app.post("/api/comptable/messagerie/action")
-async def api_comptable_messagerie_action(payload: Dict[str, Any]):
+async def api_comptable_messagerie_action(payload: Dict[str, Any], request: Request):
     """Met à jour l'état d'un message (lu, suivi/étoile, supprimé, libellé)."""
-    from chat_grow.messagerie_cabinet import maj_etat_message_cabinet
+    sess = _require_cabinet_session(request, require_csrf=True)
+    allowed_phones = sess.get("allowed_phones") or set()
+    from chat_grow.messagerie_cabinet import lister_messages_cabinet, maj_etat_message_cabinet
     msg_id = str(payload.get("id") or "").strip()
     if not msg_id:
         return JSONResponse({"status": "error", "message": "ID message requis."}, status_code=400)
     sp = get_supabase()
+    target_msg = next((m for m in (lister_messages_cabinet(sp) or []) if str(m.get("id") or "") == msg_id), None)
+    if not target_msg:
+        raise HTTPException(status_code=404, detail="Message introuvable.")
+    if _normalize_pme_phone_digits(target_msg.get("pme_phone")) not in allowed_phones:
+        raise HTTPException(status_code=403, detail="Accès refusé (message hors périmètre du cabinet).")
     upd = maj_etat_message_cabinet(sp, msg_id, payload)
     return {"status": "success", "item": upd}
 
@@ -7400,16 +7448,23 @@ async def api_comptable_approuver_visa(payload: Dict[str, Any], request: Request
       - Marque la demande en APPROUVE
       - Génère le PDF certifié avec Visa SHA-256 et l'envoie instantanément sur WhatsApp !
     """
+    sess = _require_cabinet_session(request, require_csrf=True)
+    cab = sess.get("cabinet") or {}
+    allowed_phones = sess.get("allowed_phones") or set()
     demande_id = payload.get("demande_id", "").strip()
     try:
         honoraires_fcfa = int(payload.get("honoraires_fcfa", 25000))
     except (ValueError, TypeError):
         honoraires_fcfa = 25000
 
-    cab_nom = request.cookies.get("growth_cabinet_nom") or "Cabinet Adaisso & Partenaires"
-    expert_nom = request.cookies.get("growth_cabinet_expert") or "Afiwa Akofala Adaisso"
+    cab_nom = str(cab.get("nom_cabinet") or "").strip() or "Cabinet Partenaire Growth"
+    expert_nom = str(cab.get("nom_complet") or "").strip() or "Expert-Comptable"
 
-    from chat_grow.visa_manager import marquer_demande_approuvee
+    from chat_grow.visa_manager import load_demandes_visa, marquer_demande_approuvee
+    demande_pre = next((d for d in (load_demandes_visa() or []) if str(d.get("id") or "") == demande_id), None)
+    if demande_pre and _normalize_pme_phone_digits(demande_pre.get("telephone")) not in allowed_phones:
+        raise HTTPException(status_code=403, detail="Accès refusé (demande hors périmètre du cabinet).")
+
     demande = marquer_demande_approuvee(demande_id, cab_nom, honoraires_fcfa=honoraires_fcfa)
     if not demande:
         return {"status": "error", "message": "Demande de visa introuvable ou déjà traitée."}
@@ -7982,6 +8037,26 @@ def _verify_cabinet_session_for_phone(request: Request, target_phone: str = "") 
         return {"email": em, "allowed_phones": allowed}
     except Exception:
         return None
+
+
+def _require_cabinet_session(request: Request, target_phone: str = "", require_csrf: bool = False) -> Dict[str, Any]:
+    """Exige une session cabinet signée (et CSRF sur mutation par cookie + périmètre PME si target_phone fourni)."""
+    if require_csrf and not _is_csrf_origin_allowed(request):
+        raise HTTPException(status_code=403, detail="Requête cross-origin refusée (CSRF).")
+    sess = _verify_cabinet_session_for_phone(request, "")
+    if not sess:
+        raise HTTPException(status_code=401, detail="Authentification cabinet requise.")
+    if target_phone:
+        clean_p = _normalize_pme_phone_digits(target_phone) or re.sub(r"\D", "", str(target_phone or ""))
+        if not clean_p or not _verify_cabinet_session_for_phone(request, clean_p):
+            raise HTTPException(status_code=403, detail="Accès refusé (PME hors périmètre du cabinet).")
+    try:
+        from chat_grow.database import charger_registre_comptables
+        cab = (charger_registre_comptables() or {}).get(sess["email"]) or {}
+    except Exception:
+        cab = {}
+    sess["cabinet"] = cab
+    return sess
 
 
 def _extract_pme_token_from_request(request: Request) -> str:
@@ -12089,25 +12164,20 @@ def check_creator_access(request: Request) -> bool:
     """Contrôle d'accès souverain pour les opérations critiques de Direction / Créateur."""
     auth_cookie = request.cookies.get("growth_creator_auth")
     auth_header = request.headers.get("X-Creator-Key")
-    key_param = request.query_params.get("key")
-    return (
-        _creator_key_matches(auth_cookie)
-        or _creator_key_matches(auth_header)
-        or _creator_key_matches(key_param)
-    )
+    return _creator_key_matches(auth_cookie) or _creator_key_matches(auth_header)
 
 
 @app.api_route("/fiscal-interne", methods=["GET", "POST"], response_class=HTMLResponse)
-async def serve_fiscal_interne(request: Request, key: str = None):
+async def serve_fiscal_interne(request: Request):
     """Logiciel interne privé AUTOENGINE : Préparation automatisée des dossiers fiscaux DGID (CGU, SMT, SENTAX, SEN-ETAFI)."""
-    key_received = key or request.query_params.get("key")
+    key_received = None
     if request.method == "POST":
         try:
             form_data = await request.form()
-            key_received = form_data.get("key") or key_received
+            key_received = form_data.get("key")
         except Exception:
             pass
-    if check_creator_access(request) or (key_received and key_received in VALID_CREATOR_KEYS):
+    if check_creator_access(request) or _creator_key_matches(key_received):
         html_path = os.path.join(TEMPLATES_DIR, "fiscal_interne.html")
         if os.path.exists(html_path):
             with open(html_path, "r", encoding="utf-8") as f:

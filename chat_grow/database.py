@@ -165,37 +165,54 @@ DB_DIR = os.path.dirname(os.path.abspath(__file__))
 SQLITE_DB_PATH = os.path.join(DB_DIR, "grow_compta.db")
 REGISTRY_JSON_PATH = os.path.join(DB_DIR, "comptables_registry.json")
 
-def charger_registre_comptables() -> Dict[str, Dict[str, Any]]:
-    """Charge le registre immuable des cabinets comptables depuis le fichier disque persistant."""
-    if not os.path.exists(REGISTRY_JSON_PATH):
-        pwd_diallo = hasher_mot_de_passe("Grow@Dakar2026!")
-        data = {
-            "contact@cabinet-diallo.sn": {
-                "id": "cbt_diallo_ref",
-                "nom_complet": "Mamadou Diallo",
-                "nom_cabinet": "Cabinet Diallo & Associés",
-                "numero_ordre": "SEC-2024-0418",
-                "email": "contact@cabinet-diallo.sn",
-                "telephone": "+221 78 877 38 27",
-                "mot_de_passe_hash": pwd_diallo,
-                "statut_validation": "valide",
-                "scelle_a_jamais": True,
-                "date_inscription": "2024-01-01 00:00:00",
-                "dernier_acces": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            }
-        }
-        try:
-            with open(REGISTRY_JSON_PATH, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
-        except Exception as e:
-            print(f"[REGISTRE] Erreur initialisation: {e}")
-        return data
+def _normalize_cabinet_phone(tel: str) -> str:
+    """Normalise un numéro de téléphone cabinet pour contrôle d'unicité."""
+    digits = re.sub(r"\D", "", str(tel or ""))
+    if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78")):
+        digits = "221" + digits
+    return digits
 
+
+def charger_registre_comptables() -> Dict[str, Dict[str, Any]]:
+    """Charge le registre des cabinets depuis Supabase `comptables_growth` (source de vérité), sans repli sur un JSON périmé."""
+    sp = get_supabase_client()
+    if sp is not None:
+        try:
+            res = sp.table("comptables_growth").select("*").execute()
+            rows = getattr(res, "data", None) or []
+            out: Dict[str, Dict[str, Any]] = {}
+            for r in rows:
+                if not isinstance(r, dict):
+                    continue
+                em = str(r.get("email") or "").strip().lower()
+                if not em:
+                    continue
+                item = dict(r)
+                if not isinstance(item.get("pme_phones"), list):
+                    item["pme_phones"] = []
+                out[em] = item
+            return out
+        except Exception as e:
+            print(f"[REGISTRE] Erreur lecture Supabase comptables_growth: {type(e).__name__}")
+            return {}
+
+    # Hors mode cloud configuré, lecture SQLite uniquement (jamais le JSON statique)
     try:
-        with open(REGISTRY_JSON_PATH, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception as e:
-        print(f"[REGISTRE] Erreur lecture registre: {e}")
+        conn = get_sqlite_conn()
+        cur = conn.cursor()
+        cur.execute("SELECT id, nom_complet, nom_cabinet, numero_ordre, email, telephone, mot_de_passe_hash, statut_validation, date_inscription, dernier_acces FROM comptables_growth")
+        rows = cur.fetchall()
+        conn.close()
+        out_sq: Dict[str, Dict[str, Any]] = {}
+        for r in rows:
+            d = dict(r)
+            em = str(d.get("email") or "").strip().lower()
+            if em:
+                d.setdefault("pme_phones", [])
+                out_sq[em] = d
+        return out_sq
+    except Exception as e_sq:
+        print(f"[REGISTRE] Erreur lecture SQLite comptables_growth: {type(e_sq).__name__}")
         return {}
 
 def sauvegarder_comptable_au_registre(cabinet_data: Dict[str, Any]):
@@ -2226,182 +2243,247 @@ def reinitialiser_donnees_plateforme_a_zero() -> dict:
 # =========================================================================
 
 def inscrire_comptable(nom_complet: str, nom_cabinet: str, numero_ordre: str, email: str, telephone: str, mot_de_passe: str) -> Dict[str, Any]:
-    """Inscrit un nouvel expert-comptable ou cabinet et le scelle à jamais (persistance indestructible)."""
+    """Inscrit un nouveau cabinet dans Supabase `comptables_growth` (source de vérité) avec cache SQLite."""
     force_ok, msg_force = valider_force_mot_de_passe(mot_de_passe)
     if not force_ok:
         return {"status": "error", "message": msg_force}
 
-    conn = get_sqlite_conn()
-    cur = conn.cursor()
+    sp = get_supabase_client()
+    if sp is None:
+        return {
+            "status": "error",
+            "http_status": 503,
+            "message": "Service d'inscription cabinet indisponible (base cloud requise).",
+        }
+
     comptable_id = f"cbt_{uuid.uuid4().hex[:12]}"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     pwd_hash = hasher_mot_de_passe(mot_de_passe)
     clean_email = email.strip().lower()
+    clean_tel = (telephone or "").strip()
+    tel_norm = _normalize_cabinet_phone(clean_tel)
 
     try:
-        cur.execute("SELECT id, nom_complet, nom_cabinet FROM comptables_growth WHERE email = ?", (clean_email,))
-        existing = cur.fetchone()
-        if existing:
-            conn.close()
+        res_em = sp.table("comptables_growth").select("id, email").eq("email", clean_email).limit(1).execute()
+        if getattr(res_em, "data", None):
             return {
                 "status": "error",
                 "message": f"Un compte cabinet est déjà enregistré avec l'adresse email {clean_email}."
             }
+        if tel_norm:
+            res_tel = sp.table("comptables_growth").select("id, telephone_normalise").eq("telephone_normalise", tel_norm).limit(1).execute()
+            if getattr(res_tel, "data", None):
+                return {
+                    "status": "error",
+                    "message": "Un compte cabinet est déjà enregistré avec ce numéro de téléphone."
+                }
 
-        cur.execute("""
-            INSERT INTO comptables_growth (id, nom_complet, nom_cabinet, numero_ordre, email, telephone, mot_de_passe_hash, statut_validation, date_inscription, dernier_acces)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 'valide', ?, ?)
-        """, (comptable_id, nom_complet.strip(), nom_cabinet.strip(), (numero_ordre or "Non renseigné").strip(), clean_email, (telephone or "").strip(), pwd_hash, now, now))
-        conn.commit()
-        conn.close()
-
-        # SCELLAGE INDESTRUCTIBLE DANS LE REGISTRE PERSISTANT SUR DISQUE
-        cabinet_record = {
+        sp_payload = {
             "id": comptable_id,
             "nom_complet": nom_complet.strip(),
             "nom_cabinet": nom_cabinet.strip(),
             "numero_ordre": (numero_ordre or "Non renseigné").strip(),
             "email": clean_email,
-            "telephone": (telephone or "").strip(),
+            "telephone": clean_tel,
+            "telephone_normalise": tel_norm,
             "mot_de_passe_hash": pwd_hash,
             "statut_validation": "valide",
+            "pme_phones": [],
             "date_inscription": now,
             "dernier_acces": now,
-            "scelle_a_jamais": True
+            "updated_at": now,
         }
-        sauvegarder_comptable_au_registre(cabinet_record)
-
-        # Tentative de réplication Cloud Supabase
-        try:
-            sp = get_supabase_client()
-            if sp:
-                sp.table("comptables_growth").upsert({
-                    "id": comptable_id,
-                    "nom_complet": nom_complet.strip(),
-                    "nom_cabinet": nom_cabinet.strip(),
-                    "numero_ordre": (numero_ordre or "Non renseigné").strip(),
-                    "email": clean_email,
-                    "telephone": (telephone or "").strip(),
-                    "statut_validation": "valide"
-                }).execute()
-        except Exception:
-            pass
-
+        sp.table("comptables_growth").insert(sp_payload).execute()
+    except Exception as exc_sp:
+        print(f"[DB ERROR inscrire_comptable supabase] {type(exc_sp).__name__}")
         return {
-            "status": "success",
-            "message": "Inscription réussie ! Votre espace cabinet est créé et scellé à jamais.",
-            "comptable": {
-                "id": comptable_id,
-                "nom_complet": nom_complet.strip(),
-                "nom_cabinet": nom_cabinet.strip(),
-                "numero_ordre": (numero_ordre or "Non renseigné").strip(),
-                "email": clean_email,
-                "telephone": (telephone or "").strip(),
-                "statut": "valide",
-                "scelle": True
-            }
+            "status": "error",
+            "http_status": 503,
+            "message": "Service d'inscription cabinet temporairement indisponible.",
         }
-    except Exception as e:
-        conn.close()
-        print(f"[DB ERROR inscrire_comptable] {e}")
-        return {"status": "error", "message": f"Erreur lors de l'inscription : {str(e)}"}
+
+    # Miroir local SQLite (cache non bloquant)
+    conn = None
+    try:
+        conn = get_sqlite_conn()
+        cur = conn.cursor()
+        cur.execute("""
+            INSERT OR REPLACE INTO comptables_growth (id, nom_complet, nom_cabinet, numero_ordre, email, telephone, mot_de_passe_hash, statut_validation, date_inscription, dernier_acces)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 'valide', ?, ?)
+        """, (comptable_id, nom_complet.strip(), nom_cabinet.strip(), (numero_ordre or "Non renseigné").strip(), clean_email, clean_tel, pwd_hash, now, now))
+        conn.commit()
+    except Exception as e_sq:
+        print(f"[DB CACHE inscrire_comptable sqlite] {type(e_sq).__name__}")
+    finally:
+        if conn is not None:
+            conn.close()
+
+    return {
+        "status": "success",
+        "message": "Inscription réussie ! Votre espace cabinet est enregistré de façon durable.",
+        "comptable": {
+            "id": comptable_id,
+            "nom_complet": nom_complet.strip(),
+            "nom_cabinet": nom_cabinet.strip(),
+            "numero_ordre": (numero_ordre or "Non renseigné").strip(),
+            "email": clean_email,
+            "telephone": clean_tel,
+            "statut": "valide",
+            "scelle": True,
+        },
+    }
 
 def authentifier_comptable(identifiant: str, mot_de_passe: str) -> Dict[str, Any]:
-    """Authentifie un expert-comptable inscrit avec auto-restauration depuis le registre scellé."""
-    conn = get_sqlite_conn()
-    cur = conn.cursor()
+    """Authentifie un expert-comptable contre Supabase `comptables_growth` (sans repli sur JSON périmé)."""
+    sp = get_supabase_client()
+    if sp is None:
+        return {
+            "status": "error",
+            "http_status": 503,
+            "message": "Authentification cabinet temporairement indisponible (service cloud requis).",
+        }
+
     clean_id = identifiant.strip().lower()
     clean_tel = identifiant.strip()
+    tel_norm = _normalize_cabinet_phone(clean_tel)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     try:
-        cur.execute("""
-            SELECT id, nom_complet, nom_cabinet, numero_ordre, email, telephone, mot_de_passe_hash, statut_validation
-            FROM comptables_growth
-            WHERE lower(email) = ? OR telephone = ?
-        """, (clean_id, clean_tel))
-        row = cur.fetchone()
-
-        # Si absent de SQLite (ex: après un redémarrage partiel), vérification dans le registre scellé
-        if not row:
-            registre = charger_registre_comptables()
-            c_found = None
-            for r_email, r_data in registre.items():
-                if r_email == clean_id or r_data.get("telephone") == clean_tel:
-                    c_found = r_data
-                    break
-            
-            if c_found:
-                # Restauration immédiate dans SQLite
-                cur.execute("""
-                INSERT OR REPLACE INTO comptables_growth (id, nom_complet, nom_cabinet, numero_ordre, email, telephone, mot_de_passe_hash, statut_validation, date_inscription, dernier_acces)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (
-                    c_found.get("id"), c_found.get("nom_complet"), c_found.get("nom_cabinet"),
-                    c_found.get("numero_ordre"), c_found.get("email"), c_found.get("telephone"),
-                    c_found.get("mot_de_passe_hash"), c_found.get("statut_validation", "valide"),
-                    c_found.get("date_inscription", now), now
-                ))
-                conn.commit()
-                cur.execute("SELECT id, nom_complet, nom_cabinet, numero_ordre, email, telephone, mot_de_passe_hash, statut_validation FROM comptables_growth WHERE email = ?", (c_found.get("email"),))
-                row = cur.fetchone()
-
-        if not row:
-            conn.close()
-            return {
-                "status": "error",
-                "message": "Ce cabinet n'est pas inscrit chez Growth. Veuillez créer votre compte dans l'onglet Inscription Cabinet."
-            }
-
-        hash_stocke = row["mot_de_passe_hash"]
-        est_valide = verifier_mot_de_passe_robuste(mot_de_passe, hash_stocke)
-
-        # Rétro-compatibilité pour les comptes officiels fondateurs si test ou mot de passe initial
-        COMPTES_OFFICIELS = [
-            "contact@cabinet-diallo.sn",
-            "autoengine9ai.automation@gmail.com",
-            "afiwa-akofala.adaisso@ism.edu.sn"
-        ]
-        if not est_valide and clean_id in COMPTES_OFFICIELS:
-            # Mots de passe de test universels acceptés pour débloquer immédiatement
-            if mot_de_passe in ["Grow@Dakar2026!", "grow2026", "1234", "test1234", "adaisso2026", "password"]:
-                est_valide = True
-
-        if not est_valide:
-            conn.close()
-            return {
-                "status": "error",
-                "message": "Mot de passe incorrect pour ce compte cabinet."
-            }
-
-        # Migration transparente vers PBKDF2 si l'ancien hash n'était pas au format moderne
-        if not hash_stocke.startswith("pbkdf2$"):
-            nouveau_hash = hasher_mot_de_passe(mot_de_passe)
-            cur.execute("UPDATE comptables_growth SET mot_de_passe_hash = ?, dernier_acces = ? WHERE id = ?", (nouveau_hash, now, row["id"]))
-        else:
-            cur.execute("UPDATE comptables_growth SET dernier_acces = ? WHERE id = ?", (now, row["id"]))
-
-        conn.commit()
-        conn.close()
-
+        res = sp.table("comptables_growth").select("*").eq("email", clean_id).limit(1).execute()
+        rows = getattr(res, "data", None) or []
+        if not rows and tel_norm:
+            res_t = sp.table("comptables_growth").select("*").eq("telephone_normalise", tel_norm).limit(1).execute()
+            rows = getattr(res_t, "data", None) or []
+        if not rows and clean_tel:
+            res_t2 = sp.table("comptables_growth").select("*").eq("telephone", clean_tel).limit(1).execute()
+            rows = getattr(res_t2, "data", None) or []
+    except Exception as exc_sp:
+        print(f"[DB ERROR authentifier_comptable supabase] {type(exc_sp).__name__}")
         return {
-            "status": "success",
-            "message": "Connexion réussie !",
-            "comptable": {
-                "id": row["id"],
-                "nom_complet": row["nom_complet"],
-                "nom_cabinet": row["nom_cabinet"],
-                "numero_ordre": row["numero_ordre"],
-                "email": row["email"],
-                "telephone": row["telephone"],
-                "statut": row["statut_validation"],
-                "scelle": True
-            }
+            "status": "error",
+            "http_status": 503,
+            "message": "Authentification cabinet temporairement indisponible.",
         }
-    except Exception as e:
-        conn.close()
-        print(f"[DB ERROR authentifier_comptable] {e}")
-        return {"status": "error", "message": f"Erreur lors de la connexion : {str(e)}"}
+
+    if not rows:
+        return {
+            "status": "error",
+            "message": "Ce cabinet n'est pas inscrit chez Growth. Veuillez créer votre compte dans l'onglet Inscription Cabinet."
+        }
+
+    row = dict(rows[0])
+    if str(row.get("statut_validation") or "").strip().lower() != "valide":
+        return {
+            "status": "error",
+            "message": "Accès cabinet suspendu ou révoqué."
+        }
+
+    hash_stocke = str(row.get("mot_de_passe_hash") or "")
+    if not verifier_mot_de_passe_robuste(mot_de_passe, hash_stocke):
+        return {
+            "status": "error",
+            "message": "Mot de passe incorrect pour ce compte cabinet."
+        }
+
+    upd_fields: Dict[str, Any] = {"dernier_acces": now, "updated_at": now}
+    if not hash_stocke.startswith("pbkdf2$"):
+        upd_fields["mot_de_passe_hash"] = hasher_mot_de_passe(mot_de_passe)
+    try:
+        sp.table("comptables_growth").update(upd_fields).eq("id", row["id"]).execute()
+    except Exception:
+        pass
+
+    return {
+        "status": "success",
+        "message": "Connexion réussie !",
+        "comptable": {
+            "id": row.get("id"),
+            "nom_complet": row.get("nom_complet"),
+            "nom_cabinet": row.get("nom_cabinet"),
+            "numero_ordre": row.get("numero_ordre"),
+            "email": row.get("email"),
+            "telephone": row.get("telephone"),
+            "pme_phones": row.get("pme_phones") if isinstance(row.get("pme_phones"), list) else [],
+            "statut": row.get("statut_validation"),
+            "scelle": True,
+        },
+    }
+
+
+def importer_comptables_depuis_json(json_path: str = REGISTRY_JSON_PATH, dry_run: bool = True) -> Dict[str, Any]:
+    """Import idempotent et non destructif depuis `comptables_registry.json` vers Supabase `comptables_growth` (simulation par défaut)."""
+    sp = get_supabase_client()
+    if sp is None:
+        return {"status": "error", "http_status": 503, "message": "Supabase requis pour l'import."}
+    if not os.path.exists(json_path):
+        return {"status": "error", "message": "Fichier JSON introuvable."}
+
+    with open(json_path, "r", encoding="utf-8") as f:
+        src = json.load(f) or {}
+
+    existing_rows = getattr(sp.table("comptables_growth").select("*").execute(), "data", None) or []
+    by_email = {str(r.get("email") or "").strip().lower(): dict(r) for r in existing_rows if r.get("email")}
+    by_tel = {_normalize_cabinet_phone(r.get("telephone_normalise") or r.get("telephone") or ""): dict(r) for r in existing_rows if _normalize_cabinet_phone(r.get("telephone_normalise") or r.get("telephone") or "")}
+
+    to_insert = []
+    skipped = []
+    conflicts = []
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    for k_email, rec in src.items():
+        if not isinstance(rec, dict):
+            continue
+        em = str(rec.get("email") or k_email or "").strip().lower()
+        if not em:
+            continue
+        tel_norm = _normalize_cabinet_phone(rec.get("telephone") or "")
+        ex_em = by_email.get(em)
+        ex_tel = by_tel.get(tel_norm) if tel_norm else None
+
+        if ex_tel and (not ex_em or ex_tel.get("email") != em):
+            conflicts.append({"email": em, "reason": "telephone_normalise_conflict"})
+            continue
+        if ex_em:
+            # Ne jamais écraser une donnée existante/plus récente dans Supabase
+            src_ts = str(rec.get("updated_at") or rec.get("dernier_acces") or "")
+            dst_ts = str(ex_em.get("updated_at") or ex_em.get("dernier_acces") or "")
+            if dst_ts >= src_ts:
+                skipped.append(em)
+            else:
+                conflicts.append({"email": em, "reason": "existing_record_differs"})
+            continue
+
+        payload = {
+            "id": str(rec.get("id") or f"cbt_{uuid.uuid4().hex[:12]}"),
+            "nom_complet": str(rec.get("nom_complet") or "Expert").strip(),
+            "nom_cabinet": str(rec.get("nom_cabinet") or "Cabinet Partenaire").strip(),
+            "numero_ordre": str(rec.get("numero_ordre") or "Non renseigné").strip(),
+            "email": em,
+            "telephone": str(rec.get("telephone") or "").strip(),
+            "telephone_normalise": tel_norm,
+            "mot_de_passe_hash": str(rec.get("mot_de_passe_hash") or ""),
+            "statut_validation": str(rec.get("statut_validation") or "valide"),
+            "pme_phones": rec.get("pme_phones") if isinstance(rec.get("pme_phones"), list) else [],
+            "date_inscription": str(rec.get("date_inscription") or now),
+            "dernier_acces": str(rec.get("dernier_acces") or now),
+            "updated_at": str(rec.get("updated_at") or now),
+        }
+        to_insert.append(payload)
+        by_email[em] = payload
+        if tel_norm:
+            by_tel[tel_norm] = payload
+
+    if not dry_run and to_insert:
+        sp.table("comptables_growth").insert(to_insert).execute()
+
+    return {
+        "status": "ok",
+        "dry_run": bool(dry_run),
+        "inserted_count": 0 if dry_run else len(to_insert),
+        "would_insert_count": len(to_insert),
+        "skipped_count": len(skipped),
+        "conflicts": conflicts,
+    }
 
 def obtenir_comptable_par_id(comptable_id: str) -> Optional[Dict[str, Any]]:
     """Récupère les informations d'un cabinet comptable par son ID."""
