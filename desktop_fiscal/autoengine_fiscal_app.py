@@ -41,11 +41,11 @@ def _save_config(cfg: dict) -> None:
 _SETUP_HTML = """<!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><title>AUTOENGINE Fiscal • Connexion</title>
 <style>
-body{font-family:system-ui,-apple-system,sans-serif;background:#110f10;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
-.card{background:#1c1917;border:1px solid #432a14;border-radius:20px;padding:30px;width:400px;max-width:92%;box-shadow:0 20px 50px rgba(0,0,0,.45)}
-h2{margin:0 0 6px;font-size:20px}p{margin:0 0 18px;font-size:12px;color:#a8a29e}
-label{display:block;font-size:11px;font-weight:700;color:#d6d3d1;margin-bottom:5px;text-transform:uppercase}
-input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid #44403c;background:#0c0a09;color:#fff;margin-bottom:14px;box-sizing:border-box;font-size:13px}
+body{font-family:system-ui,-apple-system,sans-serif;background:#000000;color:#ffffff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+.card{background:#0a0a0a;border:1px solid #262626;border-radius:20px;padding:30px;width:400px;max-width:92%;box-shadow:0 20px 50px rgba(0,0,0,.75)}
+h2{margin:0 0 6px;font-size:20px;color:#ffffff}p{margin:0 0 18px;font-size:12px;color:#a3a3a3}
+label{display:block;font-size:11px;font-weight:700;color:#d4d4d4;margin-bottom:5px;text-transform:uppercase}
+input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid #2e2e2e;background:#000000;color:#ffffff;margin-bottom:14px;box-sizing:border-box;font-size:13px}
 button{width:100%;padding:12px;border-radius:10px;border:none;background:#c2410c;color:#fff;font-weight:800;font-size:13px;cursor:pointer}
 button:hover{background:#9a3412}.err{color:#fca5a5;font-size:12px;margin-top:10px;display:none}
 </style></head>

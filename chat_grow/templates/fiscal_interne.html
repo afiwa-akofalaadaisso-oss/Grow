@@ -7,9 +7,18 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
-        body { font-family: system-ui, -apple-system, sans-serif; background: #faf8f5; color: #110f10; }
-        .espresso-bar { background: linear-gradient(135deg, #2b1b0e 0%, #432a14 55%, #5b391b 100%); }
-        @media print { .no-print { display: none !important; } body { background: #fff; } }
+        body { font-family: system-ui, -apple-system, sans-serif; background: #000000; color: #f5f5f5; }
+        .espresso-bar { background: #0a0a0a; border-bottom: 1px solid #262626; }
+        section.bg-white, #emptyNotice { background: #0d0d0d !important; border-color: #262626 !important; color: #f5f5f5 !important; }
+        .bg-\[\#faf8f5\] { background: #141414 !important; border-color: #262626 !important; }
+        .text-\[\#110f10\] { color: #f5f5f5 !important; }
+        .text-\[\#5f5b5d\] { color: #a3a3a3 !important; }
+        .border-\[\#e5e7eb\], .border-\[\#f1f5f9\] { border-color: #262626 !important; }
+        input, select, textarea { background: #000000 !important; color: #ffffff !important; border-color: #333333 !important; }
+        #selEntreprise, #selAnnee { background: #141414 !important; color: #ffffff !important; border: 1px solid #333333 !important; }
+        .bg-\[\#fff7ed\] { background: #17120e !important; border-color: #3f2817 !important; color: #fed7aa !important; }
+        .bg-rose-50 { background: #1f0d10 !important; border-color: #4c1d24 !important; color: #fda4af !important; }
+        @media print { .no-print { display: none !important; } body, section.bg-white { background: #fff !important; color: #000 !important; } }
     </style>
 </head>
 <body class="min-h-screen flex flex-col">
