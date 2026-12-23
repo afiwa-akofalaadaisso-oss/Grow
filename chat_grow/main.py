@@ -11315,20 +11315,13 @@ async def api_depenses_justificatif(request: Request):
     }
 
 
-VALID_CREATOR_KEYS = {
-    CREATOR_SECURITY_KEY,
-    "Grow@Creator#Dakar2026!Master",
-    "Grow@Creator",
-    "Grow@Creator2026",
-    "GrowCreator2026",
-    "Grow2026",
-    "Dakar2026",
-    "adaisso2026",
-    "adaisso",
-    "1234",
-    "Grow@Dakar2026!",
-    "GROWTH-PARTNER-K9X7-Q4M2-V8W1-SEC2026!"
-}
+VALID_CREATOR_KEYS = {k for k in (CREATOR_SECURITY_KEY,) if k}
+
+def _creator_key_matches(candidate: Optional[str]) -> bool:
+    if not candidate or not VALID_CREATOR_KEYS:
+        return False
+    cand_s = str(candidate)
+    return any(hmac.compare_digest(cand_s, valid_k) for valid_k in VALID_CREATOR_KEYS)
 
 def check_creator_access(request: Request) -> bool:
     """Contrôle d'accès souverain pour les opérations critiques de Direction / Créateur."""
@@ -11336,9 +11329,9 @@ def check_creator_access(request: Request) -> bool:
     auth_header = request.headers.get("X-Creator-Key")
     key_param = request.query_params.get("key")
     return (
-        auth_cookie in VALID_CREATOR_KEYS
-        or auth_header in VALID_CREATOR_KEYS
-        or key_param in VALID_CREATOR_KEYS
+        _creator_key_matches(auth_cookie)
+        or _creator_key_matches(auth_header)
+        or _creator_key_matches(key_param)
     )
 
 
