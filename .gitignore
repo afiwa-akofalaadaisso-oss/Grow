@@ -16,6 +16,7 @@ ENV/
 build/
 develop-eggs/
 dist/
+*.spec
 downloads/
 eggs/
 .eggs/
