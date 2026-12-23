@@ -326,10 +326,14 @@
 
     <script>
         let _allEntreprises = [];
+        let _allDossiers = [];
         let _activeBatchDossier = null;
         let _lastDossier = null;
         const fmtF = (n) => `${Math.round(Number(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} FCFA`;
-        const kvCard = (k, v, cls = '') => `<div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">${k}</div><div class="text-xs font-black mt-0.5 ${cls}">${v}</div></div>`;
+        function escHtml(v) {
+            return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+        }
+        const kvCard = (k, v, cls = '') => `<div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">${escHtml(k)}</div><div class="text-xs font-black mt-0.5 ${cls}">${escHtml(v)}</div></div>`;
 
         function showTab(name) {
             document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
@@ -347,7 +351,7 @@
             _allEntreprises = d.entreprises || [];
             const sel = document.getElementById('selEntreprise');
             sel.innerHTML = '<option value="">-- Choisir une entreprise --</option>' +
-                _allEntreprises.map(e => `<option value="${e.phone}">${e.nom_entreprise} ${e.ninea ? '(' + e.ninea + ')' : ''}</option>`).join('');
+                _allEntreprises.map(e => `<option value="${escHtml(e.phone)}">${escHtml(e.nom_entreprise)} ${e.ninea ? '(' + escHtml(e.ninea) + ')' : ''}</option>`).join('');
             renderBatchPmes();
         }
 
@@ -356,16 +360,19 @@
             if (!r.ok) return;
             const d = await r.json();
             document.getElementById('refVerBadge').textContent = `Version ${d.version}`;
-            document.getElementById('referentielList').innerHTML = (d.textes || []).map(t => `
+            document.getElementById('referentielList').innerHTML = (d.textes || []).map(t => {
+                const safeSrc = (t.source && /^https:\/\//i.test(String(t.source))) ? escHtml(t.source) : '#';
+                return `
                 <div class="p-3.5 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-black text-[#c2410c]">${t.domaine}</span>
-                        <span class="px-2 py-0.5 rounded bg-white border border-[#e5e7eb] text-[10px] font-bold">${t.version}</span>
+                        <span class="font-black text-[#c2410c]">${escHtml(t.domaine)}</span>
+                        <span class="px-2 py-0.5 rounded bg-white border border-[#e5e7eb] text-[10px] font-bold">${escHtml(t.version)}</span>
                     </div>
-                    <div class="font-extrabold text-[#110f10]">${t.reference}</div>
-                    <div class="text-[#5f5b5d]">${t.regle}</div>
-                    <a href="${t.source}" target="_blank" rel="noopener" class="inline-block text-[11px] font-bold text-[#2b1b0e] underline">Source officielle &nearr;</a>
-                </div>`).join('');
+                    <div class="font-extrabold text-[#110f10]">${escHtml(t.reference)}</div>
+                    <div class="text-[#5f5b5d]">${escHtml(t.regle)}</div>
+                    <a href="${safeSrc}" target="_blank" rel="noopener noreferrer" class="inline-block text-[11px] font-bold text-[#2b1b0e] underline">Source officielle &nearr;</a>
+                </div>`;
+            }).join('');
         }
 
         async function chargerDossier() {
@@ -410,30 +417,30 @@
             // Module 02
             document.getElementById('dSentaxBox').innerHTML =
                 kvCard('Identifiant Contribuable SENTAX', d.section_d_sentax.identifiant_contribuable || 'Non renseigné') +
-                (d.section_d_sentax.echeances_cles || []).map(ec => `<div class="flex justify-between p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><strong>${ec.echeance}</strong><span>${ec.objet}</span></div>`).join('');
+                (d.section_d_sentax.echeances_cles || []).map(ec => `<div class="flex justify-between p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><strong>${escHtml(ec.echeance)}</strong><span>${escHtml(ec.objet)}</span></div>`).join('');
 
             // Module 04 Traitement
             document.getElementById('traitementTableBody').innerHTML = (d.tracabilite_operations || []).map(op => `
                 <tr>
-                    <td class="p-2.5 whitespace-nowrap">${op.date}</td>
-                    <td class="p-2.5 font-bold">${op.libelle}</td>
-                    <td class="p-2.5">${op.source_paiement}</td>
-                    <td class="p-2.5">${op.classement}</td>
-                    <td class="p-2.5 text-[#5f5b5d]">${op.regle_appliquee}</td>
+                    <td class="p-2.5 whitespace-nowrap">${escHtml(op.date)}</td>
+                    <td class="p-2.5 font-bold">${escHtml(op.libelle)}</td>
+                    <td class="p-2.5">${escHtml(op.source_paiement)}</td>
+                    <td class="p-2.5">${escHtml(op.classement)}</td>
+                    <td class="p-2.5 text-[#5f5b5d]">${escHtml(op.regle_appliquee)}</td>
                     <td class="p-2.5 text-right font-black">${fmtF(op.montant_fcfa)}</td>
                 </tr>`).join('') || '<tr><td colspan="6" class="p-4 text-center text-[#5f5b5d]">Aucune opération sur cet exercice.</td></tr>';
 
             // Module 05 Contrôles
             document.getElementById('controlesBox').innerHTML = `
                 <div class="p-3 rounded-xl border ${elg.eligible_smt ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'} font-bold">
-                    AUDCIF art. 13 : ${elg.message || ''}
+                    AUDCIF art. 13 : ${escHtml(elg.message || '')}
                 </div>
                 <div class="grid grid-cols-3 gap-2">
                     ${kvCard('Opérations analysées', ctr.nb_operations || 0)}
                     ${kvCard('Doublons détectés', ctr.doublons_potentiels || 0)}
                     ${kvCard('Sans justificatif', ctr.pieces_manquantes || 0)}
                 </div>
-                ${(ctr.alertes || []).map(al => `<div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><strong>[${al.niveau}]</strong> ${al.message}</div>`).join('')}`;
+                ${(ctr.alertes || []).map(al => `<div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><strong>[${escHtml(al.niveau)}]</strong> ${escHtml(al.message)}</div>`).join('')}`;
 
             // Module 06
             document.getElementById('bCguGrid').innerHTML = [
@@ -470,9 +477,9 @@
             // Module 09 Audit
             document.getElementById('auditJournalList').innerHTML = (d.audit_journal || []).map(j => `
                 <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                    <div class="font-black">${j.action} • <span class="text-[#c2410c]">${j.regle_code || 'SYSCOHADA'}</span></div>
-                    <div class="text-[11px] text-[#5f5b5d]">Par ${j.utilisateur} le ${(j.created_at || '').slice(0, 19).replace('T', ' ')}</div>
-                    <div class="text-[11px] mt-1"><strong>Avant :</strong> ${j.valeur_avant || '—'} &rarr; <strong>Après :</strong> ${j.valeur_apres || '—'}</div>
+                    <div class="font-black">${escHtml(j.action)} • <span class="text-[#c2410c]">${escHtml(j.regle_code || 'SYSCOHADA')}</span></div>
+                    <div class="text-[11px] text-[#5f5b5d]">Par ${escHtml(j.utilisateur)} le ${escHtml((j.created_at || '').slice(0, 19).replace('T', ' '))}</div>
+                    <div class="text-[11px] mt-1"><strong>Avant :</strong> ${escHtml(j.valeur_avant || '—')} &rarr; <strong>Après :</strong> ${escHtml(j.valeur_apres || '—')}</div>
                 </div>`).join('') || '<div class="text-[#5f5b5d]">Aucune trace enregistrée pour ce dossier.</div>';
 
             await chargerCourriersAdmin();
@@ -508,15 +515,21 @@
             const r = await fetch('/api/admin/fiscal-dossiers');
             if (!r.ok) return;
             const d = await r.json();
-            const list = d.dossiers || [];
-            grid.innerHTML = list.length ? list.map(dos => `
-                <button type="button" onclick='ouvrirDossierBatch(${JSON.stringify(dos).replace(/'/g, "&#39;")})'
-                    class="p-3 rounded-2xl border border-[#e5e7eb] bg-[#faf8f5] hover:border-[#c2410c] text-left cursor-pointer transition flex flex-col items-center text-center gap-1.5">
+            _allDossiers = d.dossiers || [];
+            grid.innerHTML = _allDossiers.length ? _allDossiers.map((dos, idx) => `
+                <button type="button" data-dos-idx="${idx}"
+                    class="dos-folder-btn p-3 rounded-2xl border border-[#e5e7eb] bg-[#faf8f5] hover:border-[#c2410c] text-left cursor-pointer transition flex flex-col items-center text-center gap-1.5">
                     <i class="fa-solid fa-folder text-3xl text-amber-500"></i>
-                    <div class="font-black text-[#110f10] truncate w-full">${dos.nom}</div>
-                    <div class="text-[10.5px] text-[#5f5b5d] truncate w-full">${dos.periode} (${dos.annee})</div>
-                    <span class="px-2 py-0.5 rounded-full bg-white border border-[#e5e7eb] text-[10px] font-bold">${dos.sent_count || 0} envoyés</span>
+                    <div class="font-black text-[#110f10] truncate w-full">${escHtml(dos.nom)}</div>
+                    <div class="text-[10.5px] text-[#5f5b5d] truncate w-full">${escHtml(dos.periode)} (${escHtml(dos.annee)})</div>
+                    <span class="px-2 py-0.5 rounded-full bg-white border border-[#e5e7eb] text-[10px] font-bold">${Number(dos.sent_count || 0)} envoyés</span>
                 </button>`).join('') : '<div class="col-span-full text-[#5f5b5d] py-3">Créez un dossier ci-dessus pour générer et envoyer en masse.</div>';
+            grid.querySelectorAll('.dos-folder-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const dos = _allDossiers[Number(btn.dataset.dosIdx)];
+                    if (dos) ouvrirDossierBatch(dos);
+                });
+            });
         }
 
         async function creerDossierCampagne(ev) {
@@ -555,9 +568,9 @@
             const filtered = _allEntreprises.filter(e => !q || (e.nom_entreprise || '').toLowerCase().includes(q) || (e.ninea || '').toLowerCase().includes(q) || (e.phone || '').includes(q));
             box.innerHTML = filtered.map(e => `
                 <label class="flex items-center gap-2 p-2 rounded-xl bg-white border border-[#e5e7eb] text-xs cursor-pointer">
-                    <input type="checkbox" class="batch-pme-chk" value="${e.phone}" onchange="majBatchCount()">
-                    <span class="font-bold text-[#110f10] truncate">${e.nom_entreprise}</span>
-                    <span class="text-[10px] text-[#5f5b5d] ml-auto shrink-0">${e.ninea || e.phone.slice(-4)}</span>
+                    <input type="checkbox" class="batch-pme-chk" value="${escHtml(e.phone)}" onchange="majBatchCount()">
+                    <span class="font-bold text-[#110f10] truncate">${escHtml(e.nom_entreprise)}</span>
+                    <span class="text-[10px] text-[#5f5b5d] ml-auto shrink-0">${escHtml(e.ninea || String(e.phone || '').slice(-4))}</span>
                 </label>`).join('');
             majBatchCount();
         }
@@ -578,18 +591,21 @@
                 const r = await fetch(`/api/admin/fiscal-dossiers/${encodeURIComponent(_activeBatchDossier.id)}/generer-et-envoyer`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phones, send_now: sendNow }),
                 });
+                if (!r.ok) {
+                    box.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-bold">Erreur serveur (${r.status}).</div>`;
+                    return;
+                }
                 const d = await r.json();
-                box.innerHTML = (d.items || []).map(it => `
+                box.innerHTML = (d.items || []).map(it => {
+                    const safeFileUrl = (it.file_url && String(it.file_url).startsWith('/')) ? escHtml(it.file_url) : '';
+                    return `
                     <div class="p-2.5 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-between gap-2">
-                        <div class="min-w-0"><span class="font-black">${it.nom_entreprise || it.phone}</span> <span class="text-[#5f5b5d] ml-2">CA : ${fmtF(it.ca_annuel)} • Résultat : ${fmtF(it.resultat_net)}</span></div>
-                        <div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${it.file_url ? `<a href="${it.file_url}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white font-bold text-[10.5px]">PDF</a>` : ''}</div>
-                    </div>`).join('');
+                        <div class="min-w-0"><span class="font-black">${escHtml(it.nom_entreprise || it.phone)}</span> <span class="text-[#5f5b5d] ml-2">CA : ${fmtF(it.ca_annuel)} • Résultat : ${fmtF(it.resultat_net)}</span></div>
+                        <div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${safeFileUrl ? `<a href="${safeFileUrl}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white font-bold text-[10.5px]">PDF</a>` : ''}</div>
+                    </div>`;
+                }).join('');
                 if (sendNow) await chargerDossiersCampagne();
             } finally { btnG.disabled = false; btnS.disabled = false; }
-        }
-
-        function escHtml(v) {
-            return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
         }
 
         async function chargerCourriersAdmin() {

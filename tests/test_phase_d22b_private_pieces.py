@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("GROWTH_STRICT_TOKEN_AUTH", "1")
 os.environ.setdefault("GROWTH_SESSION_SECRET", "TestSessionSecret_PhaseD22B1_Min32Chars_01!")
 os.environ.setdefault("GROWTH_CABINET_SECRET", "TestCabinetSecret_PhaseD22B1_Min32Chars_02!")
+os.environ.setdefault("CREATOR_SECURITY_KEY", "TestCreatorKey_PhaseD22B1_Min32Chars_03!")
 
 from fastapi import HTTPException
 from fastapi.testclient import TestClient

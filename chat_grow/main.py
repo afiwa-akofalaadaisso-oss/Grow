@@ -288,7 +288,7 @@ if os.path.exists(STATIC_DIR):
 # =========================================================================
 _FAILED_LOGIN_ATTEMPTS: Dict[str, List[float]] = {}  # { identifiant: [timestamps] }
 _RATE_LIMIT_BUCKETS: Dict[str, List[float]] = {}    # { key: [timestamps] }
-CREATOR_SECURITY_KEY = os.getenv("CREATOR_SECURITY_KEY", "Grow@Creator#Dakar2026!Master")
+CREATOR_SECURITY_KEY = (os.getenv("CREATOR_SECURITY_KEY") or "").strip()
 
 def verifier_rate_limit(key: str, max_requests: int = 30, window_seconds: int = 60) -> bool:
     """Vérifie si une clé (IP ou identifiant) dépasse le seuil de requêtes autorisées."""
