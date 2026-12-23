@@ -402,29 +402,27 @@
 
     <div id="stockScrollArea" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-6 md:pb-10"
         style="-webkit-overflow-scrolling: touch; overscroll-behavior: none; overscroll-behavior-y: none;">
-        <main class="max-w-7xl w-full min-w-0 mx-auto px-3.5 sm:px-6 pt-2.5 sm:pt-4 space-y-3 sm:space-y-5">
+        <main class="max-w-7xl w-full min-w-0 mx-auto px-3.5 sm:px-6 pt-2.5 sm:pt-3 space-y-2 sm:space-y-3">
 
-            <!-- TITRE -->
-            <section class="flex flex-col md:flex-row md:items-center justify-between gap-1">
-                <div>
+            <!-- TITRE + BOUTON MASQUER INLINE -->
+            <section class="flex flex-row items-center justify-between gap-2">
+                <div class="min-w-0">
                     <h1 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire
                         <span class="text-[#9a3412]">Stock</span>
                     </h1>
                     <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate">Tableau unique saisie
                         &amp; suivi en temps réel (sacs, cartons…)</p>
                 </div>
-            </section>
-
-            <!-- KPIs SYNTHÈSE (carrousel empilé circulaire sur mobile, 5 colonnes sur PC) -->
-            <div class="flex items-center justify-end mb-1.5">
                 <button type="button" id="btnToggleStockKpis" onclick="toggleStockKpisRow()"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d] hover:text-[#110f10] transition cursor-pointer"
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d] hover:text-[#110f10] transition cursor-pointer shrink-0"
                     title="Afficher ou masquer la ligne des indicateurs">
                     <span id="stockKpisToggleLbl">Masquer</span>
                     <i id="stockKpisChevron" class="fa-solid fa-chevron-up text-[10px]"></i>
                 </button>
-            </div>
-            <section id="kpiCarousel" class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-2 md:pb-1">
+            </section>
+
+            <!-- KPIs SYNTHÈSE (carrousel empilé circulaire sur mobile, 5 colonnes sur PC) -->
+            <section id="kpiCarousel" class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-1 md:pb-1">
                 <div onclick="handleKpiCardTap(0)"
                     class="growth-kpi-card kpi-card-refs p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                     <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
@@ -553,7 +551,7 @@
 
             <!-- BARRE D'OUTILS ÉPURÉE FIXÉE AU SOMMET AU SCROLL -->
             <section id="stockStickyToolbar"
-                class="sticky top-0 z-20 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-2 pb-2.5 bg-white border-0 shadow-none space-y-2.5 sm:space-y-3 mt-2 sm:mt-4">
+                class="sticky top-0 z-20 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-1 pb-2 bg-white border-0 shadow-none space-y-2 sm:space-y-2.5">
                 <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
                 <!-- Recherche + Actions -->

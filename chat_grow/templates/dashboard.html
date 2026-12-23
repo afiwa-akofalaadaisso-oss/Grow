@@ -11660,11 +11660,11 @@
                 buckets.forEach((grpItems, grpName) => {
                     if (!grpItems.length) return;
                     html += `<div class="px-3.5 sm:px-1 pt-3 pb-1.5 text-xs font-bold text-[#6b7280]">${grpName}</div>`;
-                    html += `<div class="divide-y divide-[#efede9] sm:rounded-2xl sm:overflow-hidden sm:border sm:border-[#efede9]">`;
+                    html += `<div class="divide-y divide-[#efede9] sm:rounded-2xl sm:overflow-hidden sm:border sm:border-[#efede9] bg-transparent">`;
                     html += grpItems.map((it) => {
                         const origIdx = items.indexOf(it);
                         const ci = catIcon[it.category] || { ico: 'fa-solid fa-bell', color: 'text-white' };
-                        const rowBg = !it.is_read ? 'bg-[#f8f7f5] hover:bg-[#f3f1ed]' : 'bg-white hover:bg-[#fafafa]';
+                        const rowBg = !it.is_read ? 'bg-transparent hover:bg-black/5' : 'bg-transparent hover:bg-black/5';
                         let dateBadge = '';
                         try {
                             const tsMs = (Number(it.ts || 0) > 1e9) ? Number(it.ts) * 1000 : new Date(it.created_at || 0).getTime();
