@@ -372,6 +372,17 @@
         html.growth-dark #stockStickyToolbar {
             background: #18181b !important;
         }
+        #stockStickyToolbar {
+            top: 0;
+        }
+        body.is-embedded #stockStickyToolbar {
+            top: calc(50px + env(safe-area-inset-top, 0px));
+        }
+        @media (min-width: 640px) {
+            body.is-embedded #stockStickyToolbar {
+                top: calc(60px + env(safe-area-inset-top, 0px));
+            }
+        }
     </style>
 </head>
 
@@ -551,7 +562,7 @@
 
             <!-- BARRE D'OUTILS ÉPURÉE FIXÉE AU SOMMET AU SCROLL -->
             <section id="stockStickyToolbar"
-                class="sticky top-0 z-20 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-1 pb-2 bg-white border-0 shadow-none space-y-2 sm:space-y-2.5">
+                class="sticky z-20 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-1 pb-2 bg-white border-0 shadow-none space-y-2 sm:space-y-2.5">
                 <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
                 <!-- Recherche + Actions (sur une même ligne sur ordinateur, façon Carnets) -->
@@ -2655,6 +2666,9 @@
             try { localStorage.setItem('growth_stock_kpis_collapsed', next ? '1' : '0'); } catch (_) { }
             _applyStockKpisCollapsed(next);
         };
+        if (window.self !== window.top || location.search.indexOf('embed=1') !== -1) {
+            document.body.classList.add('is-embedded');
+        }
         try {
             if (localStorage.getItem('growth_stock_kpis_collapsed') !== '0') {
                 _applyStockKpisCollapsed(true);
@@ -2768,6 +2782,17 @@
             box-shadow: 0 24px 60px rgba(17, 15, 16, 0.36), 0 0 0 4px #ea580c !important;
             transform: scale(1.02);
             transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease !important;
+        }
+        #stockStickyToolbar {
+            top: 0;
+        }
+        body.is-embedded #stockStickyToolbar {
+            top: calc(50px + env(safe-area-inset-top, 0px));
+        }
+        @media (min-width: 640px) {
+            body.is-embedded #stockStickyToolbar {
+                top: calc(60px + env(safe-area-inset-top, 0px));
+            }
         }
     </style>
     <script src="/static/js/growth_pro_select.js?v=1"></script>

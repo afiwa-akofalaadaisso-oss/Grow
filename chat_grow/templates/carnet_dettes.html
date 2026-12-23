@@ -422,6 +422,14 @@
             padding: 6px 14px 10px;
             margin: 0 -14px 12px;
         }
+        body.is-embedded .toolbar {
+            top: calc(50px + env(safe-area-inset-top, 0px));
+        }
+        @media (min-width: 640px) {
+            body.is-embedded .toolbar {
+                top: calc(60px + env(safe-area-inset-top, 0px));
+            }
+        }
         html.growth-dark .toolbar {
             background: #18181b;
         }
@@ -1523,6 +1531,7 @@
 </head>
 
 <body>
+<script>if(window.self!==window.top||location.search.indexOf('embed=1')!==-1)document.body.classList.add('is-embedded');</script>
     <header id="pmeSharedTopbar"
         style="position:sticky;top:0;z-index:50;background:#ffffff;border-bottom:1px solid #e5e7eb;padding:0 20px;height:64px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
         <a id="sharedLogoHome" href="/dashboard"
