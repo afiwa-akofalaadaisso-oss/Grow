@@ -3651,9 +3651,9 @@ async def api_add_versement_paie(request: Request):
 
 
 @app.get("/api/livre-paie/pdf")
-async def api_pdf_livre_paie(phone: str = "", mois: str = None):
+async def api_pdf_livre_paie(request: Request, phone: str = "", mois: str = None):
     from chat_grow.livre_paie import charger_livre_paie, calculer_recap_paie_mois, generer_pdf_livre_paie
-    clean_p = re.sub(r"\D", "", str(phone or ""))
+    clean_p = _resolve_authorized_export_phone(request, phone)
     sp = get_supabase()
     lp = charger_livre_paie(sp, clean_p)
     recap = calculer_recap_paie_mois(lp.get("employes") or [], lp.get("versements") or [], mois=mois)
@@ -3719,9 +3719,9 @@ async def send_whatsapp_flow_paie(to_phone: str, employes: list) -> bool:
 # ==============================================================================
 
 @app.get("/api/export/attestation-grossiste")
-async def api_export_attestation_grossiste(phone: str = ""):
+async def api_export_attestation_grossiste(request: Request, phone: str = ""):
     from chat_grow.attestations_tiers import generer_pdf_attestation_grossiste
-    clean_p = re.sub(r"\D", "", str(phone or ""))
+    clean_p = _resolve_authorized_export_phone(request, phone)
     sp = get_supabase()
     if not sp or not clean_p:
         return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
@@ -3739,9 +3739,9 @@ async def api_export_attestation_grossiste(phone: str = ""):
 
 
 @app.get("/api/export/dossier-assureur")
-async def api_export_dossier_assureur(phone: str = ""):
+async def api_export_dossier_assureur(request: Request, phone: str = ""):
     from chat_grow.attestations_tiers import generer_pdf_dossier_assureur
-    clean_p = re.sub(r"\D", "", str(phone or ""))
+    clean_p = _resolve_authorized_export_phone(request, phone)
     sp = get_supabase()
     if not sp or not clean_p:
         return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
@@ -3768,9 +3768,9 @@ async def api_export_dossier_assureur(phone: str = ""):
 # ==============================================================================
 
 @app.get("/api/export/ipres-css-pdf")
-async def api_export_ipres_css_pdf(phone: str = "", mois: str = ""):
+async def api_export_ipres_css_pdf(request: Request, phone: str = "", mois: str = ""):
     from chat_grow.livre_paie import charger_livre_paie, generer_pdf_etat_social_ipres_css
-    clean_p = re.sub(r"\D", "", str(phone or ""))
+    clean_p = _resolve_authorized_export_phone(request, phone)
     sp = get_supabase()
     if not sp or not clean_p:
         return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
@@ -3783,9 +3783,9 @@ async def api_export_ipres_css_pdf(phone: str = "", mois: str = ""):
 
 
 @app.get("/api/export/ipres-css-csv")
-async def api_export_ipres_css_csv(phone: str = "", mois: str = ""):
+async def api_export_ipres_css_csv(request: Request, phone: str = "", mois: str = ""):
     from chat_grow.livre_paie import charger_livre_paie, generer_csv_etat_social_ipres_css
-    clean_p = re.sub(r"\D", "", str(phone or ""))
+    clean_p = _resolve_authorized_export_phone(request, phone)
     sp = get_supabase()
     if not sp or not clean_p:
         return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
@@ -5828,12 +5828,13 @@ async def api_comptable_connexion(request: Request, payload: Dict[str, Any], res
     if res.get("status") == "success":
         reinitialiser_echecs_auth(identifiant)
         c = res.get("comptable", {})
-        response.set_cookie("growth_partner_verified", "1", max_age=31536000, path="/", samesite="lax")
-        response.set_cookie("growth_cabinet_nom", c.get("nom_cabinet", ""), max_age=31536000, path="/", samesite="lax")
-        response.set_cookie("growth_cabinet_expert", c.get("nom_complet", ""), max_age=31536000, path="/", samesite="lax")
-        response.set_cookie("growth_cabinet_email", c.get("email", ""), max_age=31536000, path="/", samesite="lax")
-        response.set_cookie("growth_cabinet_phone", c.get("telephone", ""), max_age=31536000, path="/", samesite="lax")
-        response.set_cookie("growth_cabinet_scelle", "1", max_age=31536000, path="/", samesite="lax")
+        is_https = (request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https")
+        cab_tok = _sign_cabinet_session_token(c.get("email", ""), c.get("pme_phones") or [])
+        response.set_cookie("growth_partner_auth", cab_tok, max_age=86400 * 7, path="/", httponly=True, samesite="lax", secure=is_https)
+        response.set_cookie("growth_cabinet_nom", c.get("nom_cabinet", ""), max_age=86400 * 7, path="/", samesite="lax", secure=is_https)
+        response.set_cookie("growth_cabinet_expert", c.get("nom_complet", ""), max_age=86400 * 7, path="/", samesite="lax", secure=is_https)
+        response.set_cookie("growth_cabinet_email", c.get("email", ""), max_age=86400 * 7, path="/", samesite="lax", secure=is_https)
+        response.set_cookie("growth_cabinet_phone", c.get("telephone", ""), max_age=86400 * 7, path="/", samesite="lax", secure=is_https)
     else:
         nb_echecs = enregistrer_echec_auth(identifiant)
         if nb_echecs >= 5:
@@ -7314,61 +7315,269 @@ def _verify_pme_pin(pin: str, stored_hash: str) -> bool:
         return False
 
 
+import secrets as _secrets
+_PROCESS_EPHEMERAL_SECRET = _secrets.token_bytes(32)
+
+
+def _validate_strict_session_secrets() -> None:
+    """En mode strict (GROWTH_STRICT_TOKEN_AUTH=1), exige deux secrets forts (>= 32 car.) et distincts."""
+    if (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() != "1":
+        return
+    s_pme = (os.getenv("GROWTH_SESSION_SECRET") or "").strip()
+    s_cab = (os.getenv("GROWTH_CABINET_SECRET") or "").strip()
+    if len(s_pme) < 32 or len(s_cab) < 32:
+        raise RuntimeError(
+            "Configuration sécurité invalide : GROWTH_SESSION_SECRET et GROWTH_CABINET_SECRET (>= 32 caractères) requis en mode strict."
+        )
+    if hmac.compare_digest(s_pme, s_cab):
+        raise RuntimeError(
+            "Configuration sécurité invalide : GROWTH_SESSION_SECRET et GROWTH_CABINET_SECRET doivent être distincts."
+        )
+
+
 def _get_pme_token_secret() -> bytes:
-    sec = (
-        os.getenv("GROWTH_SESSION_SECRET")
-        or os.getenv("SUPABASE_KEY")
-        or os.getenv("GEMINI_API_KEY")
-        or "growth-pme-hmac-fallback-2026"
-    )
-    return str(sec).encode("utf-8")
+    if (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1":
+        _validate_strict_session_secrets()
+        return os.getenv("GROWTH_SESSION_SECRET", "").strip().encode("utf-8")
+    sec = (os.getenv("GROWTH_SESSION_SECRET") or "").strip()
+    return sec.encode("utf-8") if sec else _PROCESS_EPHEMERAL_SECRET
+
+
+def _get_cabinet_token_secret() -> bytes:
+    if (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1":
+        _validate_strict_session_secrets()
+        return os.getenv("GROWTH_CABINET_SECRET", "").strip().encode("utf-8")
+    sec = (os.getenv("GROWTH_CABINET_SECRET") or "").strip()
+    return sec.encode("utf-8") if sec else _PROCESS_EPHEMERAL_SECRET
+
+
+_validate_strict_session_secrets()
+
+
+def _get_pme_pin_epoch(phone: str) -> str:
+    """Version durable liée au hash PIN en base (invalide les anciens jetons après changement de PIN ou redémarrage)."""
+    clean_p = _normalize_pme_phone_digits(phone)
+    rec = _find_pme_pin_record(clean_p)
+    pin_h = str((rec or {}).get("code_pin_hash") or "NO_PIN")
+    return hashlib.sha256(pin_h.encode("utf-8")).hexdigest()[:8]
 
 
 def _sign_pme_session_token(phone: str, ttl_seconds: int = 86400 * 30) -> str:
-    """Signe un jeton de session HMAC-SHA256 lié au numéro PME vérifié par code PIN."""
+    """Signe un jeton de session HMAC-SHA256 lié au numéro PME et à son pin_epoch."""
     import base64
-    import hmac
     clean_p = _normalize_pme_phone_digits(phone)
     exp = int(time.time()) + int(ttl_seconds)
-    msg = f"{clean_p}:{exp}".encode("utf-8")
+    epoch = _get_pme_pin_epoch(clean_p)
+    msg = f"{clean_p}:{exp}:{epoch}".encode("utf-8")
     sig = hmac.new(_get_pme_token_secret(), msg, hashlib.sha256).hexdigest()[:32]
-    raw = f"{clean_p}:{exp}:{sig}".encode("utf-8")
+    raw = f"{clean_p}:{exp}:{epoch}:{sig}".encode("utf-8")
     return base64.urlsafe_b64encode(raw).decode("ascii")
+
+
+def _extract_verified_pme_phone(token: str) -> Optional[str]:
+    """Vérifie un jeton HMAC-SHA256 PME (signature, expiration et pin_epoch persistant)."""
+    import base64
+    if not token:
+        return None
+    tok_s = str(token).strip()
+    try:
+        raw = base64.urlsafe_b64decode(tok_s.encode("ascii")).decode("utf-8")
+        parts = raw.split(":")
+        if len(parts) != 4:
+            return None
+        tok_phone, exp_s, tok_epoch, sig = parts
+        if int(exp_s) < int(time.time()):
+            return None
+        expected_sig = hmac.new(
+            _get_pme_token_secret(), f"{tok_phone}:{exp_s}:{tok_epoch}".encode("utf-8"), hashlib.sha256
+        ).hexdigest()[:32]
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        clean_p = _normalize_pme_phone_digits(tok_phone)
+        if not hmac.compare_digest(tok_epoch, _get_pme_pin_epoch(clean_p)):
+            return None
+        return clean_p
+    except Exception:
+        return None
 
 
 def _verify_pme_session_token(token: str, expected_phone: str) -> bool:
     """Vérifie qu'un jeton signé HMAC-SHA256 est valide, non expiré, et appartient bien à expected_phone."""
-    import base64
-    import hmac
     if not token or not expected_phone:
         return False
+    auth_phone = _extract_verified_pme_phone(token)
+    return bool(auth_phone and auth_phone == _normalize_pme_phone_digits(expected_phone))
+
+
+def _sign_cabinet_session_token(cabinet_email: str, pme_phones: Optional[List[str]] = None, ttl_seconds: int = 86400 * 7) -> str:
+    """Signe un jeton de session cabinet HMAC-SHA256 avec expiration et périmètre PME."""
+    import base64
+    em = str(cabinet_email or "").strip().lower()
+    exp = int(time.time()) + int(ttl_seconds)
+    scope = ",".join(sorted({_normalize_pme_phone_digits(p) for p in (pme_phones or []) if _normalize_pme_phone_digits(p)}))
+    msg = f"cab:{em}:{exp}:{scope}".encode("utf-8")
+    sig = hmac.new(_get_cabinet_token_secret(), msg, hashlib.sha256).hexdigest()[:32]
+    raw = f"cab:{em}:{exp}:{scope}:{sig}".encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii")
+
+
+def _verify_cabinet_session_for_phone(request: Request, target_phone: str = "") -> Optional[Dict[str, Any]]:
+    """Vérifie le cookie signé growth_partner_auth et contrôle le périmètre réel du cabinet."""
+    import base64
+    tok = (request.cookies.get("growth_partner_auth") or request.headers.get("X-Growth-Cabinet-Token") or "").strip()
+    if not tok:
+        return None
     try:
-        raw = base64.urlsafe_b64decode(str(token).strip().encode("ascii")).decode("utf-8")
-        tok_phone, exp_s, sig = raw.split(":", 2)
+        raw = base64.urlsafe_b64decode(tok.encode("ascii")).decode("utf-8")
+        parts = raw.split(":")
+        if len(parts) != 5 or parts[0] != "cab":
+            return None
+        _, em, exp_s, scope, sig = parts
         if int(exp_s) < int(time.time()):
-            return False
-        if _normalize_pme_phone_digits(tok_phone) != _normalize_pme_phone_digits(expected_phone):
-            return False
+            return None
         expected_sig = hmac.new(
-            _get_pme_token_secret(), f"{tok_phone}:{exp_s}".encode("utf-8"), hashlib.sha256
+            _get_cabinet_token_secret(), f"cab:{em}:{exp_s}:{scope}".encode("utf-8"), hashlib.sha256
         ).hexdigest()[:32]
-        return hmac.compare_digest(sig, expected_sig)
+        if not hmac.compare_digest(sig, expected_sig):
+            return None
+        from chat_grow.database import charger_registre_comptables
+        reg = charger_registre_comptables()
+        cab = reg.get(em)
+        if not cab or cab.get("statut_validation") != "valide":
+            return None
+        allowed = {_normalize_pme_phone_digits(p) for p in (cab.get("pme_phones") or []) if _normalize_pme_phone_digits(p)}
+        if scope:
+            allowed |= {_normalize_pme_phone_digits(p) for p in scope.split(",") if _normalize_pme_phone_digits(p)}
+        if target_phone:
+            tgt = _normalize_pme_phone_digits(target_phone)
+            if tgt not in allowed:
+                return None
+        return {"email": em, "allowed_phones": allowed}
     except Exception:
+        return None
+
+
+def _extract_pme_token_from_request(request: Request) -> str:
+    return (
+        request.headers.get("X-Growth-Token")
+        or request.cookies.get("growth_pme_auth")
+        or ""
+    ).strip()
+
+
+def _is_csrf_origin_allowed(request: Request) -> bool:
+    """Contrôle strict de l'en-tête Origin : obligatoire sur toute mutation authentifiée par cookie."""
+    if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
+        return True
+    if request.headers.get("X-Growth-Token") or request.headers.get("X-Creator-Key"):
+        return True
+    if not (request.cookies.get("growth_pme_auth") or request.cookies.get("growth_partner_auth")):
+        return True
+    sec_fetch = (request.headers.get("sec-fetch-site") or "").strip().lower()
+    if sec_fetch == "cross-site":
         return False
+    origin = (request.headers.get("origin") or "").strip()
+    if not origin or origin.lower() == "null":
+        return False
+    from urllib.parse import urlparse
+    parsed = urlparse(origin)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    o_host = parsed.netloc.lower()
+    srv_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc or "").split(",")[0].strip().lower()
+    extra_origins = {x.strip().lower() for x in (os.getenv("GROWTH_ALLOWED_ORIGINS") or "").split(",") if x.strip()}
+    return bool(o_host == srv_host or o_host in extra_origins)
+
+
+def _set_pme_auth_cookie(resp: JSONResponse, token: str, request: Request) -> JSONResponse:
+    is_https = (request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https")
+    resp.set_cookie(
+        "growth_pme_auth",
+        token,
+        max_age=86400 * 30,
+        path="/",
+        httponly=True,
+        samesite="lax",
+        secure=is_https,
+    )
+    return resp
+
+
+def _resolve_authorized_export_phone(request: Request, phone_param: str = "") -> str:
+    """Exige une session PME vérifiée (ou accès créateur / cabinet dans son périmètre) pour tout export PDF/CSV."""
+    clean_param = re.sub(r"\D", "", str(phone_param or ""))
+    if check_creator_access(request):
+        return clean_param
+    if _verify_cabinet_session_for_phone(request, clean_param):
+        return clean_param
+    strict = (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
+    tok = _extract_pme_token_from_request(request)
+    auth_phone = _extract_verified_pme_phone(tok) if tok else None
+    if tok and not auth_phone:
+        raise HTTPException(status_code=403, detail="Jeton de session invalide ou expiré.")
+    if strict and not auth_phone:
+        raise HTTPException(status_code=401, detail="Authentification requise pour cet export.")
+    if auth_phone and clean_param and _normalize_pme_phone_digits(clean_param) != auth_phone:
+        raise HTTPException(status_code=403, detail="Accès refusé aux documents d'une autre entreprise.")
+    return auth_phone or clean_param
+
+
+_PME_PUBLIC_AUTH_PATHS = (
+    "/api/pme/pin/statut",
+    "/api/pme/pin/definir",
+    "/api/pme/pin/verifier",
+    "/api/pme/compte/basculer-identite",
+)
 
 
 @app.middleware("http")
 async def _pme_tenant_isolation_middleware(request: Request, call_next):
-    """Isolation multi-commerçants : bloque toute tentative d'usurpation d'un autre téléphone via X-Growth-Token."""
+    """Isolation multi-commerçants stricte (GET, POST JSON, FormData, Exports, CSRF Origin) via X-Growth-Token, cookie PME ou session cabinet signée."""
     path = request.url.path or ""
-    if path.startswith(("/api/pme/", "/api/stock-catalogue", "/api/carnets")):
-        tok = (request.headers.get("X-Growth-Token") or request.query_params.get("token") or "").strip()
-        q_phone = (request.query_params.get("phone") or "").strip()
+    if path.startswith(("/api/pme/", "/api/stock-catalogue", "/api/carnets", "/api/livre-paie", "/api/export/")):
+        if any(path.startswith(pub) for pub in _PME_PUBLIC_AUTH_PATHS):
+            return await call_next(request)
+        if not _is_csrf_origin_allowed(request):
+            return JSONResponse(status_code=403, content={"status": "error", "message": "Requête cross-origin refusée (CSRF)."})
+        if check_creator_access(request):
+            return await call_next(request)
+
+        req_phone = (request.query_params.get("phone") or request.query_params.get("telephone") or "").strip()
+        if not req_phone and request.method in ("POST", "PUT", "PATCH"):
+            ctype = (request.headers.get("content-type") or "").lower()
+            try:
+                body_bytes = await request.body()
+                if "application/json" in ctype and body_bytes:
+                    j = json.loads(body_bytes.decode("utf-8"))
+                    if isinstance(j, dict):
+                        req_phone = str(j.get("phone") or j.get("telephone") or "").strip()
+                elif "multipart/form-data" in ctype or "application/x-www-form-urlencoded" in ctype:
+                    form_m = re.search(rb'name="(?:phone|telephone)"\r\n\r\n([^\r\n]+)', body_bytes)
+                    if form_m:
+                        req_phone = form_m.group(1).decode("utf-8", errors="ignore").strip()
+                    elif "application/x-www-form-urlencoded" in ctype:
+                        from urllib.parse import parse_qs
+                        qs = parse_qs(body_bytes.decode("utf-8", errors="ignore"))
+                        req_phone = str((qs.get("phone") or qs.get("telephone") or [""])[0]).strip()
+            except Exception:
+                pass
+
+        if _verify_cabinet_session_for_phone(request, req_phone):
+            return await call_next(request)
+
+        tok = _extract_pme_token_from_request(request)
+        auth_phone = _extract_verified_pme_phone(tok) if tok else None
         strict = (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
-        if tok and q_phone and not _verify_pme_session_token(tok, q_phone):
-            return JSONResponse(status_code=403, content={"status": "error", "message": "Accès refusé (session invalide pour ce compte)."})
-        if strict and q_phone and not path.startswith("/api/pme/pin") and not _verify_pme_session_token(tok, q_phone):
+
+        if tok and not auth_phone:
+            return JSONResponse(status_code=403, content={"status": "error", "message": "Accès refusé (session invalide ou expirée)."})
+        if strict and not auth_phone:
             return JSONResponse(status_code=401, content={"status": "error", "message": "Authentification PIN requise."})
+
+        if auth_phone and req_phone and _normalize_pme_phone_digits(req_phone) != auth_phone:
+            return JSONResponse(status_code=403, content={"status": "error", "message": "Accès refusé (compte différent de la session)."})
+        if auth_phone:
+            request.state.pme_phone = auth_phone
     return await call_next(request)
 
 
@@ -7653,13 +7862,15 @@ async def api_pme_pin_definir(request: Request, payload: Dict[str, Any]):
         "code_pin_hash": pin_hash,
         "nom_entreprise": st.get("nom_entreprise") or rec.get("nom_entreprise") or "Nouveau compte",
     }
-    return {
+    tok_new = _sign_pme_session_token(clean_phone)
+    resp = JSONResponse({
         "status": "success",
         "phone": clean_phone,
         "nom_entreprise": rec["nom_entreprise"],
-        "session_token": _sign_pme_session_token(clean_phone),
+        "session_token": tok_new,
         "message": "Code secret créé avec succès.",
-    }
+    })
+    return _set_pme_auth_cookie(resp, tok_new, request)
 
 
 @app.post("/api/pme/pin/changer")
@@ -7681,7 +7892,9 @@ async def api_pme_pin_changer(request: Request, payload: Dict[str, Any]):
     update_onboarding_state(clean_phone, "code_pin_hash", pin_hash)
     _upsert_pme_compte_identite(clean_phone, {"code_pin_hash": pin_hash})
     _PIN_RECORD_RAM_CACHE.pop(clean_phone, None)
-    return {"status": "success", "message": "Code secret mis à jour avec succès."}
+    tok_new = _sign_pme_session_token(clean_phone)
+    resp = JSONResponse({"status": "success", "session_token": tok_new, "message": "Code secret mis à jour avec succès."})
+    return _set_pme_auth_cookie(resp, tok_new, request)
 
 
 _PIN_LOCKOUT_TRACKER: Dict[str, Dict[str, Any]] = {}
@@ -7731,13 +7944,15 @@ async def api_pme_pin_verifier(request: Request, payload: Dict[str, Any]):
         }
 
     _PIN_LOCKOUT_TRACKER.pop(clean_phone, None)
-    return {
+    tok_new = _sign_pme_session_token(clean_phone)
+    resp = JSONResponse({
         "status": "success",
         "phone": clean_phone,
         "nom_entreprise": rec["nom_entreprise"],
-        "session_token": _sign_pme_session_token(clean_phone),
+        "session_token": tok_new,
         "message": "Connexion réussie.",
-    }
+    })
+    return _set_pme_auth_cookie(resp, tok_new, request)
 
 
 @app.post("/api/pme/compte/basculer-identite")
@@ -9500,7 +9715,7 @@ async def api_livekit_token(request: Request, payload: Dict[str, Any]):
     if not clean_p:
         return {"status": "error", "message": "Compte WhatsApp requis."}
 
-    tok = (request.headers.get("X-Growth-Token") or request.query_params.get("token") or "").strip()
+    tok = _extract_pme_token_from_request(request)
     strict_lk = (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
     if (tok and not _verify_pme_session_token(tok, clean_p)) or (strict_lk and not _verify_pme_session_token(tok, clean_p)):
         return JSONResponse(status_code=403, content={"status": "error", "message": "Session non autorisée pour ce compte."})
@@ -9602,7 +9817,7 @@ async def api_admin_live_flow(request: Request, phone: str = ""):
     from chat_grow.stock_catalogue import charger_catalogue_stock
     clean_p = re.sub(r"\D", "", str(phone or ""))
     client_host = request.client.host if request.client else ""
-    tok = (request.headers.get("X-Growth-Token") or request.query_params.get("token") or "").strip()
+    tok = _extract_pme_token_from_request(request)
     is_local = client_host in ("127.0.0.1", "::1", "localhost")
     is_owner_tok = bool(clean_p and tok and _verify_pme_session_token(tok, clean_p))
     if not (check_creator_access(request) or is_local or is_owner_tok):
@@ -12822,7 +13037,7 @@ async def api_pme_abonnement_statut(request: Request, phone: str = "", device_id
     clean_p = _normalize_pme_phone_chat(phone)
     if not clean_p:
         return {"status": "no_phone", "est_abonne": False, "locked": False, "essai_7j_utilise": False}
-    tok = (request.headers.get("X-Growth-Token") or request.query_params.get("token") or "").strip()
+    tok = _extract_pme_token_from_request(request)
     is_auth = _verify_pme_session_token(tok, clean_p)
     ob = get_onboarding_state(clean_p, force_db=bool(refresh)) or {}
     info = obtenir_info_abonnement(clean_p)

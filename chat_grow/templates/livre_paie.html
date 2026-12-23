@@ -253,11 +253,32 @@
         let RECAP = { mois: '', employes: [], versements_mois: [] };
         let TYPE_OP = 'AVANCE';
 
+        async function _telechargerExportSecurise(ev, url, fallbackName) {
+            if (ev) ev.preventDefault();
+            try {
+                const tok = localStorage.getItem('growth_pme_session_token') || localStorage.getItem('growth_pme_token') || '';
+                const hdrs = tok ? { 'X-Growth-Token': tok } : {};
+                const r = await fetch(url, { headers: hdrs, credentials: 'same-origin' });
+                if (!r.ok) { showToast('Authentification requise pour cet export.'); return; }
+                const blob = await r.blob();
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = fallbackName;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+            } catch (_) { showToast('Erreur lors du téléchargement.'); }
+        }
+
         if (PHONE) {
             document.getElementById('linkJournal').href = '/dashboard?phone=' + encodeURIComponent(PHONE);
-            document.getElementById('linkPdf').href = '/api/livre-paie/pdf?phone=' + encodeURIComponent(PHONE);
-            document.getElementById('linkIpresPdf').href = '/api/export/ipres-css-pdf?phone=' + encodeURIComponent(PHONE);
-            document.getElementById('linkIpresCsv').href = '/api/export/ipres-css-csv?phone=' + encodeURIComponent(PHONE);
+            const _uPdf = '/api/livre-paie/pdf?phone=' + encodeURIComponent(PHONE);
+            const _uIpPdf = '/api/export/ipres-css-pdf?phone=' + encodeURIComponent(PHONE);
+            const _uIpCsv = '/api/export/ipres-css-csv?phone=' + encodeURIComponent(PHONE);
+            document.getElementById('linkPdf').onclick = (e) => _telechargerExportSecurise(e, _uPdf, 'Livre_Paie_Growth.pdf');
+            document.getElementById('linkIpresPdf').onclick = (e) => _telechargerExportSecurise(e, _uIpPdf, 'IPRES_CSS_Growth.pdf');
+            document.getElementById('linkIpresCsv').onclick = (e) => _telechargerExportSecurise(e, _uIpCsv, 'IPRES_CSS_Growth.csv');
         }
 
         function fmtDot(n) { return String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); }
