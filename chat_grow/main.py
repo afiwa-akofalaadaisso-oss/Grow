@@ -13458,13 +13458,46 @@ def _list_courriers_for_phone(clean_p: str, ent_id: Optional[str] = None, viewer
     return [_format_courrier_item_for_viewer(it, viewer=viewer) for it in items]
 
 
+def _list_all_recent_courriers_admin(limit: int = 50) -> list:
+    """Retourne les courriers les plus récents toutes PME confondues pour la boîte globale du Portail Fiscal."""
+    by_id: Dict[str, Dict[str, Any]] = {}
+    sp = get_supabase()
+    if sp:
+        try:
+            res = sp.table("courriers_fiscaux_pme").select("*").order("created_at", desc=True).limit(limit).execute()
+            for r in (getattr(res, "data", None) or []):
+                if not r.get("deleted_at"):
+                    by_id[str(r["id"])] = r
+        except Exception:
+            pass
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM courriers_fiscaux_pme ORDER BY created_at DESC LIMIT ?", (int(limit),))
+        for r in cur.fetchall():
+            d = dict(r)
+            if not d.get("deleted_at"):
+                by_id.setdefault(str(d["id"]), d)
+    finally:
+        conn.close()
+    items = sorted(by_id.values(), key=lambda x: str(x.get("created_at") or ""), reverse=True)[:limit]
+    out = []
+    for it in items:
+        fmt = _format_courrier_item_for_viewer(it, viewer="admin")
+        fmt["phone"] = str(it.get("phone") or "")
+        out.append(fmt)
+    return out
+
+
 @app.get("/api/admin/courriers")
 async def api_admin_courriers_list(request: Request, phone: str = ""):
     if not check_creator_access(request):
         raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
-    clean_p = re.sub(r"\D", "", str(phone or ""))
+    clean_p = _normalize_pme_phone_digits(phone) or re.sub(r"\D", "", str(phone or ""))
     if not clean_p:
-        return {"status": "ok", "items": []}
+        return JSONResponse({"status": "ok", "items": _list_all_recent_courriers_admin(50)}, headers=_NO_STORE_HEADERS)
     return JSONResponse({"status": "ok", "items": _list_courriers_for_phone(clean_p, viewer="admin")}, headers=_NO_STORE_HEADERS)
 
 

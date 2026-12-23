@@ -12495,48 +12495,62 @@
         </div>
     </div>
 
-    <!-- MODALE COURRIERS & DOSSIERS FISCAUX PME (RÉCEPTION + ENVOI/UPLOAD) -->
-    <div id="modalPmeCourriers" class="hidden fixed inset-0 z-[9998] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl max-w-lg w-full p-5 shadow-2xl border border-[#e5e7eb] space-y-4 max-h-[88vh] flex flex-col">
-            <div class="flex items-center justify-between border-b border-[#f1f5f9] pb-3">
-                <div>
-                    <h3 class="text-base font-black text-[#110f10]">Courriers &amp; Dossiers Fiscaux</h3>
-                    <p class="text-[11px] text-[#5f5b5d]">Boîte de réception &amp; envoi de documents</p>
+    <!-- VUE PLEINE PAGE COURRIERS & DOSSIERS FISCAUX PME (RÉCEPTION + MESSAGE SIMPLE / DOCUMENT) -->
+    <div id="modalPmeCourriers" class="hidden fixed inset-0 z-[9998] bg-[#faf8f5] flex flex-col">
+        <header class="bg-white border-b border-[#e5e7eb] px-4 sm:px-8 py-4 flex items-center justify-between shrink-0">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] flex items-center justify-center">
+                    <i class="fa-solid fa-envelope-open-text text-lg"></i>
                 </div>
-                <button type="button" onclick="fermerCourriersPmeModal()" class="w-8 h-8 rounded-full bg-[#f5f6f8] text-[#110f10] flex items-center justify-center cursor-pointer">
-                    <i class="fa-solid fa-xmark"></i>
-                </button>
+                <div>
+                    <h3 class="text-base sm:text-lg font-black text-[#110f10]">Courriers &amp; Dossiers Fiscaux</h3>
+                    <p class="text-xs text-[#5f5b5d]">Échanges directs avec votre service fiscal (messages simples, avis DGID et bilans)</p>
+                </div>
             </div>
-            <div id="pmeCourriersList" class="space-y-2 overflow-y-auto flex-1 pr-1"></div>
-            <details class="rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] p-3">
-                <summary class="text-xs font-extrabold text-[#110f10] cursor-pointer select-none">
-                    <i class="fa-solid fa-landmark text-[#c2410c] mr-1"></i> Compléter ma fiche fiscale DGID (facultatif)
-                </summary>
-                <form onsubmit="sauverFicheFiscalePme(event)" class="space-y-2 mt-2.5">
-                    <select id="pmeFiscRegime" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs font-bold">
-                        <option value="CGU">Régime CGU (Contribution Globale Unique)</option>
-                        <option value="REEL_SIMPLIFIE">Régime Réel Simplifié</option>
-                        <option value="REEL_NORMAL">Régime Réel Normal</option>
-                    </select>
-                    <input id="pmeFiscCentre" type="text" placeholder="Centre fiscal DGID (ex: CSF Dakar Plateau)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
-                    <input id="pmeFiscAdresse" type="text" placeholder="Adresse fiscale déclarée à la DGID" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
-                    <input id="pmeFiscSentax" type="text" placeholder="ID Contribuable SENTAX (jamais de mot de passe)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
-                    <button type="submit" class="w-full py-2 rounded-xl bg-[#110f10] text-white text-xs font-extrabold cursor-pointer">
-                        Enregistrer ma fiche fiscale
+            <button type="button" onclick="fermerCourriersPmeModal()" class="px-3.5 py-2 rounded-xl bg-[#f5f6f8] hover:bg-[#e5e7eb] text-xs font-extrabold text-[#110f10] flex items-center gap-2 cursor-pointer">
+                <i class="fa-solid fa-arrow-left"></i> Retour
+            </button>
+        </header>
+        <div class="flex-1 overflow-y-auto p-4 sm:p-8 max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <section class="lg:col-span-7 bg-white rounded-3xl border border-[#e5e7eb] p-5 flex flex-col min-h-[360px]">
+                <div class="text-xs font-black uppercase tracking-wider text-[#5f5b5d] mb-3">Historique des courriers reçus et envoyés</div>
+                <div id="pmeCourriersList" class="space-y-3 overflow-y-auto flex-1 pr-1"></div>
+            </section>
+            <aside class="lg:col-span-5 space-y-4">
+                <form onsubmit="envoyerCourrierDepuisPme(event)" class="p-5 rounded-3xl bg-white border border-[#e5e7eb] space-y-3 shadow-xs">
+                    <div class="text-sm font-black text-[#110f10]">Nouveau message ou document</div>
+                    <p class="text-[11px] text-[#5f5b5d]">Envoyez un simple message (ex. accusé de réception, question) ou joignez un document si besoin.</p>
+                    <input id="pmeCourrierTitre" type="text" required placeholder="Objet (ex: Accusé de réception, Question CGU, Quittance...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:border-[#c2410c]">
+                    <textarea id="pmeCourrierMsg" rows="4" placeholder="Votre message (ex: Merci, document bien reçu...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#c2410c]"></textarea>
+                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-dashed border-[#d6d3d1] space-y-1">
+                        <div class="text-[11px] font-bold text-[#110f10]">Pièce jointe (facultatif)</div>
+                        <input id="pmeCourrierFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">
+                    </div>
+                    <button type="submit" id="btnPmeSendCourrier" class="w-full py-3 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer transition">
+                        <i class="fa-solid fa-paper-plane mr-1.5"></i> Envoyer
                     </button>
-                    <div id="pmeFiscSaveMsg" class="hidden text-xs font-bold text-emerald-700 text-center"></div>
+                    <div id="pmeCourrierSendMsg" class="hidden text-xs font-bold text-emerald-700 text-center"></div>
                 </form>
-            </details>
-            <form onsubmit="envoyerCourrierDepuisPme(event)" class="p-3.5 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-2.5">
-                <div class="text-xs font-extrabold text-[#110f10]">Envoyer / Uploader un document</div>
-                <input id="pmeCourrierTitre" type="text" required placeholder="Titre du document (ex: Avis DGID, Quittance...)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs font-bold">
-                <input id="pmeCourrierMsg" type="text" placeholder="Message (optionnel)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
-                <input id="pmeCourrierFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">
-                <button type="submit" id="btnPmeSendCourrier" class="w-full py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
-                    <i class="fa-solid fa-upload mr-1"></i> Envoyer le document
-                </button>
-                <div id="pmeCourrierSendMsg" class="hidden text-xs font-bold text-emerald-700 text-center"></div>
-            </form>
+                <details class="rounded-2xl bg-white border border-[#e5e7eb] p-4">
+                    <summary class="text-xs font-extrabold text-[#110f10] cursor-pointer select-none">
+                        <i class="fa-solid fa-landmark text-[#c2410c] mr-1"></i> Compléter ma fiche fiscale DGID (facultatif)
+                    </summary>
+                    <form onsubmit="sauverFicheFiscalePme(event)" class="space-y-2 mt-3">
+                        <select id="pmeFiscRegime" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs font-bold">
+                            <option value="CGU">Régime CGU (Contribution Globale Unique)</option>
+                            <option value="REEL_SIMPLIFIE">Régime Réel Simplifié</option>
+                            <option value="REEL_NORMAL">Régime Réel Normal</option>
+                        </select>
+                        <input id="pmeFiscCentre" type="text" placeholder="Centre fiscal DGID (ex: CSF Dakar Plateau)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
+                        <input id="pmeFiscAdresse" type="text" placeholder="Adresse fiscale déclarée à la DGID" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
+                        <input id="pmeFiscSentax" type="text" placeholder="ID Contribuable SENTAX (jamais de mot de passe)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
+                        <button type="submit" class="w-full py-2 rounded-xl bg-[#110f10] text-white text-xs font-extrabold cursor-pointer">
+                            Enregistrer ma fiche fiscale
+                        </button>
+                        <div id="pmeFiscSaveMsg" class="hidden text-xs font-bold text-emerald-700 text-center"></div>
+                    </form>
+                </details>
+            </aside>
         </div>
     </div>
 

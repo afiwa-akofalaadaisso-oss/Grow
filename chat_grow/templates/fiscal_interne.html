@@ -336,6 +336,7 @@
             const tgt = document.getElementById('tab-' + name);
             if (tgt) tgt.classList.remove('hidden');
             document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+            if (name === 'collecte') { chargerCourriersAdmin(); }
         }
 
         async function initEntreprises() {
@@ -587,13 +588,30 @@
             } finally { btnG.disabled = false; btnS.disabled = false; }
         }
 
+        function escHtml(v) {
+            return String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+        }
+
         async function chargerCourriersAdmin() {
             const ph = document.getElementById('selEntreprise').value, box = document.getElementById('courriersListAdmin');
-            if (!ph || !box) return;
-            const r = await fetch(`/api/admin/courriers?phone=${encodeURIComponent(ph)}`);
-            if (!r.ok) return;
-            const d = await r.json();
-            box.innerHTML = (d.items || []).map(it => `<div class="p-2.5 rounded-xl border border-[#e5e7eb] ${it.direction === 'TO_PME' ? 'bg-white' : 'bg-[#fff7ed]'} flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-black truncate">${it.direction === 'TO_PME' ? '📤 Envoyé' : '📥 Reçu PME'} • ${it.titre}</div><div class="text-[11px] text-[#5f5b5d] truncate">${it.message || ''} (${(it.created_at || '').slice(0, 10)})</div></div>${it.file_url ? `<a href="${it.file_url}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white text-[10.5px] font-bold shrink-0">Ouvrir</a>` : ''}</div>`).join('') || '<div class="text-[#5f5b5d] py-4 text-center">Aucun courrier.</div>';
+            if (!box) return;
+            try {
+                const url = ph ? `/api/admin/courriers?phone=${encodeURIComponent(ph)}` : '/api/admin/courriers';
+                const r = await fetch(url);
+                if (!r.ok) { box.innerHTML = '<div class="text-red-600 py-4 text-center">Erreur chargement courriers (' + r.status + ').</div>'; return; }
+                const d = await r.json();
+                const entByPhone = {};
+                (_allEntreprises || []).forEach(e => { if (e.phone) entByPhone[String(e.phone).replace(/\D/g, '')] = e.nom_entreprise || e.phone; });
+                box.innerHTML = (d.items || []).map(it => {
+                    const isOut = it.direction === 'TO_PME';
+                    const safeUrl = (it.file_url && String(it.file_url).startsWith('/')) ? escHtml(it.file_url) : '';
+                    const itPh = String(it.phone || '').replace(/\D/g, '');
+                    const pmeLbl = !ph && itPh ? `<span class="text-[10px] font-bold text-[#c2410c] mr-1">[${escHtml(entByPhone[itPh] || itPh)}]</span>` : '';
+                    return `<div class="p-3 rounded-xl border ${isOut ? 'border-[#e5e7eb] bg-white' : 'border-[#fed7aa] bg-[#fff7ed]'} flex items-start justify-between gap-2"><div class="min-w-0"><div class="font-black text-[#110f10]">${pmeLbl}${isOut ? '📤 Envoyé à la PME' : '📥 Reçu de la PME'} • ${escHtml(it.titre)}</div><div class="text-[11px] text-[#5f5b5d] mt-0.5 whitespace-pre-wrap break-words">${escHtml(it.message || '')} <span class="opacity-70">(${escHtml((it.created_at || '').slice(0, 10))})</span></div></div>${safeUrl ? `<a href="${safeUrl}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white text-[10.5px] font-bold shrink-0">Ouvrir</a>` : ''}</div>`;
+                }).join('') || '<div class="text-[#5f5b5d] py-4 text-center">Aucun courrier.</div>';
+            } catch (e) {
+                box.innerHTML = '<div class="text-red-600 py-4 text-center">Erreur réseau lors du chargement des courriers.</div>';
+            }
         }
 
         async function envoyerCourrierPme(ev) {
