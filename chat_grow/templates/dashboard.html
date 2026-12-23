@@ -13398,17 +13398,7 @@
                             ? 'Quota épuisé • Cliquez pour renouveler (3 500 F)'
                             : `${d.voice_remaining_min} min vocales restantes • Tout inclus`;
                     }
-                    if (d.locked) {
-                        if (wiz) wiz.classList.add('hidden');
-                        if (ban) ban.classList.add('hidden');
-                        if (pay) {
-                            const fr = document.getElementById('growthPaywallFrame');
-                            const tgt = `/abonnement?phone=${encodeURIComponent(ph)}&embed=1`;
-                            if (fr && fr.getAttribute('src') !== tgt) fr.setAttribute('src', tgt);
-                            pay.classList.remove('hidden');
-                        }
-                        return;
-                    }
+                    // Modale d'abonnement automatique désactivée à la demande de l'utilisatrice
                     if (pay) pay.classList.add('hidden');
                     if (d.status === 'ok' && !d.onboarding_termine) {
                         document.documentElement.classList.add('pme-auth-locked');
