@@ -5410,6 +5410,66 @@ async def api_enregistrer_transaction(payload: dict = Body(...)):
         return {"status": "error", "message": str(e)}
 
 
+_JUSTIF_ALLOWED_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".webp"}
+_JUSTIF_MAX_BYTES = 10 * 1024 * 1024
+
+
+def _resolve_authorized_upload_phone(request: Request, req_phone_raw: str = "") -> str:
+    """Authentifie l'upload justificatif (PME, Cabinet dans son périmètre ou Créateur) sans faire confiance au champ phone."""
+    if not _is_csrf_origin_allowed(request):
+        raise HTTPException(status_code=403, detail="Requête cross-origin refusée (CSRF).")
+    req_phone = _normalize_pme_phone_digits(req_phone_raw) if req_phone_raw else ""
+
+    if check_creator_access(request):
+        return req_phone
+
+    cab = _verify_cabinet_session_for_phone(request, "")
+    if cab:
+        if req_phone and not _verify_cabinet_session_for_phone(request, req_phone):
+            raise HTTPException(status_code=403, detail="Accès refusé pour une entreprise hors périmètre.")
+        return req_phone
+
+    tok = _extract_pme_token_from_request(request)
+    auth_phone = _extract_verified_pme_phone(tok) if tok else None
+    if not auth_phone:
+        raise HTTPException(status_code=401, detail="Authentification requise.")
+    if req_phone and req_phone != auth_phone:
+        raise HTTPException(status_code=403, detail="Accès refusé pour une autre entreprise.")
+    return auth_phone
+
+
+def _validate_justificatif_bytes(filename: str, raw_bytes: bytes, declared_mime: str = "") -> tuple:
+    """Valide extension, taille (<= 10 Mo), magic bytes et cohérence MIME, puis retourne (ext, real_mime, sha256)."""
+    ext = os.path.splitext(filename or "")[1].lower()
+    if ext not in _JUSTIF_ALLOWED_EXT:
+        raise HTTPException(status_code=400, detail="Format non autorisé (PDF, PNG, JPG, WebP uniquement).")
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Fichier vide.")
+    if len(raw_bytes) > _JUSTIF_MAX_BYTES:
+        raise HTTPException(status_code=400, detail="Fichier trop volumineux (max 10 Mo).")
+
+    real_mime = ""
+    if ext == ".pdf" and raw_bytes.lstrip().startswith(b"%PDF-"):
+        real_mime = "application/pdf"
+    elif ext == ".png" and raw_bytes.startswith(b"\x89PNG\r\n\x1a\n"):
+        real_mime = "image/png"
+    elif ext in (".jpg", ".jpeg") and raw_bytes.startswith(b"\xff\xd8\xff"):
+        real_mime = "image/jpeg"
+    elif ext == ".webp" and len(raw_bytes) >= 12 and raw_bytes[:4] == b"RIFF" and raw_bytes[8:12] == b"WEBP":
+        real_mime = "image/webp"
+
+    if not real_mime:
+        raise HTTPException(status_code=400, detail="Signature binaire invalide ou incompatible avec l'extension.")
+
+    decl = (declared_mime or "").split(";")[0].strip().lower()
+    if decl == "image/jpg":
+        decl = "image/jpeg"
+    if decl and decl != "application/octet-stream" and decl != real_mime:
+        raise HTTPException(status_code=400, detail="Type MIME déclaré incohérent avec le contenu réel du fichier.")
+
+    return ext, real_mime, hashlib.sha256(raw_bytes).hexdigest()
+
+
 @app.post("/api/upload-justificatif")
 async def api_upload_justificatif(
     request: Request
@@ -5420,54 +5480,60 @@ async def api_upload_justificatif(
 
     file_bytes = b""
     original_filename = "justificatif.jpg"
+    declared_mime = ""
+    req_phone_raw = ""
 
     content_type = request.headers.get("content-type", "")
     if "multipart/form-data" in content_type:
         form = await request.form()
+        req_phone_raw = str(form.get("phone") or form.get("telephone") or "").strip()
+        _resolve_authorized_upload_phone(request, req_phone_raw)
         uploaded_file = form.get("file")
         if uploaded_file and hasattr(uploaded_file, "read"):
-            original_filename = uploaded_file.filename or "justificatif.jpg"
+            original_filename = os.path.basename(uploaded_file.filename or "justificatif.jpg")
+            declared_mime = getattr(uploaded_file, "content_type", "") or ""
             file_bytes = await uploaded_file.read()
     else:
         try:
             body = await request.json()
-            if body and "base64" in body:
-                b64_str = body["base64"]
-                if "," in b64_str:
-                    b64_str = b64_str.split(",")[1]
-                file_bytes = base64.b64decode(b64_str)
-                original_filename = body.get("filename", "justificatif.jpg")
-            elif body and "url" in body:
-                raw_u = body["url"]
-                return {
-                    "status": "success",
-                    "url": raw_u,
-                    "filename": body.get("filename", "justificatif"),
-                    "hash_sha256": hashlib.sha256(raw_u.encode("utf-8")).hexdigest()
-                }
         except Exception:
-            pass
+            body = None
+        req_phone_raw = str((body or {}).get("phone") or (body or {}).get("telephone") or "").strip() if isinstance(body, dict) else ""
+        _resolve_authorized_upload_phone(request, req_phone_raw)
+        if isinstance(body, dict) and "base64" in body:
+            b64_str = str(body["base64"] or "")
+            if "," in b64_str:
+                b64_str = b64_str.split(",", 1)[1]
+            try:
+                file_bytes = base64.b64decode(b64_str, validate=True)
+            except Exception:
+                raise HTTPException(status_code=400, detail="Contenu base64 invalide.")
+            original_filename = os.path.basename(str(body.get("filename") or "justificatif.jpg"))
+            declared_mime = str(body.get("mime_type") or "")
+        elif isinstance(body, dict) and "url" in body:
+            raw_u = str(body["url"] or "").strip()
+            if not (raw_u.startswith("https://") or raw_u.startswith("/static/")):
+                raise HTTPException(status_code=400, detail="URL de justificatif invalide.")
+            return {
+                "status": "success",
+                "url": raw_u,
+                "filename": os.path.basename(str(body.get("filename") or "justificatif")),
+                "hash_sha256": hashlib.sha256(raw_u.encode("utf-8")).hexdigest(),
+            }
 
-    if not file_bytes:
-        return {"status": "error", "message": "Aucun fichier ni donnée reçue"}
-
-    ext = os.path.splitext(original_filename)[1].lower()
-    if not ext:
-        ext = ".jpg"
-    safe_name = f"preuve_{int(time.time())}_{uuid.uuid4().hex[:8]}{ext}"
-    dest_path = os.path.join(uploads_dir, safe_name)
+    ext, real_mime, sha_hash = _validate_justificatif_bytes(original_filename, file_bytes, declared_mime)
+    safe_name = f"preuve_{int(time.time())}_{uuid.uuid4().hex[:12]}{ext}"
+    dest_path = _safe_join_private(uploads_dir, safe_name)
 
     with open(dest_path, "wb") as f:
         f.write(file_bytes)
 
-    sha_hash = hashlib.sha256(file_bytes).hexdigest()
     public_url = f"/static/uploads/preuves/{safe_name}"
 
     try:
         sp = get_supabase_client()
         if sp:
-            mime = "application/pdf" if ext == ".pdf" else "image/jpeg"
-            sp.storage.from_("preuves").upload(safe_name, file_bytes, {"content-type": mime})
+            sp.storage.from_("preuves").upload(safe_name, file_bytes, {"content-type": real_mime})
     except Exception:
         pass
 
@@ -5475,7 +5541,7 @@ async def api_upload_justificatif(
         "status": "success",
         "url": public_url,
         "filename": original_filename,
-        "hash_sha256": sha_hash
+        "hash_sha256": sha_hash,
     }
 
 
@@ -11440,8 +11506,8 @@ def _analyser_justificatif_depense_vision(file_bytes: bytes, mime_type: str, exp
 async def api_depenses_justificatif(request: Request):
     """Téléverse et analyse (anti-fraude date + montant) la pièce justificative fournie par l'utilisateur pour une dépense."""
     form = await request.form()
+    phone = _resolve_authorized_upload_phone(request, str(form.get("phone") or ""))
     uploaded_file = form.get("file")
-    phone = _normalize_pme_phone_digits(str(form.get("phone") or ""))
     tx_id = str(form.get("tx_id") or "").strip()
     expected_libelle = str(form.get("libelle") or "Dépense").strip()
     try:
@@ -11452,17 +11518,15 @@ async def api_depenses_justificatif(request: Request):
     if not uploaded_file or not hasattr(uploaded_file, "read"):
         return JSONResponse({"status": "error", "message": "Aucun fichier reçu."}, status_code=400)
 
-    original_filename = uploaded_file.filename or "justificatif.jpg"
+    original_filename = os.path.basename(uploaded_file.filename or "justificatif.jpg")
+    declared_mime = getattr(uploaded_file, "content_type", "") or ""
     file_bytes = await uploaded_file.read()
-    if not file_bytes:
-        return JSONResponse({"status": "error", "message": "Fichier vide."}, status_code=400)
+    ext, mime_type, _ = _validate_justificatif_bytes(original_filename, file_bytes, declared_mime)
 
-    ext = os.path.splitext(original_filename)[1].lower() or ".jpg"
-    mime_type = "application/pdf" if ext == ".pdf" else ("image/png" if ext == ".png" else ("image/webp" if ext == ".webp" else "image/jpeg"))
     uploads_dir = os.path.join(STATIC_DIR, "uploads", "preuves")
     os.makedirs(uploads_dir, exist_ok=True)
-    safe_name = f"preuve_dep_{int(time.time())}_{uuid.uuid4().hex[:8]}{ext}"
-    dest_path = os.path.join(uploads_dir, safe_name)
+    safe_name = f"preuve_dep_{int(time.time())}_{uuid.uuid4().hex[:12]}{ext}"
+    dest_path = _safe_join_private(uploads_dir, safe_name)
     with open(dest_path, "wb") as f:
         f.write(file_bytes)
     public_url = f"/static/uploads/preuves/{safe_name}"
@@ -11504,17 +11568,27 @@ async def api_depenses_justificatif(request: Request):
                             lambda: sp.table("transactions").update({
                                 "justificatif_url": public_url,
                                 "statut_validation": new_status,
-                            }).eq("id", target_id).execute()
+                            }).eq("id", target_id).eq("entreprise_id", str(ent_id)).execute()
                         )
                     except Exception as e_upd:
                         print(f"[DEPENSE JUSTIF UPD ERR] {e_upd}")
                 try:
                     def _upd_sqlite_justif():
+                        from chat_grow.database import get_sqlite_conn
                         conn_j = get_sqlite_conn()
                         cur_j = conn_j.cursor()
                         cur_j.execute(
-                            "UPDATE transactions_locales SET justificatif_url = ?, statut_validation = ? WHERE id = ? OR (entreprise_id = ? AND libelle = ? AND (justificatif_url IS NULL OR justificatif_url = ''))",
-                            (public_url, new_status, target_id, str(ent_id), expected_libelle),
+                            """
+                            UPDATE transactions_locales
+                            SET justificatif_url = ?, statut_validation = ?
+                            WHERE (id = ? AND entreprise_id = ?)
+                               OR (
+                                   entreprise_id = ?
+                                   AND libelle = ?
+                                   AND (justificatif_url IS NULL OR justificatif_url = '')
+                               )
+                            """,
+                            (public_url, new_status, target_id, str(ent_id), str(ent_id), expected_libelle),
                         )
                         conn_j.commit()
                         conn_j.close()
