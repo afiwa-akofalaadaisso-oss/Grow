@@ -109,10 +109,7 @@ class _FiscalProxyHandler(http.server.BaseHTTPRequestHandler):
                 return
             tpl = _resource_path(os.path.join("chat_grow", "templates", "fiscal_interne.html"))
             with open(tpl, "r", encoding="utf-8") as f:
-                content = f.read().replace(
-                    '<button type="button" onclick="exporterJson()"',
-                    '<a href="/__reset_config" class="px-3 py-2 rounded-xl bg-white/15 text-white text-xs font-bold no-underline">Changer clé</a> <button type="button" onclick="exporterJson()"',
-                )
+                content = f.read()
             self._send_bytes(200, content.encode("utf-8"), "text/html; charset=utf-8")
             return
 
