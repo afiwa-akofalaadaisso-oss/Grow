@@ -12883,52 +12883,66 @@ def _log_audit_immuable(
 
 
 def _build_etats_financiers_pdf(dossier_data: Dict[str, Any], dossier_nom: str, periode: str, out_path: str) -> None:
-    """Génère un PDF officiel d'États Financiers & Synthèse DGID pour une PME."""
+    """Génère un PDF officiel complet d'États Financiers, CGU/SENTAX, Contrôles, Immobilisations & Journal DGID."""
+    import html as _html_mod
     from reportlab.lib.pagesizes import A4
     from reportlab.lib import colors
     from reportlab.lib.styles import getSampleStyleSheet
-    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+    from reportlab.platypus import PageBreak, SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
 
     def _fmt(v):
         return f"{int(round(float(v or 0))):,} FCFA".replace(",", " ")
 
+    def _esc(v):
+        return _html_mod.escape(str(v or ""))
+
     a = dossier_data.get("section_a_identification") or {}
     b = dossier_data.get("section_b_cgu") or {}
     c = dossier_data.get("section_c_smt") or {}
+    d_sx = dossier_data.get("section_d_sentax") or {}
     e = dossier_data.get("section_e_sen_etafi") or {}
     cr = e.get("compte_resultat_smt") or {}
     bil = e.get("bilan_simplifie") or {}
     bal = e.get("balance_comptable") or []
+    elg = dossier_data.get("eligibilite_smt") or {}
+    ctr = dossier_data.get("controles") or {}
+    val = dossier_data.get("validation") or {}
+    ops = dossier_data.get("tracabilite_operations") or []
+    soldes = c.get("soldes_canaux") or {}
 
     doc = SimpleDocTemplate(out_path, pagesize=A4, leftMargin=32, rightMargin=32, topMargin=28, bottomMargin=28)
     styles = getSampleStyleSheet()
     story = []
     nom_ent = a.get("nom_entreprise") or "Entreprise Growth PME"
-    story.append(Paragraph(f"<b>ÉTATS FINANCIERS &amp; SYNTHÈSE DGID — {nom_ent}</b>", styles["Title"]))
+    story.append(Paragraph(f"<b>ÉTATS FINANCIERS &amp; SYNTHÈSE DGID — {_esc(nom_ent)}</b>", styles["Title"]))
     story.append(Paragraph(
-        f"Dossier : <b>{dossier_nom}</b> | Période : <b>{periode}</b> | Exercice : <b>{dossier_data.get('annee', '')}</b><br/>"
-        f"NINEA : {a.get('ninea') or 'Non renseigné'} | RCCM : {a.get('rccm') or '—'} | "
-        f"Régime : {a.get('regime_fiscal') or 'CGU'} | Système : {a.get('systeme_comptable') or 'SMT'}",
+        f"Dossier : <b>{_esc(dossier_nom)}</b> | Période : <b>{_esc(periode)}</b> | Exercice : <b>{_esc(dossier_data.get('annee', ''))}</b><br/>"
+        f"NINEA : {_esc(a.get('ninea') or 'Non renseigné')} | RCCM : {_esc(a.get('rccm') or '—')} | "
+        f"Régime : {_esc(a.get('regime_fiscal') or 'CGU')} | Système : {_esc(a.get('systeme_comptable') or 'SMT')} | "
+        f"Centre : {_esc(a.get('centre_fiscal') or '—')}",
         styles["Normal"],
     ))
-    story.append(Spacer(1, 12))
+    story.append(Spacer(1, 10))
 
-    def _add_table(title: str, rows: list):
-        story.append(Paragraph(f"<b>{title}</b>", styles["Heading3"]))
-        t = Table(rows, colWidths=[280, 230])
+    def _add_table(title: str, rows: list, col_widths=None):
+        story.append(Paragraph(f"<b>{_esc(title)}</b>", styles["Heading3"]))
+        cw = col_widths or [280, 230]
+        t = Table(rows, colWidths=cw, repeatRows=1)
         t.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2b1b0e")),
             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, -1), 9),
+            ("FONTSIZE", (0, 0), (-1, -1), 8.5),
             ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d6d3d1")),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#faf8f5")]),
-            ("ALIGN", (1, 1), (1, -1), "RIGHT"),
-            ("PADDING", (0, 0), (-1, -1), 6),
+            ("ALIGN", (-1, 1), (-1, -1), "RIGHT"),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("PADDING", (0, 0), (-1, -1), 5),
         ]))
         story.append(t)
-        story.append(Spacer(1, 10))
+        story.append(Spacer(1, 9))
 
+    # --- PAGE 1 : ÉTATS FINANCIERS & BALANCE ---
     _add_table("1. Compte de Résultat Simplifié (SMT)", [
         ["Rubrique", "Montant"],
         ["Chiffre d'affaires / Encaissements (701)", _fmt(cr.get("recettes"))],
@@ -12946,12 +12960,13 @@ def _build_etats_financiers_pdf(dossier_data: Dict[str, Any], dossier_nom: str, 
         + int(bil.get("actif_creances_411") or 0)
         + int(bil.get("actif_tresorerie") or 0)
     )
-    _add_table("2. Bilan Simplifié (SEN-ETAFI)", [
-        ["Poste Actif / Passif", "Valeur"],
+    _add_table("2. Bilan Simplifié (SEN-ETAFI) & Trésorerie par canal", [
+        ["Poste Actif / Passif / Canal", "Valeur"],
         ["Immobilisations brutes (2xx)", _fmt(bil.get("actif_immobilisations"))],
         ["Inventaire des stocks", _fmt(bil.get("actif_stocks"))],
         ["Créances clients (411)", _fmt(bil.get("actif_creances_411"))],
-        ["Trésorerie disponible (Espèces, Wave, OM, Banque)", _fmt(bil.get("actif_tresorerie"))],
+        ["Trésorerie disponible (Espèces / Wave / OM / Banque)", _fmt(bil.get("actif_tresorerie"))],
+        ["Détail Caisse (571) / Wave / OM / Banque (521)", f"{_fmt(soldes.get('caisse_571'))} / {_fmt(soldes.get('wave'))} / {_fmt(soldes.get('orange_money'))} / {_fmt(soldes.get('banque_521'))}"],
         ["Total Actif", _fmt(actif_tot)],
         ["Dettes fournisseurs (401)", _fmt(bil.get("passif_dettes_401"))],
         ["Ventes Espèces / Wave / OM / Banque", f"{_fmt(b.get('ventes_especes_fcfa'))} / {_fmt(b.get('ventes_wave_fcfa'))} / {_fmt(b.get('ventes_orange_money_fcfa'))} / {_fmt(b.get('ventes_banque_fcfa'))}"],
@@ -12960,9 +12975,74 @@ def _build_etats_financiers_pdf(dossier_data: Dict[str, Any], dossier_nom: str, 
     if bal:
         bal_rows = [["Compte SYSCOHADA", "Débit / Crédit"]] + [
             [f"Compte {x.get('compte')}", f"D: {_fmt(x.get('debit'))}  |  C: {_fmt(x.get('credit'))}"]
-            for x in bal[:20]
+            for x in bal[:25]
         ]
-        _add_table("3. Balance Comptable (Extrait)", bal_rows)
+        _add_table("3. Balance Comptable (SYSCOHADA)", bal_rows)
+
+    # --- PAGE 2+ : CGU, ÉCHÉANCIER SENTAX, CONTRÔLES, IMMOBILISATIONS & JOURNAL ---
+    story.append(PageBreak())
+    story.append(Paragraph(f"<b>ANNEXES FISCALES DGID, CGU &amp; CONTRÔLES — {_esc(nom_ent)}</b>", styles["Heading2"]))
+    story.append(Spacer(1, 6))
+
+    _add_table("4. Synthèse CGU (CGI art. 143-145) & Portail SENTAX", [
+        ["Élément fiscal", "Valeur / Règle"],
+        ["Identifiant Contribuable SENTAX", str(d_sx.get("identifiant_contribuable") or a.get("ninea") or "Non renseigné")],
+        ["Chiffre d'affaires annuel (Exercice " + str(b.get("exercice_comptable") or "") + ")", _fmt(b.get("ca_annuel_fcfa"))],
+        ["Impôt CGU dû (FCFA)", _fmt(b.get("cgu_impot_du_fcfa"))],
+        ["Modalité de paiement", str(b.get("modalite_paiement") or "—")],
+        ["1er Acompte (1er–15 Mars " + str(b.get("annee_imposition") or "") + ")", _fmt(b.get("acompte_15_mars_tiers"))],
+        ["2e Acompte (1er–15 Mai " + str(b.get("annee_imposition") or "") + ")", _fmt(b.get("acompte_15_mai_tiers"))],
+    ])
+
+    ech_list = d_sx.get("echeances_cles") or []
+    if ech_list:
+        ech_rows = [["Échéance DGID", "Obligation déclarative / paiement"]] + [
+            [str(ec.get("echeance") or ""), str(ec.get("objet") or "")] for ec in ech_list
+        ]
+        _add_table("5. Calendrier des Échéances SENTAX & SEN-ETAFI", ech_rows, col_widths=[150, 360])
+
+    _add_table("6. Contrôles AUDCIF art. 13, Pièces & Validation", [
+        ["Contrôle", "Résultat"],
+        ["Éligibilité SMT (AUDCIF art. 13)", str(elg.get("message") or ("Éligible" if elg.get("eligible_smt") else "À vérifier"))],
+        ["Opérations analysées / Justificatifs archivés", f"{int(ctr.get('nb_operations') or c.get('nb_operations_annee') or 0)} op. / {int(c.get('justificatifs_archives') or 0)} pièces"],
+        ["Doublons potentiels / Pièces manquantes", f"{int(ctr.get('doublons_potentiels') or 0)} / {int(ctr.get('pieces_manquantes') or 0)}"],
+        ["Statut de validation interne", f"{val.get('statut') or 'PROPOSE'} {('(' + str(val.get('valide_par')) + ')') if val.get('valide_par') else ''}"],
+    ])
+
+    # 7. Tableau des immobilisations & amortissements (2xx) si téléphone présent
+    immo_rows = []
+    ph_ident = re.sub(r"\D", "", str(a.get("telephone") or ""))
+    if ph_ident:
+        try:
+            ob_pdf = get_onboarding_state(ph_ident) or {}
+            reg_immo = list(ob_pdf.get("immobilisations_registre") or [])
+            if reg_immo:
+                calc_immo = calculer_tableau_amortissement(reg_immo)
+                lignes_immo = calc_immo.get("lignes") or []
+                for li in lignes_immo[:15]:
+                    immo_rows.append([
+                        f"{li.get('compte') or '24x'} • {str(li.get('designation') or 'Bien')[:32]}",
+                        _fmt(li.get("valeur_achat_fcfa")),
+                        f"{li.get('taux_pct') or 0}% | Dot: {_fmt(li.get('dotation_exercice_fcfa'))}",
+                    ])
+        except Exception:
+            pass
+    if not immo_rows:
+        immo_rows.append(["Immobilisations enregistrées (2xx)", _fmt(bil.get("actif_immobilisations")), "Aucune fiche détaillée"])
+    _add_table("7. Tableau des Immobilisations & Amortissements (2xx)", [["Désignation / Compte", "Valeur brute", "Taux DGID / Dotation"]] + immo_rows, col_widths=[210, 130, 170])
+
+    # 8. Extrait du Grand-Livre / Journal des opérations
+    if ops:
+        op_rows = [["Date", "Libellé / Canal", "Classement", "Montant"]] + [
+            [
+                str(op.get("date") or "")[:10],
+                f"{str(op.get('libelle') or '')[:30]} ({op.get('source_paiement') or ''})",
+                str(op.get('classement') or '')[:22],
+                _fmt(op.get("montant_fcfa")),
+            ]
+            for op in ops[:30]
+        ]
+        _add_table("8. Grand-Livre / Journal des Opérations (Extrait)", op_rows, col_widths=[70, 210, 130, 100])
 
     doc.build(story)
 

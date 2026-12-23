@@ -153,6 +153,53 @@ class TestPhasePortailFiscal(unittest.TestCase):
         finally:
             shutil.rmtree(tmp_app, ignore_errors=True)
 
+    def test_05_etats_financiers_pdf_includes_cgu_sentax_immo_and_journal(self):
+        tmp_dir = tempfile.mkdtemp(prefix="ae_pdf_test_")
+        out_pdf = os.path.join(tmp_dir, "etats.pdf")
+        try:
+            d_sample = {
+                "annee": 2026,
+                "eligibilite_smt": {"eligible_smt": True, "message": "Éligible SMT"},
+                "controles": {"nb_operations": 3, "doublons_potentiels": 0, "pieces_manquantes": 1},
+                "validation": {"statut": "APPROUVE", "valide_par": "AUTOENGINE"},
+                "tracabilite_operations": [
+                    {"date": "2026-03-10", "libelle": "Vente client A", "source_paiement": "WAVE", "classement": "701 Ventes", "montant_fcfa": 250000}
+                ],
+                "section_a_identification": {
+                    "nom_entreprise": "Diallo & Associes", "ninea": "013599868", "rccm": "SN DKR 2026",
+                    "regime_fiscal": "CGU", "systeme_comptable": "SMT", "centre_fiscal": "CSF Dakar Plateau", "telephone": "221770009999"
+                },
+                "section_b_cgu": {
+                    "exercice_comptable": 2026, "annee_imposition": 2027, "ca_annuel_fcfa": 1635509,
+                    "cgu_impot_du_fcfa": 150000, "modalite_paiement": "2 acomptes + solde",
+                    "acompte_15_mars_tiers": 50000, "acompte_15_mai_tiers": 50000,
+                    "ventes_especes_fcfa": 655509, "ventes_wave_fcfa": 399000, "ventes_orange_money_fcfa": 540000, "ventes_banque_fcfa": 41000,
+                },
+                "section_c_smt": {
+                    "achats_601": 157000, "charges_6xx": 168000, "frais_631": 3060, "salaires_661": 25000,
+                    "justificatifs_archives": 2, "nb_operations_annee": 3,
+                    "soldes_canaux": {"caisse_571": 100000, "wave": 300000, "orange_money": 200000, "banque_521": 580940},
+                },
+                "section_d_sentax": {
+                    "identifiant_contribuable": "013599868",
+                    "echeances_cles": [{"echeance": "28 Fevrier 2027", "objet": "Declaration CGU"}],
+                },
+                "section_e_sen_etafi": {
+                    "compte_resultat_smt": {"recettes": 1635509, "depenses": 353060, "resultat_net": 1282449},
+                    "bilan_simplifie": {"actif_immobilisations": 115000, "actif_stocks": 472922, "actif_creances_411": 65509, "actif_tresorerie": 1180940, "passif_dettes_401": 5000},
+                    "balance_comptable": [{"compte": "701", "debit": 0, "credit": 1635509}],
+                },
+            }
+            with patch.object(m, "get_onboarding_state", return_value={"immobilisations_registre": [{"compte": "2444", "designation": "PC Bureau", "valeur_achat_fcfa": 115000, "taux_pct": 25.0}]}), \
+                 patch.object(m, "calculer_tableau_amortissement", return_value={"lignes": [{"compte": "2444", "designation": "PC Bureau", "valeur_achat_fcfa": 115000, "taux_pct": 25.0, "dotation_exercice_fcfa": 28750}]}):
+                m._build_etats_financiers_pdf(d_sample, "Campagne Test", "2026", out_pdf)
+
+            pdf_bytes = open(out_pdf, "rb").read()
+            self.assertTrue(pdf_bytes.startswith(b"%PDF-"))
+            self.assertGreater(len(pdf_bytes), 2000)
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
