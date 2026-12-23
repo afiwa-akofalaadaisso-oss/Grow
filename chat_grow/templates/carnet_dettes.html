@@ -2965,10 +2965,10 @@
             _applyCarnetKpisCollapsed(next);
         };
         try {
-            if (localStorage.getItem('growth_carnet_kpis_collapsed') === '1') {
+            if (localStorage.getItem('growth_carnet_kpis_collapsed') !== '0') {
                 _applyCarnetKpisCollapsed(true);
             }
-        } catch (_) { }
+        } catch (_) { _applyCarnetKpisCollapsed(true); }
 
         (function () {
             function clearSp() {

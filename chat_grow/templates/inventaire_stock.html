@@ -2660,10 +2660,10 @@
             _applyStockKpisCollapsed(next);
         };
         try {
-            if (localStorage.getItem('growth_stock_kpis_collapsed') === '1') {
+            if (localStorage.getItem('growth_stock_kpis_collapsed') !== '0') {
                 _applyStockKpisCollapsed(true);
             }
-        } catch (_) { }
+        } catch (_) { _applyStockKpisCollapsed(true); }
 
         loadCatalogue();
 
