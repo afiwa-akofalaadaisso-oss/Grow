@@ -3,220 +3,346 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Fiscal Interne AUTOENGINE • SENTAX &amp; SEN-ETAFI</title>
+    <title>AMADOU-IA • Conformité Fiscale et Comptable (AUTOENGINE)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
         body { font-family: system-ui, -apple-system, sans-serif; background: #faf8f5; color: #110f10; }
-        .espresso-bar { background: linear-gradient(135deg, #2b1b0e 0%, #432a14 55%, #5b391b 100%); }
+        .espresso-side { background: linear-gradient(180deg, #2b1b0e 0%, #3d2612 60%, #432a14 100%); }
+        .espresso-head { background: #2b1b0e; }
+        .nav-item.active { background: #c2410c; color: #fff; font-weight: 800; }
         @media print { .no-print { display: none !important; } body { background: #fff; } }
     </style>
 </head>
-<body class="min-h-screen flex flex-col">
-    <header class="espresso-bar text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 no-print shadow-md">
-        <div class="flex items-center gap-3">
-            <span class="w-9 h-9 rounded-xl bg-white text-[#432a14] font-black flex items-center justify-center"><i class="fa-solid fa-landmark"></i></span>
+<body class="min-h-screen flex">
+    <!-- BARRE LATÉRALE ESPRESSO GROWTH (9 MODULES + RÉFÉRENTIEL) -->
+    <aside class="w-64 espresso-side text-white flex flex-col shrink-0 no-print">
+        <div class="p-4 border-b border-white/10 flex items-center gap-3">
+            <span class="w-10 h-10 rounded-xl bg-white text-[#c2410c] font-black flex items-center justify-center text-lg shadow">A</span>
             <div>
-                <h1 class="text-base font-black tracking-tight">Logiciel Fiscal Interne AUTOENGINE</h1>
-                <p class="text-[11px] text-white/80">Accès privé exclusif • Préparation automatique CGU / SMT / SENTAX / SEN-ETAFI</p>
+                <div class="font-black text-base tracking-tight">AMADOU-IA</div>
+                <div class="text-[10.5px] text-white/75 leading-tight">Conformité fiscale &amp; comptable</div>
             </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2">
-            <select id="selEntreprise" onchange="chargerDossier()" class="px-3 py-2 rounded-xl bg-white text-[#110f10] text-xs font-bold min-w-[220px]"></select>
-            <select id="selAnnee" onchange="chargerDossier()" class="px-3 py-2 rounded-xl bg-white text-[#110f10] text-xs font-bold">
-                <option value="2026">2026</option>
-                <option value="2025">2025</option>
-                <option value="2024">2024</option>
-            </select>
-        </div>
-    </header>
-
-    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
-        <!-- CAMPAGNES & DOSSIERS D'ENVOI MASSIF (STYLE EXPLORATEUR) -->
-        <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-4 no-print">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#f1f5f9] pb-3">
-                <div>
-                    <span class="text-[10.5px] font-black uppercase tracking-wider text-[#c2410c]">Envoi Groupé • 1 à 1000+ PME</span>
-                    <h2 class="text-lg font-black text-[#110f10]">Dossiers États Financiers (Générer &amp; Envoyer par Période)</h2>
-                </div>
-                <form onsubmit="creerDossierCampagne(event)" class="flex flex-wrap items-center gap-2 text-xs">
-                    <input id="newDosNom" type="text" required placeholder="Nom du dossier (ex: États Financiers 2026)" class="bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold min-w-[210px]">
-                    <input id="newDosPeriode" type="text" required placeholder="Période (ex: Jan - Déc 2026)" class="bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold min-w-[160px]">
-                    <input id="newDosAnnee" type="number" value="2026" min="2020" max="2035" class="bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-2.5 py-2 font-bold w-20">
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-[#110f10] text-white font-extrabold cursor-pointer">
-                        <i class="fa-solid fa-folder-plus mr-1"></i> Créer un dossier
-                    </button>
-                </form>
+        <nav class="p-3 space-y-1 text-xs flex-1 overflow-y-auto">
+            <button type="button" onclick="showTab('dashboard')" data-tab="dashboard" class="nav-item active w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-house w-4"></i> Tableau de bord</button>
+            <button type="button" onclick="showTab('entreprises')" data-tab="entreprises" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-building w-4"></i> 01. Entreprises</button>
+            <button type="button" onclick="showTab('exercices')" data-tab="exercices" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-calendar-days w-4"></i> 02. Exercices</button>
+            <button type="button" onclick="showTab('collecte')" data-tab="collecte" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-cloud-arrow-up w-4"></i> 03. Collecte</button>
+            <button type="button" onclick="showTab('traitement')" data-tab="traitement" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-diagram-project w-4"></i> 04. Traitement</button>
+            <button type="button" onclick="showTab('controles')" data-tab="controles" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-shield-check w-4"></i> 05. Contrôles</button>
+            <button type="button" onclick="showTab('moteur')" data-tab="moteur" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-calculator w-4"></i> 06. Moteur fiscal</button>
+            <button type="button" onclick="showTab('validation')" data-tab="validation" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-user-check w-4"></i> 07. Validation</button>
+            <button type="button" onclick="showTab('dossiers')" data-tab="dossiers" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-folder-open w-4"></i> 08. Dossiers DGID</button>
+            <button type="button" onclick="showTab('historique')" data-tab="historique" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-clock-rotate-left w-4"></i> 09. Historique</button>
+            <div class="pt-2 mt-2 border-t border-white/15">
+                <button type="button" onclick="showTab('referentiel')" data-tab="referentiel" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left bg-white/5 hover:bg-white/15 cursor-pointer text-amber-200"><i class="fa-solid fa-scale-balanced w-4"></i> Référentiel réglementaire</button>
             </div>
-            <div id="dossiersExplorerGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs"></div>
-
-            <!-- CONTENU DU DOSSIER OUVERT -->
-            <div id="dossierBatchPanel" class="hidden rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] p-4 space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <div class="text-sm font-black text-[#110f10]" id="batchDosTitle">-</div>
-                        <div class="text-[11px] text-[#5f5b5d]" id="batchDosSub">-</div>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2 text-xs">
-                        <input id="batchSearchPme" type="text" oninput="filtrerBatchPmes()" placeholder="Filtrer PME..." class="bg-white border border-[#e5e7eb] rounded-xl px-3 py-1.5 font-semibold">
-                        <button type="button" onclick="toggleSelectAllBatch(true)" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] font-bold cursor-pointer">Tout sélectionner</button>
-                        <button type="button" onclick="toggleSelectAllBatch(false)" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] font-bold cursor-pointer">Tout décocher</button>
-                        <span id="batchCountLbl" class="font-black text-[#c2410c]">0 sélectionnée(s)</span>
-                    </div>
-                </div>
-                <div id="batchPmeCheckGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1"></div>
-                <div class="flex flex-wrap items-center gap-3 pt-1">
-                    <button type="button" id="btnBatchGen" onclick="executerBatchDossier(false)" class="px-4 py-3 rounded-xl bg-[#110f10] text-white text-xs font-extrabold cursor-pointer">
-                        <i class="fa-solid fa-wand-magic-sparkles mr-1"></i> 1. Générer les États Financiers (Aperçu PDF)
-                    </button>
-                    <button type="button" id="btnBatchSend" onclick="executerBatchDossier(true)" class="flex-1 py-3 px-5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-sm font-black cursor-pointer shadow-md">
-                        <i class="fa-solid fa-paper-plane mr-1.5"></i> 2. ENVOYER À CHAQUE PME RESPECTIVE SUR GROWTH
-                    </button>
-                </div>
-                <div id="batchResultBox" class="hidden space-y-1.5 max-h-52 overflow-y-auto text-xs pt-2"></div>
-            </div>
-        </section>
-
-        <div id="emptyNotice" class="bg-white rounded-2xl border border-[#e5e7eb] p-6 text-center text-sm text-[#5f5b5d] font-semibold">
-            Sélectionnez une entreprise ci-dessus pour générer automatiquement son dossier fiscal complet sans ressaisie.
+        </nav>
+        <div class="p-3 m-3 rounded-2xl bg-white/10 text-[11px] text-white/90 text-center">
+            <div class="font-bold">AUTOENGINE • Growth PME</div>
+            <div class="text-[10px] text-white/70 mt-0.5">Traçable • Auditables • SYSCOHADA &amp; CGI</div>
         </div>
+    </aside>
 
-        <div id="dossierContent" class="hidden space-y-6">
-            <!-- SECTION A : IDENTIFICATION FISCALE COMMUNE -->
-            <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#f1f5f9] pb-3">
-                    <div>
-                        <span class="text-[10.5px] font-black uppercase tracking-wider text-[#c2410c]">Section A</span>
-                        <h2 class="text-lg font-black text-[#110f10]">Identification Fiscale Commune (CGU vs SMT séparés)</h2>
-                    </div>
-                    <button type="button" onclick="sauverMetaFiscale()" class="no-print px-4 py-2 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
-                        <i class="fa-solid fa-floppy-disk mr-1"></i> Enregistrer fiche fiscale
-                    </button>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                        <div class="text-[10px] font-bold text-[#5f5b5d] uppercase">Entreprise &amp; NINEA</div>
-                        <div class="font-black text-sm mt-0.5" id="aNom">-</div>
-                        <div class="text-[11px] font-bold text-[#c2410c]" id="aNinea">NINEA : -</div>
-                    </div>
-                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                        <label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Régime Fiscal</label>
-                        <select id="fRegime" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold">
-                            <option value="CGU">CGU (Contribution Globale Unique)</option>
-                            <option value="REEL_SIMPLIFIE">Régime Réel Simplifié</option>
-                            <option value="REEL_NORMAL">Régime Réel Normal</option>
-                        </select>
-                    </div>
-                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                        <label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Système Comptable</label>
-                        <select id="fSysteme" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold">
-                            <option value="SMT">SMT (Système Minimal de Trésorerie)</option>
-                            <option value="NORMAL">Système Normal SYSCOHADA</option>
-                        </select>
-                    </div>
-                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                        <label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Centre Fiscal DGID</label>
-                        <input id="fCentre" type="text" placeholder="Ex: CME / CSF Dakar Plateau" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold">
-                    </div>
-                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                        <label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Adresse Fiscale DGID</label>
-                        <input id="fAdresse" type="text" placeholder="Adresse déclarée" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold">
-                    </div>
-                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                        <label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">ID Contribuable SENTAX (sans mot de passe)</label>
-                        <input id="fSentaxId" type="text" placeholder="Identifiant SENTAX" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold">
-                    </div>
-                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                        <label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Impôt CGU dû annuel (FCFA)</label>
-                        <input id="fCguImpot" type="number" min="0" value="0" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold">
-                    </div>
-                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                        <label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Situation Fiscale</label>
-                        <input id="fSituation" type="text" placeholder="À jour / Arriérés..." class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold">
-                    </div>
-                </div>
-                <div id="metaSaveMsg" class="hidden text-xs font-bold text-emerald-700"></div>
-            </section>
+    <!-- CONTENU PRINCIPAL -->
+    <div class="flex-1 flex flex-col min-w-0">
+        <!-- EN-TÊTE -->
+        <header class="bg-white border-b border-[#e5e7eb] px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
+            <div>
+                <h1 class="text-lg font-black text-[#110f10]">AMADOU-IA — Espace fiscal PME</h1>
+                <p class="text-xs text-[#5f5b5d]">Collectez • Traitez • Contrôlez • Préparez en toute conformité</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+                <select id="selEntreprise" onchange="chargerDossier()" class="px-3 py-2 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10] text-xs font-bold min-w-[230px]"></select>
+                <select id="selAnnee" onchange="chargerDossier()" class="px-3 py-2 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10] text-xs font-bold">
+                    <option value="2026">Exercice 2026</option>
+                    <option value="2025">Exercice 2025</option>
+                    <option value="2024">Exercice 2024</option>
+                </select>
+            </div>
+        </header>
 
-            <!-- SECTION B & C : CGU & SMT -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-3">
-                    <span class="text-[10.5px] font-black uppercase tracking-wider text-[#c2410c]">Section B • Cas PME sous CGU</span>
-                    <h3 class="text-base font-black">Recettes, Canaux &amp; Acomptes CGU</h3>
-                    <div id="bCguGrid" class="grid grid-cols-2 gap-2.5 text-xs"></div>
-                    <p class="text-[11px] text-[#5f5b5d] bg-[#fff7ed] border border-[#fed7aa] rounded-xl p-2.5">
-                        <strong>Rappel CGI (art. 143–145) :</strong> Exercice N (01/01–31/12) → Imposition en N+1 (préparation Jan–Fév, échéance 28 Fév, 2 acomptes 1/3 du 1er–15 Mars et 1er–15 Mai si CGU &gt; 100 000 FCFA, sinon paiement en une fois).
-                    </p>
+        <main class="p-6 space-y-5 flex-1 overflow-y-auto">
+            <!-- TAB 0: TABLEAU DE BORD -->
+            <div id="tab-dashboard" class="tab-pane space-y-5">
+                <!-- Parcours fiscal CGU en 6 étapes -->
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-4 shadow-xs">
+                    <div class="text-xs font-black text-[#110f10] mb-3 flex items-center gap-2">
+                        <i class="fa-solid fa-bolt text-[#c2410c]"></i> Parcours fiscal CGU en 6 étapes (Bain 1 — DGID)
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-[11px]">
+                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">1</span> <strong class="ml-1">Entreprise &amp; exercice</strong><div class="text-[#5f5b5d] mt-1">NINEA, RCCM, régime, exercice</div></div>
+                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">2</span> <strong class="ml-1">Collecte des pièces</strong><div class="text-[#5f5b5d] mt-1">Ventes, achats, Wave, OM, banque</div></div>
+                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">3</span> <strong class="ml-1">Contrôles</strong><div class="text-[#5f5b5d] mt-1">Doublons, pièces, seuils art. 13</div></div>
+                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">4</span> <strong class="ml-1">Calculs &amp; règles</strong><div class="text-[#5f5b5d] mt-1">Moteur déterministe versionné</div></div>
+                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">5</span> <strong class="ml-1">Revue &amp; validation</strong><div class="text-[#5f5b5d] mt-1">Approbation humaine &amp; audit</div></div>
+                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#c2410c] text-white font-black text-[10px]">6</span> <strong class="ml-1">Dossier prêt</strong><div class="text-[#5f5b5d] mt-1">Synthèse, PDF, échéances</div></div>
+                    </div>
                 </section>
 
-                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-3">
-                    <span class="text-[10.5px] font-black uppercase tracking-wider text-[#c2410c]">Section C • Cas PME sous SMT</span>
-                    <h3 class="text-base font-black">Synthèse SMT (Encaissements / Décaissements / Actifs)</h3>
-                    <div id="cSmtGrid" class="grid grid-cols-2 gap-2.5 text-xs"></div>
-                </section>
-            </div>
-
-            <!-- SECTION D & E : SENTAX & SEN-ETAFI -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-3">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <span class="text-[10.5px] font-black uppercase tracking-wider text-[#c2410c]">Section D • SENTAX</span>
-                            <h3 class="text-base font-black">Préparation Dossier Déclaratif</h3>
+                <!-- 3 Cartes centrales (Entreprise, Exercice, Statut) -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <section class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden shadow-xs">
+                        <div class="espresso-head text-white px-4 py-2.5 text-xs font-extrabold flex items-center justify-between">
+                            <span><i class="fa-solid fa-building mr-1.5"></i> Entreprise sélectionnée</span>
+                            <span id="dashValBadge" class="px-2 py-0.5 rounded-full bg-white/15 text-[10px]">PROPOSÉ</span>
                         </div>
-                        <a href="https://sentax.dgid.sn/" target="_blank" rel="noopener" class="no-print px-3 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-bold">Portail SENTAX &nearr;</a>
+                        <div class="p-4 text-xs space-y-1.5">
+                            <div class="text-base font-black text-[#110f10]" id="dashEntNom">Sélectionnez une PME</div>
+                            <div><strong>NINEA :</strong> <span id="dashNinea">—</span></div>
+                            <div><strong>RCCM :</strong> <span id="dashRccm">—</span></div>
+                            <div><strong>Régime / Système :</strong> <span id="dashRegime" class="px-2 py-0.5 rounded bg-[#fff7ed] text-[#c2410c] font-bold">—</span></div>
+                            <div><strong>Centre fiscal :</strong> <span id="dashCentre">—</span></div>
+                            <div><strong>Activité :</strong> <span id="dashActivite">—</span></div>
+                        </div>
+                    </section>
+
+                    <section class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden shadow-xs">
+                        <div class="espresso-head text-white px-4 py-2.5 text-xs font-extrabold">
+                            <i class="fa-solid fa-calendar-days mr-1.5"></i> Exercice fiscal (CGI art. 143)
+                        </div>
+                        <div class="p-4 text-xs space-y-2.5">
+                            <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
+                                <div class="text-[10.5px] font-bold text-[#5f5b5d] uppercase">Exercice comptable (CA de référence)</div>
+                                <div class="font-black text-sm mt-0.5" id="dashExRef">2026 (01/01/2026 – 31/12/2026)</div>
+                            </div>
+                            <div class="p-3 rounded-xl bg-[#fff7ed] border border-[#fed7aa]">
+                                <div class="text-[10.5px] font-bold text-[#c2410c] uppercase">Année d'imposition (paiement CGU)</div>
+                                <div class="font-black text-sm text-[#9a3412] mt-0.5" id="dashAnneeImp">2027 (Préparation Jan–Fév)</div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="bg-white rounded-2xl border border-[#e5e7eb] p-4 shadow-xs flex flex-col justify-between gap-3">
+                        <div>
+                            <div class="flex items-center gap-2 text-emerald-700 font-black text-base">
+                                <i class="fa-solid fa-circle-check"></i> <span id="dashStatutTxt">Préparation en cours</span>
+                            </div>
+                            <div class="text-xs text-[#5f5b5d] mt-1">Dossier interne — non transmis à la DGID</div>
+                            <div class="mt-3 text-xs font-bold">Échéance principale : <span id="dashEcheance" class="text-[#c2410c] font-black">28 Février 2027</span></div>
+                        </div>
+                        <button type="button" onclick="showTab('dossiers')" class="w-full py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
+                            <i class="fa-solid fa-folder-open mr-1"></i> Ouvrir Dossiers DGID &amp; Envoi PME
+                        </button>
+                    </section>
+                </div>
+
+                <!-- Transmission officielle -->
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-4 shadow-xs flex flex-wrap items-center justify-between gap-4 text-xs">
+                    <div class="max-w-xl">
+                        <div class="font-black text-[#110f10]">Transmission officielle : via le portail DGID par le contribuable ou un utilisateur autorisé</div>
+                        <div class="text-[#5f5b5d] mt-0.5">AMADOU-IA prépare et vérifie vos dossiers. Le dépôt et le paiement officiels restent effectués sur SENTAX ou SEN-ETAFI.</div>
                     </div>
-                    <div id="dSentaxBox" class="space-y-2 text-xs"></div>
-                    <p class="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-2.5">
-                        Sécurité DGID : ne jamais demander ni stocker le mot de passe personnel SENTAX du contribuable.
-                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <a href="https://sentax.dgid.sn/" target="_blank" rel="noopener" class="px-4 py-2 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] font-black hover:border-[#c2410c]">SENTAX (Déclarations) &nearr;</a>
+                        <a href="https://sen-etafi.dgid.sn/" target="_blank" rel="noopener" class="px-4 py-2 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] font-black hover:border-[#c2410c]">SEN-ETAFI (États financiers) &nearr;</a>
+                    </div>
                 </section>
 
-                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-3">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <span class="text-[10.5px] font-black uppercase tracking-wider text-[#c2410c]">Section E • SEN-ETAFI</span>
-                            <h3 class="text-base font-black">Liasse Annuelle (Bilan SMT, Résultat &amp; Balance)</h3>
-                        </div>
-                        <a href="https://sen-etafi.dgid.sn/" target="_blank" rel="noopener" class="no-print px-3 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-bold">Portail SEN-ETAFI &nearr;</a>
+                <!-- Traçabilité et conformité -->
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
+                    <div class="flex flex-wrap items-center gap-2 font-bold">
+                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Source (Pièces PME)</span> &rarr;
+                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Règle (SYSCOHADA / CGI)</span> &rarr;
+                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Calcul déterministe</span> &rarr;
+                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Contrôle</span> &rarr;
+                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Validation</span> &rarr;
+                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Export PDF</span>
                     </div>
+                    <span id="dashConformiteBadge" class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-black">Traçabilité active</span>
+                </section>
+            </div>
+
+            <!-- TAB 1: ENTREPRISES -->
+            <div id="tab-entreprises" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#f1f5f9] pb-3">
+                        <div>
+                            <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 01 • Identification fiscale (CGU vs SMT séparés)</span>
+                            <h2 class="text-lg font-black">Fiche Entreprise &amp; Paramètres DGID</h2>
+                        </div>
+                        <button type="button" onclick="sauverMetaFiscale()" class="px-4 py-2 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
+                            <i class="fa-solid fa-floppy-disk mr-1"></i> Enregistrer fiche fiscale
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">Entreprise &amp; NINEA</div><div class="font-black text-sm mt-0.5" id="aNom">-</div><div class="text-[11px] font-bold text-[#c2410c]" id="aNinea">-</div></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Régime Fiscal</label><select id="fRegime" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"><option value="CGU">CGU (Contribution Globale Unique)</option><option value="REEL_SIMPLIFIE">Régime Réel Simplifié</option><option value="REEL_NORMAL">Régime Réel Normal</option></select></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Système Comptable</label><select id="fSysteme" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"><option value="SMT">SMT (AUDCIF art. 13/28)</option><option value="NORMAL">Système Normal SYSCOHADA</option></select></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Centre Fiscal DGID</label><input id="fCentre" type="text" placeholder="Ex: CSF Dakar Plateau" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Adresse Fiscale</label><input id="fAdresse" type="text" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">ID SENTAX (sans mot de passe)</label><input id="fSentaxId" type="text" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">CGU Avis officiel (FCFA)</label><input id="fCguImpot" type="number" min="0" value="0" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Situation Fiscale</label><input id="fSituation" type="text" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"></div>
+                    </div>
+                    <div id="metaSaveMsg" class="hidden text-xs font-bold text-emerald-700"></div>
+                </section>
+            </div>
+
+            <!-- TAB 2: EXERCICES -->
+            <div id="tab-exercices" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
+                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 02 • Exercices &amp; Calendrier CGI</span>
+                    <h2 class="text-lg font-black">Échéances officielles (Exercice N &rarr; Imposition N+1)</h2>
+                    <div id="dSentaxBox" class="space-y-2"></div>
+                </section>
+            </div>
+
+            <!-- TAB 3: COLLECTE -->
+            <div id="tab-collecte" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
+                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 03 • Collecte &amp; Boîte Courriers PME</span>
+                    <h2 class="text-lg font-black">Pièces reçues de la PME &amp; Envoi direct</h2>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <form onsubmit="envoyerCourrierPme(event)" class="p-4 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-3">
+                            <div class="font-extrabold text-sm">Envoyer un courrier / dossier à la PME</div>
+                            <input id="cTitre" type="text" required placeholder="Titre du document" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold">
+                            <textarea id="cMsg" rows="2" placeholder="Message..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2"></textarea>
+                            <input id="cFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">
+                            <button type="submit" id="btnSendCourrier" class="w-full py-2.5 rounded-xl bg-[#c2410c] text-white font-extrabold cursor-pointer">Envoyer sur Growth PME</button>
+                            <div id="cSendMsg" class="hidden font-bold text-emerald-700"></div>
+                        </form>
+                        <div id="courriersListAdmin" class="space-y-2 max-h-72 overflow-y-auto"></div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- TAB 4: TRAITEMENT & TRAÇABILITÉ -->
+            <div id="tab-traitement" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
+                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 04 • Traçabilité Opération par Opération</span>
+                    <h2 class="text-lg font-black">Source &rarr; Pièce &rarr; Classification SYSCOHADA &rarr; Règle</h2>
+                    <div class="overflow-x-auto border border-[#e5e7eb] rounded-xl max-h-[420px]">
+                        <table class="w-full text-left text-[11px]">
+                            <thead class="bg-[#2b1b0e] text-white"><tr><th class="p-2.5">Date</th><th class="p-2.5">Libellé</th><th class="p-2.5">Source</th><th class="p-2.5">Classement</th><th class="p-2.5">Règle appliquée</th><th class="p-2.5 text-right">Montant</th></tr></thead>
+                            <tbody id="traitementTableBody" class="divide-y divide-[#f1f5f9]"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+            <!-- TAB 5: CONTRÔLES -->
+            <div id="tab-controles" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
+                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 05 • Contrôles Déterministes &amp; Seuils AUDCIF art. 13</span>
+                    <h2 class="text-lg font-black">Éligibilité SMT, Doublons &amp; Pièces manquantes</h2>
+                    <div id="controlesBox" class="space-y-2.5"></div>
+                </section>
+            </div>
+
+            <!-- TAB 6: MOTEUR FISCAL & COMPTABLE -->
+            <div id="tab-moteur" class="tab-pane hidden space-y-4">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3">
+                        <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 06A • Moteur CGU (CGI art. 143–145)</span>
+                        <div id="bCguGrid" class="grid grid-cols-2 gap-2.5 text-xs"></div>
+                    </section>
+                    <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3">
+                        <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 06B • Synthèse SMT &amp; SEN-ETAFI</span>
+                        <div id="cSmtGrid" class="grid grid-cols-2 gap-2.5 text-xs"></div>
+                    </section>
+                </div>
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3">
+                    <h3 class="text-base font-black">Bilan Simplifié, Compte de Résultat &amp; Balance</h3>
                     <div id="eSenEtafiBox" class="space-y-3 text-xs"></div>
                 </section>
             </div>
 
-            <!-- SECTION F : COURRIERS & UPLOAD VERS GROWTH PME -->
-            <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-4 no-print">
-                <div>
-                    <span class="text-[10.5px] font-black uppercase tracking-wider text-[#c2410c]">Section F • Boîte Courriers Bidirectionnelle</span>
-                    <h3 class="text-base font-black">Déposer &amp; Envoyer vers l'application Growth PME / Recevoir de la PME</h3>
-                </div>
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
-                    <form onsubmit="envoyerCourrierPme(event)" class="p-4 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-3">
-                        <div class="font-extrabold text-sm text-[#110f10]">Envoyer un courrier / dossier à la PME</div>
-                        <input id="cTitre" type="text" required placeholder="Titre (ex: Avis d'imposition CGU 2026 / Liasse SEN-ETAFI)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold">
-                        <textarea id="cMsg" rows="2" placeholder="Message pour le chef d'entreprise..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-medium"></textarea>
-                        <input id="cFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">
-                        <button type="submit" id="btnSendCourrier" class="w-full py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold cursor-pointer">
-                            <i class="fa-solid fa-paper-plane mr-1"></i> Déposer &amp; Envoyer sur l'interface Growth PME
-                        </button>
-                        <div id="cSendMsg" class="hidden font-bold text-emerald-700"></div>
+            <!-- TAB 7: VALIDATION HUMAINE -->
+            <div id="tab-validation" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-4 text-xs max-w-2xl">
+                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 07 • Contrôle Humain &amp; Approbation</span>
+                    <h2 class="text-lg font-black">Statut de validation du dossier fiscal</h2>
+                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]" id="valCurrentInfo">Statut actuel : PROPOSÉ</div>
+                    <form onsubmit="soumettreValidationDossier(event)" class="space-y-3">
+                        <select id="valStatutSel" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold">
+                            <option value="PROPOSE">PROPOSÉ (Préparé par AMADOU-IA)</option>
+                            <option value="EN_ATTENTE">EN_ATTENTE (Revue comptable requise)</option>
+                            <option value="APPROUVE">APPROUVÉ (Validé par le responsable)</option>
+                        </select>
+                        <input id="valParInput" type="text" required placeholder="Nom du responsable / comptable" value="Responsable AUTOENGINE" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold">
+                        <textarea id="valCommentInput" rows="2" placeholder="Observations de revue..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2"></textarea>
+                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#c2410c] text-white font-extrabold cursor-pointer">Enregistrer la validation (Journal immuable)</button>
+                        <div id="valMsg" class="hidden font-bold text-emerald-700"></div>
                     </form>
-                    <div class="space-y-2">
-                        <div class="font-extrabold text-sm text-[#110f10]">Historique Courriers (Envoyés &amp; Reçus de la PME)</div>
-                        <div id="courriersListAdmin" class="space-y-2 max-h-64 overflow-y-auto"></div>
+                </section>
+            </div>
+
+            <!-- TAB 8: DOSSIERS DGID & ENVOI GROUPÉ -->
+            <div id="tab-dossiers" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#f1f5f9] pb-3">
+                        <div>
+                            <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 08 • Dossiers DGID &amp; Envoi Groupé (1 à 1000+ PME)</span>
+                            <h2 class="text-lg font-black">Créer un dossier &amp; Générer / Envoyer les États Financiers PDF</h2>
+                        </div>
+                        <form onsubmit="creerDossierCampagne(event)" class="flex flex-wrap items-center gap-2 text-xs">
+                            <input id="newDosNom" type="text" required placeholder="Nom du dossier (ex: Dossier fiscal CGU — Exercice 2026)" class="bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold min-w-[230px]">
+                            <input id="newDosPeriode" type="text" required placeholder="Période (ex: 01/01/2026 - 31/12/2026)" class="bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold min-w-[180px]">
+                            <input id="newDosAnnee" type="number" value="2026" min="2020" max="2035" class="bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-2.5 py-2 font-bold w-20">
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#2b1b0e] text-white font-extrabold cursor-pointer"><i class="fa-solid fa-folder-plus mr-1"></i> Créer un dossier</button>
+                        </form>
                     </div>
-                </div>
-            </section>
-        </div>
-    </main>
+                    <div id="dossiersExplorerGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs"></div>
+                    <div id="dossierBatchPanel" class="hidden rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div><div class="text-sm font-black" id="batchDosTitle">-</div><div class="text-[11px] text-[#5f5b5d]" id="batchDosSub">-</div></div>
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <input id="batchSearchPme" type="text" oninput="filtrerBatchPmes()" placeholder="Filtrer PME..." class="bg-white border border-[#e5e7eb] rounded-xl px-3 py-1.5 font-semibold">
+                                <button type="button" onclick="toggleSelectAllBatch(true)" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] font-bold cursor-pointer">Tout sélectionner</button>
+                                <button type="button" onclick="toggleSelectAllBatch(false)" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] font-bold cursor-pointer">Tout décocher</button>
+                                <span id="batchCountLbl" class="font-black text-[#c2410c]">0 sélectionnée(s)</span>
+                            </div>
+                        </div>
+                        <div id="batchPmeCheckGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1"></div>
+                        <div class="flex flex-wrap items-center gap-3 pt-1">
+                            <button type="button" id="btnBatchGen" onclick="executerBatchDossier(false)" class="px-4 py-3 rounded-xl bg-[#2b1b0e] text-white text-xs font-extrabold cursor-pointer">1. Générer les PDF (Aperçu)</button>
+                            <button type="button" id="btnBatchSend" onclick="executerBatchDossier(true)" class="flex-1 py-3 px-5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-sm font-black cursor-pointer shadow-md">2. ENVOYER À CHAQUE PME RESPECTIVE SUR GROWTH</button>
+                        </div>
+                        <div id="batchResultBox" class="hidden space-y-1.5 max-h-52 overflow-y-auto text-xs pt-2"></div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- TAB 9: HISTORIQUE / JOURNAL D'AUDIT IMMUABLE -->
+            <div id="tab-historique" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
+                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 09 • Journal d'Audit Immuable (Loi transactions élec. art. 37)</span>
+                    <h2 class="text-lg font-black">Traçabilité complète (Utilisateur • Date • Action • Avant / Après • Règle)</h2>
+                    <div id="auditJournalList" class="space-y-2 max-h-[460px] overflow-y-auto"></div>
+                </section>
+            </div>
+
+            <!-- MENU TRANSVERSAL: RÉFÉRENTIEL RÉGLEMENTAIRE -->
+            <div id="tab-referentiel" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Menu Transversal • Sources officielles &amp; Versions</span>
+                            <h2 class="text-lg font-black">Référentiel Réglementaire AMADOU-IA</h2>
+                        </div>
+                        <span id="refVerBadge" class="px-3 py-1 rounded-full bg-[#2b1b0e] text-white font-bold">v2026.1</span>
+                    </div>
+                    <div id="referentielList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                </section>
+            </div>
+        </main>
+    </div>
 
     <script>
+        let _allEntreprises = [];
+        let _activeBatchDossier = null;
         let _lastDossier = null;
         const fmtF = (n) => `${Math.round(Number(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} FCFA`;
         const kvCard = (k, v, cls = '') => `<div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">${k}</div><div class="text-xs font-black mt-0.5 ${cls}">${v}</div></div>`;
 
-        let _allEntreprises = [];
-        let _activeBatchDossier = null;
+        function showTab(name) {
+            document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+            const tgt = document.getElementById('tab-' + name);
+            if (tgt) tgt.classList.remove('hidden');
+            document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+        }
 
         async function initEntreprises() {
             const yr = document.getElementById('selAnnee').value;
@@ -228,6 +354,157 @@
             sel.innerHTML = '<option value="">-- Choisir une entreprise --</option>' +
                 _allEntreprises.map(e => `<option value="${e.phone}">${e.nom_entreprise} ${e.ninea ? '(' + e.ninea + ')' : ''}</option>`).join('');
             renderBatchPmes();
+        }
+
+        async function chargerReferentiel() {
+            const r = await fetch('/api/admin/referentiel');
+            if (!r.ok) return;
+            const d = await r.json();
+            document.getElementById('refVerBadge').textContent = `Version ${d.version}`;
+            document.getElementById('referentielList').innerHTML = (d.textes || []).map(t => `
+                <div class="p-3.5 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-black text-[#c2410c]">${t.domaine}</span>
+                        <span class="px-2 py-0.5 rounded bg-white border border-[#e5e7eb] text-[10px] font-bold">${t.version}</span>
+                    </div>
+                    <div class="font-extrabold text-[#110f10]">${t.reference}</div>
+                    <div class="text-[#5f5b5d]">${t.regle}</div>
+                    <a href="${t.source}" target="_blank" rel="noopener" class="inline-block text-[11px] font-bold text-[#2b1b0e] underline">Source officielle &nearr;</a>
+                </div>`).join('');
+        }
+
+        async function chargerDossier() {
+            const ph = document.getElementById('selEntreprise').value;
+            const yr = document.getElementById('selAnnee').value;
+            if (!ph) return;
+            const r = await fetch(`/api/admin/dossier-fiscal?phone=${encodeURIComponent(ph)}&annee=${yr}`);
+            if (!r.ok) return;
+            const d = await r.json();
+            _lastDossier = d;
+            const a = d.section_a_identification;
+            const b = d.section_b_cgu;
+            const c = d.section_c_smt;
+            const v = d.validation || {};
+            const elg = d.eligibilite_smt || {};
+            const ctr = d.controles || {};
+
+            // Dashboard
+            document.getElementById('dashEntNom').textContent = a.nom_entreprise || 'Entreprise';
+            document.getElementById('dashNinea').textContent = a.ninea || 'Non renseigné';
+            document.getElementById('dashRccm').textContent = a.rccm || '—';
+            document.getElementById('dashRegime').textContent = `${a.regime_fiscal} / ${a.systeme_comptable}`;
+            document.getElementById('dashCentre').textContent = a.centre_fiscal || 'À confirmer';
+            document.getElementById('dashActivite').textContent = a.activite || '—';
+            document.getElementById('dashExRef').textContent = `${b.exercice_comptable} (${b.debut_exercice} – ${b.fin_exercice})`;
+            document.getElementById('dashAnneeImp').textContent = `${b.annee_imposition} (${b.preparation_fiscale})`;
+            document.getElementById('dashEcheance').textContent = b.echeance_cgu_dgid || `28 Février ${Number(yr) + 1}`;
+            document.getElementById('dashValBadge').textContent = v.statut || 'PROPOSE';
+            document.getElementById('dashStatutTxt').textContent = v.statut === 'APPROUVE' ? 'Dossier validé (interne)' : 'Préparation en cours';
+
+            // Module 01
+            document.getElementById('aNom').textContent = a.nom_entreprise || 'Entreprise';
+            document.getElementById('aNinea').textContent = `NINEA : ${a.ninea || 'Non renseigné'} • RCCM : ${a.rccm || '—'}`;
+            document.getElementById('fRegime').value = a.regime_fiscal || 'CGU';
+            document.getElementById('fSysteme').value = a.systeme_comptable || 'SMT';
+            document.getElementById('fCentre').value = a.centre_fiscal || '';
+            document.getElementById('fAdresse').value = a.adresse_fiscale || '';
+            document.getElementById('fSentaxId').value = a.compte_contribuable_sentax || '';
+            document.getElementById('fCguImpot').value = b.cgu_impot_du_fcfa || 0;
+            document.getElementById('fSituation').value = a.situation_fiscale || '';
+
+            // Module 02
+            document.getElementById('dSentaxBox').innerHTML =
+                kvCard('Identifiant Contribuable SENTAX', d.section_d_sentax.identifiant_contribuable || 'Non renseigné') +
+                (d.section_d_sentax.echeances_cles || []).map(ec => `<div class="flex justify-between p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><strong>${ec.echeance}</strong><span>${ec.objet}</span></div>`).join('');
+
+            // Module 04 Traitement
+            document.getElementById('traitementTableBody').innerHTML = (d.tracabilite_operations || []).map(op => `
+                <tr>
+                    <td class="p-2.5 whitespace-nowrap">${op.date}</td>
+                    <td class="p-2.5 font-bold">${op.libelle}</td>
+                    <td class="p-2.5">${op.source_paiement}</td>
+                    <td class="p-2.5">${op.classement}</td>
+                    <td class="p-2.5 text-[#5f5b5d]">${op.regle_appliquee}</td>
+                    <td class="p-2.5 text-right font-black">${fmtF(op.montant_fcfa)}</td>
+                </tr>`).join('') || '<tr><td colspan="6" class="p-4 text-center text-[#5f5b5d]">Aucune opération sur cet exercice.</td></tr>';
+
+            // Module 05 Contrôles
+            document.getElementById('controlesBox').innerHTML = `
+                <div class="p-3 rounded-xl border ${elg.eligible_smt ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'} font-bold">
+                    AUDCIF art. 13 : ${elg.message || ''}
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                    ${kvCard('Opérations analysées', ctr.nb_operations || 0)}
+                    ${kvCard('Doublons détectés', ctr.doublons_potentiels || 0)}
+                    ${kvCard('Sans justificatif', ctr.pieces_manquantes || 0)}
+                </div>
+                ${(ctr.alertes || []).map(al => `<div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><strong>[${al.niveau}]</strong> ${al.message}</div>`).join('')}`;
+
+            // Module 06
+            document.getElementById('bCguGrid').innerHTML = [
+                kvCard('CA Annuel (Exercice ' + b.exercice_comptable + ')', fmtF(b.ca_annuel_fcfa), 'text-[#c2410c]'),
+                kvCard('Modalité CGI', b.modalite_paiement || '—'),
+                kvCard('Ventes Espèces', fmtF(b.ventes_especes_fcfa)),
+                kvCard('Ventes Wave', fmtF(b.ventes_wave_fcfa)),
+                kvCard('Ventes Orange Money', fmtF(b.ventes_orange_money_fcfa)),
+                kvCard('Encaissements Banque', fmtF(b.ventes_banque_fcfa)),
+                kvCard('1er Acompte 15 Mars ' + b.annee_imposition, fmtF(b.acompte_15_mars_tiers)),
+                kvCard('2e Acompte 15 Mai ' + b.annee_imposition, fmtF(b.acompte_15_mai_tiers)),
+            ].join('');
+            document.getElementById('cSmtGrid').innerHTML = [
+                kvCard('Encaissements (701)', fmtF(c.total_encaissements_701), 'text-emerald-700'),
+                kvCard('Décaissements (6xx)', fmtF(c.total_decaissements_exploitation), 'text-rose-700'),
+                kvCard('Créances Clients (411)', fmtF(c.creances_clients_411)),
+                kvCard('Dettes Fournisseurs (401)', fmtF(c.dettes_fournisseurs_401)),
+                kvCard('Inventaire Stock', fmtF(c.valeur_stock)),
+                kvCard('Immobilisations Brutes', fmtF(c.immobilisations_brutes)),
+                kvCard('Trésorerie Totale', fmtF((c.soldes_canaux || {}).total_tresorerie)),
+                kvCard('Justificatifs', `${c.justificatifs_archives} / ${c.nb_operations_annee}`),
+            ].join('');
+            const e = d.section_e_sen_etafi;
+            const cr = e.compte_resultat_smt;
+            const bil = e.bilan_simplifie;
+            document.getElementById('eSenEtafiBox').innerHTML = `
+                <div class="grid grid-cols-3 gap-2">${kvCard('Recettes', fmtF(cr.recettes), 'text-emerald-700')}${kvCard('Dépenses', fmtF(cr.depenses), 'text-rose-700')}${kvCard('Résultat Net SMT', fmtF(cr.resultat_net))}</div>
+                <div class="grid grid-cols-2 gap-2">${kvCard('Total Actif', fmtF(bil.actif_immobilisations + bil.actif_stocks + bil.actif_creances_411 + bil.actif_tresorerie))}${kvCard('Dettes Fournisseurs (401)', fmtF(bil.passif_dettes_401))}</div>`;
+
+            // Module 07 Validation
+            document.getElementById('valCurrentInfo').textContent = `Statut actuel : ${v.statut || 'PROPOSE'} ${v.valide_par ? '• Par ' + v.valide_par : ''} ${v.updated_at ? '(' + v.updated_at.slice(0, 16) + ')' : ''}`;
+            document.getElementById('valStatutSel').value = v.statut || 'PROPOSE';
+
+            // Module 09 Audit
+            document.getElementById('auditJournalList').innerHTML = (d.audit_journal || []).map(j => `
+                <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
+                    <div class="font-black">${j.action} • <span class="text-[#c2410c]">${j.regle_code || 'SYSCOHADA'}</span></div>
+                    <div class="text-[11px] text-[#5f5b5d]">Par ${j.utilisateur} le ${(j.created_at || '').slice(0, 19).replace('T', ' ')}</div>
+                    <div class="text-[11px] mt-1"><strong>Avant :</strong> ${j.valeur_avant || '—'} &rarr; <strong>Après :</strong> ${j.valeur_apres || '—'}</div>
+                </div>`).join('') || '<div class="text-[#5f5b5d]">Aucune trace enregistrée pour ce dossier.</div>';
+
+            await chargerCourriersAdmin();
+        }
+
+        async function soumettreValidationDossier(ev) {
+            ev.preventDefault();
+            const ph = document.getElementById('selEntreprise').value;
+            const yr = document.getElementById('selAnnee').value;
+            if (!ph) return;
+            const r = await fetch('/api/admin/dossier-fiscal/valider', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    phone: ph,
+                    annee: Number(yr),
+                    statut: document.getElementById('valStatutSel').value,
+                    valide_par: document.getElementById('valParInput').value,
+                    commentaire: document.getElementById('valCommentInput').value,
+                }),
+            });
+            if (r.ok) {
+                const msg = document.getElementById('valMsg');
+                msg.textContent = 'Validation enregistrée dans le journal d’audit immuable !';
+                msg.classList.remove('hidden');
+                await chargerDossier();
+            }
         }
 
         async function chargerDossiersCampagne() {
@@ -244,7 +521,7 @@
                     <div class="font-black text-[#110f10] truncate w-full">${dos.nom}</div>
                     <div class="text-[10.5px] text-[#5f5b5d] truncate w-full">${dos.periode} (${dos.annee})</div>
                     <span class="px-2 py-0.5 rounded-full bg-white border border-[#e5e7eb] text-[10px] font-bold">${dos.sent_count || 0} envoyés</span>
-                </button>`).join('') : '<div class="col-span-full text-[#5f5b5d] py-3">Créez un dossier ci-dessus (ex: États Financiers 2026) pour générer et envoyer en masse.</div>';
+                </button>`).join('') : '<div class="col-span-full text-[#5f5b5d] py-3">Créez un dossier ci-dessus pour générer et envoyer en masse.</div>';
         }
 
         async function creerDossierCampagne(ev) {
@@ -271,7 +548,7 @@
             _activeBatchDossier = dos;
             document.getElementById('dossierBatchPanel').classList.remove('hidden');
             document.getElementById('batchDosTitle').textContent = `📁 ${dos.nom}`;
-            document.getElementById('batchDosSub').textContent = `Période : ${dos.periode} • Exercice ${dos.annee}`;
+            document.getElementById('batchDosSub').textContent = `Exercice ${dos.annee} • Période : ${dos.periode}`;
             document.getElementById('batchResultBox').classList.add('hidden');
             renderBatchPmes();
         }
@@ -291,211 +568,70 @@
         }
 
         function filtrerBatchPmes() { renderBatchPmes(); }
-        function toggleSelectAllBatch(checked) {
-            document.querySelectorAll('.batch-pme-chk').forEach(c => { c.checked = checked; });
-            majBatchCount();
-        }
-        function majBatchCount() {
-            const n = document.querySelectorAll('.batch-pme-chk:checked').length;
-            const el = document.getElementById('batchCountLbl');
-            if (el) el.textContent = `${n} sélectionnée(s)`;
-        }
+        function toggleSelectAllBatch(checked) { document.querySelectorAll('.batch-pme-chk').forEach(c => { c.checked = checked; }); majBatchCount(); }
+        function majBatchCount() { const n = document.querySelectorAll('.batch-pme-chk:checked').length; const el = document.getElementById('batchCountLbl'); if (el) el.textContent = `${n} sélectionnée(s)`; }
 
         async function executerBatchDossier(sendNow) {
             if (!_activeBatchDossier) return;
             const phones = Array.from(document.querySelectorAll('.batch-pme-chk:checked')).map(c => c.value);
             if (!phones.length) { alert('Sélectionnez au moins une PME.'); return; }
-            const btnG = document.getElementById('btnBatchGen');
-            const btnS = document.getElementById('btnBatchSend');
-            const box = document.getElementById('batchResultBox');
+            const btnG = document.getElementById('btnBatchGen'), btnS = document.getElementById('btnBatchSend'), box = document.getElementById('batchResultBox');
             btnG.disabled = true; btnS.disabled = true;
             box.classList.remove('hidden');
-            box.innerHTML = `<div class="p-3 rounded-xl bg-white border border-[#e5e7eb] font-bold">⏳ Traitement de ${phones.length} PME en cours...</div>`;
+            box.innerHTML = `<div class="p-3 rounded-xl bg-white border border-[#e5e7eb] font-bold">⏳ Traitement de ${phones.length} PME...</div>`;
             try {
                 const r = await fetch(`/api/admin/fiscal-dossiers/${encodeURIComponent(_activeBatchDossier.id)}/generer-et-envoyer`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phones, send_now: sendNow }),
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phones, send_now: sendNow }),
                 });
                 const d = await r.json();
-                const items = d.items || [];
-                box.innerHTML = items.map(it => `
+                box.innerHTML = (d.items || []).map(it => `
                     <div class="p-2.5 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-between gap-2">
-                        <div class="min-w-0">
-                            <span class="font-black text-[#110f10]">${it.nom_entreprise || it.phone}</span>
-                            <span class="text-[#5f5b5d] ml-2">CA : ${fmtF(it.ca_annuel)} • Résultat : ${fmtF(it.resultat_net)}</span>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                            ${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé sur Growth</span>' : ''}
-                            ${it.file_url ? `<a href="${it.file_url}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#110f10] text-white font-bold text-[10.5px]">PDF</a>` : ''}
-                        </div>
+                        <div class="min-w-0"><span class="font-black">${it.nom_entreprise || it.phone}</span> <span class="text-[#5f5b5d] ml-2">CA : ${fmtF(it.ca_annuel)} • Résultat : ${fmtF(it.resultat_net)}</span></div>
+                        <div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${it.file_url ? `<a href="${it.file_url}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white font-bold text-[10.5px]">PDF</a>` : ''}</div>
                     </div>`).join('');
                 if (sendNow) await chargerDossiersCampagne();
-            } finally {
-                btnG.disabled = false; btnS.disabled = false;
-            }
-        }
-
-        async function chargerDossier() {
-            const ph = document.getElementById('selEntreprise').value;
-            const yr = document.getElementById('selAnnee').value;
-            if (!ph) {
-                document.getElementById('dossierContent').classList.add('hidden');
-                document.getElementById('emptyNotice').classList.remove('hidden');
-                return;
-            }
-            const r = await fetch(`/api/admin/dossier-fiscal?phone=${encodeURIComponent(ph)}&annee=${yr}`);
-            if (!r.ok) return;
-            const d = await r.json();
-            _lastDossier = d;
-            document.getElementById('emptyNotice').classList.add('hidden');
-            document.getElementById('dossierContent').classList.remove('hidden');
-
-            const a = d.section_a_identification;
-            document.getElementById('aNom').textContent = a.nom_entreprise || 'Entreprise';
-            document.getElementById('aNinea').textContent = `NINEA : ${a.ninea || 'Non renseigné'} • RCCM : ${a.rccm || '—'}`;
-            document.getElementById('fRegime').value = a.regime_fiscal || 'CGU';
-            document.getElementById('fSysteme').value = a.systeme_comptable || 'SMT';
-            document.getElementById('fCentre').value = a.centre_fiscal || '';
-            document.getElementById('fAdresse').value = a.adresse_fiscale || '';
-            document.getElementById('fSentaxId').value = a.compte_contribuable_sentax || '';
-            document.getElementById('fCguImpot').value = d.section_b_cgu.cgu_impot_du_fcfa || 0;
-            document.getElementById('fSituation').value = a.situation_fiscale || '';
-
-            const b = d.section_b_cgu;
-            document.getElementById('bCguGrid').innerHTML = [
-                kvCard('CA Annuel', fmtF(b.ca_annuel_fcfa), 'text-[#c2410c]'),
-                kvCard('Ventes Espèces', fmtF(b.ventes_especes_fcfa)),
-                kvCard('Ventes Wave', fmtF(b.ventes_wave_fcfa)),
-                kvCard('Ventes Orange Money', fmtF(b.ventes_orange_money_fcfa)),
-                kvCard('Encaissements Banque', fmtF(b.ventes_banque_fcfa)),
-                kvCard('Achats & Dépenses Pro', fmtF(b.achats_et_charges_fcfa)),
-                kvCard('1er Acompte 15 Mars (1/3)', fmtF(b.acompte_15_mars_tiers), 'text-[#9a3412]'),
-                kvCard('2e Acompte 15 Mai (1/3)', fmtF(b.acompte_15_mai_tiers), 'text-[#9a3412]'),
-            ].join('');
-
-            const c = d.section_c_smt;
-            document.getElementById('cSmtGrid').innerHTML = [
-                kvCard('Journal Encaissements (701)', fmtF(c.total_encaissements_701), 'text-emerald-700'),
-                kvCard('Journal Décaissements (6xx)', fmtF(c.total_decaissements_exploitation), 'text-rose-700'),
-                kvCard('Créances Clients (411)', fmtF(c.creances_clients_411)),
-                kvCard('Dettes Fournisseurs (401)', fmtF(c.dettes_fournisseurs_401)),
-                kvCard('Inventaire Stock', fmtF(c.valeur_stock)),
-                kvCard('Immobilisations Brutes', fmtF(c.immobilisations_brutes)),
-                kvCard('Trésorerie Totale', fmtF((c.soldes_canaux || {}).total_tresorerie)),
-                kvCard('Justificatifs Archivés', `${c.justificatifs_archives} / ${c.nb_operations_annee} op.`),
-            ].join('');
-
-            const ds = d.section_d_sentax;
-            document.getElementById('dSentaxBox').innerHTML =
-                kvCard('Identifiant Contribuable SENTAX', ds.identifiant_contribuable || 'Non renseigné') +
-                (ds.echeances_cles || []).map(ec => `<div class="flex justify-between p-2 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]"><strong>${ec.echeance}</strong><span>${ec.objet}</span></div>`).join('');
-
-            const e = d.section_e_sen_etafi;
-            const cr = e.compte_resultat_smt;
-            const bil = e.bilan_simplifie;
-            document.getElementById('eSenEtafiBox').innerHTML = `
-                <div class="grid grid-cols-3 gap-2">
-                    ${kvCard('Recettes', fmtF(cr.recettes), 'text-emerald-700')}
-                    ${kvCard('Dépenses', fmtF(cr.depenses), 'text-rose-700')}
-                    ${kvCard('Résultat Net SMT', fmtF(cr.resultat_net), cr.resultat_net >= 0 ? 'text-emerald-700' : 'text-rose-700')}
-                </div>
-                <div class="grid grid-cols-2 gap-2">
-                    ${kvCard('Actif (Immo + Stock + 411 + Tréso)', fmtF(bil.actif_immobilisations + bil.actif_stocks + bil.actif_creances_411 + bil.actif_tresorerie))}
-                    ${kvCard('Dettes Fournisseurs (401)', fmtF(bil.passif_dettes_401))}
-                </div>
-                <div class="overflow-x-auto max-h-44 border border-[#e5e7eb] rounded-xl">
-                    <table class="w-full text-left text-[11px]">
-                        <thead class="bg-[#2b1b0e] text-white"><tr><th class="p-2">Compte</th><th class="p-2 text-right">Débit</th><th class="p-2 text-right">Crédit</th></tr></thead>
-                        <tbody class="divide-y divide-[#f1f5f9]">
-                            ${(e.balance_comptable || []).map(b => `<tr><td class="p-2 font-bold">${b.compte}</td><td class="p-2 text-right">${fmtF(b.debit)}</td><td class="p-2 text-right">${fmtF(b.credit)}</td></tr>`).join('') || '<tr><td colspan="3" class="p-2 text-center text-[#5f5b5d]">Aucune écriture sur cet exercice</td></tr>'}
-                        </tbody>
-                    </table>
-                </div>`;
-            await chargerCourriersAdmin();
+            } finally { btnG.disabled = false; btnS.disabled = false; }
         }
 
         async function chargerCourriersAdmin() {
-            const ph = document.getElementById('selEntreprise').value;
-            const box = document.getElementById('courriersListAdmin');
+            const ph = document.getElementById('selEntreprise').value, box = document.getElementById('courriersListAdmin');
             if (!ph || !box) return;
             const r = await fetch(`/api/admin/courriers?phone=${encodeURIComponent(ph)}`);
             if (!r.ok) return;
             const d = await r.json();
-            const items = d.items || [];
-            box.innerHTML = items.length ? items.map(it => {
-                const isOut = it.direction === 'TO_PME';
-                return `<div class="p-2.5 rounded-xl border border-[#e5e7eb] ${isOut ? 'bg-white' : 'bg-[#fff7ed]'} flex items-center justify-between gap-2">
-                    <div class="min-w-0">
-                        <div class="font-black text-[#110f10] truncate">${isOut ? '📤 Envoyé à la PME' : '📥 Reçu de la PME'} • ${it.titre}</div>
-                        <div class="text-[11px] text-[#5f5b5d] truncate">${it.message || ''} (${(it.created_at || '').slice(0, 10)})</div>
-                    </div>
-                    ${it.file_url ? `<a href="${it.file_url}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#110f10] text-white text-[10.5px] font-bold shrink-0">Ouvrir</a>` : ''}
-                </div>`;
-            }).join('') : '<div class="text-[#5f5b5d] py-4 text-center">Aucun courrier échangé pour le moment.</div>';
+            box.innerHTML = (d.items || []).map(it => `<div class="p-2.5 rounded-xl border border-[#e5e7eb] ${it.direction === 'TO_PME' ? 'bg-white' : 'bg-[#fff7ed]'} flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-black truncate">${it.direction === 'TO_PME' ? '📤 Envoyé' : '📥 Reçu PME'} • ${it.titre}</div><div class="text-[11px] text-[#5f5b5d] truncate">${it.message || ''} (${(it.created_at || '').slice(0, 10)})</div></div>${it.file_url ? `<a href="${it.file_url}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white text-[10.5px] font-bold shrink-0">Ouvrir</a>` : ''}</div>`).join('') || '<div class="text-[#5f5b5d] py-4 text-center">Aucun courrier.</div>';
         }
 
         async function envoyerCourrierPme(ev) {
             ev.preventDefault();
             const ph = document.getElementById('selEntreprise').value;
             if (!ph) return;
-            const btn = document.getElementById('btnSendCourrier');
-            const msg = document.getElementById('cSendMsg');
-            btn.disabled = true;
             const fd = new FormData();
-            fd.append('phone', ph);
-            fd.append('titre', document.getElementById('cTitre').value);
-            fd.append('message', document.getElementById('cMsg').value);
-            const fEl = document.getElementById('cFile');
-            if (fEl && fEl.files && fEl.files[0]) fd.append('file', fEl.files[0]);
+            fd.append('phone', ph); fd.append('titre', document.getElementById('cTitre').value); fd.append('message', document.getElementById('cMsg').value);
+            const fEl = document.getElementById('cFile'); if (fEl?.files?.[0]) fd.append('file', fEl.files[0]);
             const r = await fetch('/api/admin/courriers/envoyer', { method: 'POST', body: fd });
-            btn.disabled = false;
-            if (r.ok) {
-                document.getElementById('cTitre').value = '';
-                document.getElementById('cMsg').value = '';
-                if (fEl) fEl.value = '';
-                msg.textContent = 'Courrier envoyé directement sur l’interface Growth PME !';
-                msg.classList.remove('hidden');
-                await chargerCourriersAdmin();
-            }
+            if (r.ok) { document.getElementById('cTitre').value = ''; document.getElementById('cMsg').value = ''; if (fEl) fEl.value = ''; document.getElementById('cSendMsg').textContent = 'Courrier envoyé !'; document.getElementById('cSendMsg').classList.remove('hidden'); await chargerCourriersAdmin(); }
         }
 
         async function sauverMetaFiscale() {
             const ph = document.getElementById('selEntreprise').value;
             if (!ph) return;
             const r = await fetch('/api/admin/dossier-fiscal/meta', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    phone: ph,
-                    regime_fiscal: document.getElementById('fRegime').value,
-                    systeme_comptable: document.getElementById('fSysteme').value,
-                    centre_fiscal: document.getElementById('fCentre').value,
-                    adresse_fiscale: document.getElementById('fAdresse').value,
-                    compte_contribuable_sentax: document.getElementById('fSentaxId').value,
-                    cgu_impot_du_fcfa: Number(document.getElementById('fCguImpot').value || 0),
+                    phone: ph, annee: Number(document.getElementById('selAnnee').value || 2026),
+                    regime_fiscal: document.getElementById('fRegime').value, systeme_comptable: document.getElementById('fSysteme').value,
+                    centre_fiscal: document.getElementById('fCentre').value, adresse_fiscale: document.getElementById('fAdresse').value,
+                    compte_contribuable_sentax: document.getElementById('fSentaxId').value, cgu_impot_du_fcfa: Number(document.getElementById('fCguImpot').value || 0),
                     situation_fiscale: document.getElementById('fSituation').value,
-                })
+                }),
             });
-            const msg = document.getElementById('metaSaveMsg');
-            if (r.ok) {
-                msg.textContent = 'Fiche fiscale enregistrée et recalculée.';
-                msg.classList.remove('hidden');
-                await chargerDossier();
-            }
-        }
-
-        function exporterJson() {
-            if (!_lastDossier) return;
-            const blob = new Blob([JSON.stringify(_lastDossier, null, 2)], { type: 'application/json' });
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = `Dossier_Fiscal_${_lastDossier.annee}.json`;
-            a.click();
+            if (r.ok) { const msg = document.getElementById('metaSaveMsg'); msg.textContent = 'Fiche fiscale enregistrée et journalisée.'; msg.classList.remove('hidden'); await chargerDossier(); }
         }
 
         initEntreprises();
         chargerDossiersCampagne();
+        chargerReferentiel();
     </script>
 </body>
 </html>

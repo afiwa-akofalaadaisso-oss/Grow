@@ -11496,30 +11496,80 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
     immos_reg = list(ob.get("immobilisations_registre") or [])
     val_immo_brut = sum(int(round(float(im.get("valeur_fcfa") or 0))) for im in immos_reg if isinstance(im, dict)) or immo_2xx
 
+    from chat_grow.referentiel_reglementaire import (
+        REFERENTIEL_VERSION,
+        controler_eligibilite_smt,
+        executer_controles_conformite,
+        regle_syscohada_pour_compte,
+    )
+
     f_meta = ob.get("fiscal_meta_interne") if isinstance(ob.get("fiscal_meta_interne"), dict) else {}
+    secteur_ent = ent.get("secteur_activite") or ob.get("activite_principale") or "Commerce / Services"
+    eligibilite_smt = controler_eligibilite_smt(secteur_ent, recettes_701)
     regime_fiscal = f_meta.get("regime_fiscal") or ("CGU" if recettes_701 <= 50_000_000 else "REEL_SIMPLIFIE")
-    systeme_comptable = f_meta.get("systeme_comptable") or ("SMT" if recettes_701 <= 50_000_000 else "NORMAL")
+    systeme_comptable = f_meta.get("systeme_comptable") or eligibilite_smt["systeme_recommande"]
     cgu_impot_du = int(f_meta.get("cgu_impot_du_fcfa") or 0)
+
+    ident_obj = {
+        "ninea": ent.get("ninea") or ob.get("ninea") or "",
+        "rccm": ob.get("rccm") or "",
+        "nom_entreprise": ent.get("nom_entreprise") or ob.get("nom_entreprise") or "",
+        "regime_fiscal": regime_fiscal,
+        "systeme_comptable": systeme_comptable,
+        "centre_fiscal": f_meta.get("centre_fiscal") or "À confirmer (DGID)",
+        "activite": secteur_ent,
+        "adresse_fiscale": f_meta.get("adresse_fiscale") or ob.get("adresse_siege") or "",
+        "compte_contribuable_sentax": f_meta.get("compte_contribuable_sentax") or "",
+        "obligations_fiscales": f_meta.get("obligations_fiscales") or (["CGU (Contribution Globale Unique)"] if regime_fiscal == "CGU" else ["IS / IR", "TVA", "Patente"]),
+        "historique_fiscal": f_meta.get("historique_fiscal") or "",
+        "situation_fiscale": f_meta.get("situation_fiscale") or "À jour / En préparation",
+        "ca_annuel_fcfa": recettes_701,
+        "ca_mensuel_moyen_fcfa": recettes_701 // 12,
+    }
+    controles = executer_controles_conformite(ident_obj, txs_yr, cgu_impot_du, eligibilite_smt)
+
+    tracabilite_ops = []
+    for t in (txs_yr or [])[:100]:
+        cpt_t = str(t.get("compte_syscohada") or "")
+        flux_t = str(t.get("type_flux") or "")
+        reg_t = regle_syscohada_pour_compte(cpt_t, flux_t)
+        tracabilite_ops.append({
+            "id": str(t.get("id") or ""),
+            "date": str(t.get("date_operation") or t.get("created_at") or "")[:10],
+            "libelle": str(t.get("libelle") or "Opération"),
+            "montant_fcfa": int(round(float(t.get("montant_fcfa") or 0))),
+            "source_paiement": str(t.get("source_paiement") or "ESPECES"),
+            "justificatif_url": str(t.get("justificatif_url") or ""),
+            "classement": reg_t["classement"],
+            "regle_appliquee": reg_t["regle"],
+        })
+
+    from chat_grow.database import get_sqlite_conn
+    val_row = {"statut": "PROPOSE", "valide_par": "", "commentaire": "", "updated_at": ""}
+    audit_rows = []
+    conn_a = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn_a)
+        cur_a = conn_a.cursor()
+        cur_a.execute("SELECT statut, valide_par, commentaire, updated_at FROM validations_fiscales_pme WHERE phone = ? AND annee = ?", (clean_p, yr))
+        vr = cur_a.fetchone()
+        if vr:
+            val_row = dict(vr)
+        cur_a.execute("SELECT id, utilisateur, action, entite, valeur_avant, valeur_apres, regle_code, created_at FROM audit_journal_immuable WHERE phone = ? ORDER BY created_at DESC LIMIT 50", (clean_p,))
+        audit_rows = [dict(r) for r in cur_a.fetchall()]
+    finally:
+        conn_a.close()
 
     return JSONResponse({
         "status": "ok",
         "annee": yr,
-        "section_a_identification": {
-            "ninea": ent.get("ninea") or ob.get("ninea") or "",
-            "rccm": ob.get("rccm") or "",
-            "nom_entreprise": ent.get("nom_entreprise") or ob.get("nom_entreprise") or "",
-            "regime_fiscal": regime_fiscal,
-            "systeme_comptable": systeme_comptable,
-            "centre_fiscal": f_meta.get("centre_fiscal") or "À confirmer (DGID)",
-            "activite": ent.get("secteur_activite") or ob.get("activite_principale") or "Commerce / Services",
-            "adresse_fiscale": f_meta.get("adresse_fiscale") or ob.get("adresse_siege") or "",
-            "compte_contribuable_sentax": f_meta.get("compte_contribuable_sentax") or "",
-            "obligations_fiscales": f_meta.get("obligations_fiscales") or (["CGU (Contribution Globale Unique)"] if regime_fiscal == "CGU" else ["IS / IR", "TVA", "Patente"]),
-            "historique_fiscal": f_meta.get("historique_fiscal") or "",
-            "situation_fiscale": f_meta.get("situation_fiscale") or "À jour / En préparation",
-            "ca_annuel_fcfa": recettes_701,
-            "ca_mensuel_moyen_fcfa": recettes_701 // 12,
-        },
+        "referentiel_version": REFERENTIEL_VERSION,
+        "eligibilite_smt": eligibilite_smt,
+        "controles": controles,
+        "validation": val_row,
+        "tracabilite_operations": tracabilite_ops,
+        "audit_journal": audit_rows,
+        "section_a_identification": ident_obj,
         "section_b_cgu": {
             "exercice_comptable": yr,
             "debut_exercice": f"01/01/{yr}",
@@ -11610,8 +11660,93 @@ async def api_admin_dossier_fiscal_meta(request: Request, payload: Dict[str, Any
         "historique_fiscal": str(payload.get("historique_fiscal") or "").strip(),
         "situation_fiscale": str(payload.get("situation_fiscale") or "").strip(),
     }
+    ob_prev = get_onboarding_state(clean_p, False) or {}
+    meta_prev = ob_prev.get("fiscal_meta_interne") if isinstance(ob_prev.get("fiscal_meta_interne"), dict) else {}
     update_onboarding_state(clean_p, "fiscal_meta_interne", meta_clean)
+    _log_audit_immuable(
+        clean_p,
+        int(payload.get("annee") or datetime.now().year),
+        str(payload.get("utilisateur") or "AUTOENGINE_ADMIN"),
+        "MAJ_FICHE_FISCALE",
+        "fiscal_meta_interne",
+        json.dumps(meta_prev, ensure_ascii=False),
+        json.dumps(meta_clean, ensure_ascii=False),
+        "CGI_SN_ART143_145_CGU",
+    )
     return {"status": "ok", "fiscal_meta_interne": meta_clean}
+
+
+@app.get("/api/admin/referentiel")
+async def api_admin_referentiel(request: Request):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    from chat_grow.referentiel_reglementaire import REFERENTIEL_VERSION, SEUILS_SMT_AUDCIF_ART13, REFERENTIEL_TEXTES
+    return JSONResponse({
+        "status": "ok",
+        "version": REFERENTIEL_VERSION,
+        "seuils_smt": SEUILS_SMT_AUDCIF_ART13,
+        "textes": REFERENTIEL_TEXTES,
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/admin/dossier-fiscal/valider")
+async def api_admin_dossier_fiscal_valider(request: Request, payload: Dict[str, Any]):
+    """Workflow humain de validation : PROPOSE -> EN_ATTENTE -> APPROUVE avec trace immuable."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    yr = int(payload.get("annee") or datetime.now().year)
+    statut = str(payload.get("statut") or "APPROUVE").upper().strip()
+    if statut not in ("PROPOSE", "EN_ATTENTE", "APPROUVE"):
+        raise HTTPException(status_code=400, detail="Statut invalide (PROPOSE, EN_ATTENTE ou APPROUVE).")
+    valide_par = str(payload.get("valide_par") or "Responsable AUTOENGINE").strip()[:100]
+    commentaire = str(payload.get("commentaire") or "").strip()[:400]
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="Entreprise requise.")
+    now_iso = datetime.utcnow().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    avant = "PROPOSE"
+    try:
+        _ensure_courriers_table(conn)
+        cur = conn.cursor()
+        cur.execute("SELECT statut FROM validations_fiscales_pme WHERE phone = ? AND annee = ?", (clean_p, yr))
+        r_prev = cur.fetchone()
+        if r_prev:
+            avant = r_prev[0]
+        conn.execute(
+            """
+            INSERT INTO validations_fiscales_pme (phone, annee, statut, valide_par, commentaire, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(phone, annee) DO UPDATE SET
+                statut=excluded.statut, valide_par=excluded.valide_par, commentaire=excluded.commentaire, updated_at=excluded.updated_at
+            """,
+            (clean_p, yr, statut, valide_par, commentaire, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _log_audit_immuable(clean_p, yr, valide_par, f"VALIDATION_{statut}", f"dossier_{yr}", avant, statut, "SYSCOHADA_AUDCIF_2017")
+    return {"status": "ok", "validation": {"statut": statut, "valide_par": valide_par, "commentaire": commentaire, "updated_at": now_iso}}
+
+
+@app.get("/api/admin/audit-journal")
+async def api_admin_audit_journal(request: Request, phone: str = ""):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        cur = conn.cursor()
+        if clean_p:
+            cur.execute("SELECT * FROM audit_journal_immuable WHERE phone = ? ORDER BY created_at DESC LIMIT 100", (clean_p,))
+        else:
+            cur.execute("SELECT * FROM audit_journal_immuable ORDER BY created_at DESC LIMIT 100")
+        return JSONResponse({"status": "ok", "items": [dict(r) for r in cur.fetchall()]}, headers=_NO_STORE_HEADERS)
+    finally:
+        conn.close()
 
 
 _COURRIER_ALLOWED_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".xls", ".docx", ".txt"}
@@ -11645,6 +11780,72 @@ def _ensure_courriers_table(conn):
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS audit_journal_immuable (
+            id TEXT PRIMARY KEY,
+            phone TEXT NOT NULL,
+            exercice INTEGER NOT NULL,
+            utilisateur TEXT NOT NULL,
+            action TEXT NOT NULL,
+            entite TEXT NOT NULL,
+            valeur_avant TEXT DEFAULT '',
+            valeur_apres TEXT DEFAULT '',
+            regle_code TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS validations_fiscales_pme (
+            phone TEXT NOT NULL,
+            annee INTEGER NOT NULL,
+            statut TEXT NOT NULL,
+            valide_par TEXT DEFAULT '',
+            commentaire TEXT DEFAULT '',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (phone, annee)
+        )
+        """
+    )
+
+
+def _log_audit_immuable(
+    phone: str,
+    exercice: int,
+    utilisateur: str,
+    action: str,
+    entite: str,
+    valeur_avant: str,
+    valeur_apres: str,
+    regle_code: str = "",
+) -> None:
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        conn.execute(
+            """
+            INSERT INTO audit_journal_immuable (id, phone, exercice, utilisateur, action, entite, valeur_avant, valeur_apres, regle_code, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                f"aud_{uuid.uuid4().hex[:12]}",
+                phone,
+                int(exercice or 0),
+                utilisateur[:100],
+                action[:80],
+                entite[:80],
+                str(valeur_avant or "")[:1500],
+                str(valeur_apres or "")[:1500],
+                regle_code[:60],
+                datetime.utcnow().isoformat(),
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
     for col_sql in (
         "ALTER TABLE courriers_fiscaux_pme ADD COLUMN dossier_nom TEXT DEFAULT ''",
         "ALTER TABLE courriers_fiscaux_pme ADD COLUMN periode TEXT DEFAULT ''",
