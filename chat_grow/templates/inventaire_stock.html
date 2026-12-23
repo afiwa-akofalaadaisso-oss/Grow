@@ -372,6 +372,29 @@
         html.growth-dark #stockStickyToolbar {
             background: #18181b !important;
         }
+        .stock-card-head {
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: linear-gradient(135deg, #2b1b0e 0%, #432a14 55%, #5b391b 100%);
+            padding: 11px 14px 20px;
+            color: #ffffff;
+        }
+        .stock-card-head-wave {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .stock-card-head > *:not(.stock-card-head-wave) {
+            position: relative;
+            z-index: 1;
+        }
         #stockStickyToolbar {
             top: 0;
         }
@@ -679,7 +702,8 @@
                     <table class="w-full text-left border-collapse block md:table md:min-w-[860px]">
                         <thead class="hidden md:table-header-group">
                             <tr
-                                class="bg-[#110f10] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
+                                style="background: linear-gradient(135deg, #2b1b0e 0%, #432a14 55%, #5b391b 100%);"
+                                class="border-b border-[#432a14] text-[11px] font-extrabold uppercase tracking-wider text-white">
                                 <th class="py-3 px-3 min-w-[235px] whitespace-nowrap">Produit / Article</th>
                                 <th class="py-3 px-2 w-32 whitespace-nowrap">Catégorie</th>
                                 <th class="py-3 px-2 w-24 whitespace-nowrap">Quantité</th>
@@ -731,7 +755,8 @@
                     <table class="w-full text-left border-collapse block md:table md:min-w-[700px]">
                         <thead class="hidden md:table-header-group">
                             <tr
-                                class="bg-[#110f10] border-b border-[#262224] text-[11px] font-extrabold uppercase tracking-wider text-white">
+                                style="background: linear-gradient(135deg, #2b1b0e 0%, #432a14 55%, #5b391b 100%);"
+                                class="border-b border-[#432a14] text-[11px] font-extrabold uppercase tracking-wider text-white">
                                 <th class="py-2.5 px-3">Date</th>
                                 <th class="py-2.5 px-3">Type</th>
                                 <th class="py-2.5 px-3">Produit</th>
@@ -1966,38 +1991,91 @@
                 const mobHideCls = isMobOpen ? '' : 'hidden md:table-cell';
 
                 const rowBgCls = isInv
-                    ? 'row-invalid bg-white border border-rose-300 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-0 md:border-b md:border-[#e5e7eb] md:p-0'
-                    : (alertSt === 'RUPTURE'
-                        ? 'bg-white hover:bg-white border border-[#e5e7eb] border-l-4 border-l-rose-500 rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:border-b md:border-b-[#e5e7eb] md:p-0 md:hover:bg-white'
-                        : (alertSt === 'FAIBLE'
-                            ? 'bg-white hover:bg-white border border-[#e5e7eb] border-l-4 border-l-[#c2410c] rounded-2xl p-2.5 sm:p-3 md:rounded-none md:border-y-0 md:border-r-0 md:border-b md:border-b-[#e5e7eb] md:p-0 md:hover:bg-white'
-                            : 'bg-white hover:bg-white border border-[#e5e7eb] rounded-2xl p-2.5 sm:p-3 shadow-[0_4px_14px_rgba(17,15,16,0.05)] md:shadow-none md:rounded-none md:border-0 md:border-b md:border-[#e5e7eb] md:p-0 md:hover:bg-white'));
+                    ? 'row-invalid bg-white border border-rose-300 rounded-[22px] p-2.5 sm:p-3 md:rounded-none md:border-0 md:border-b md:border-[#e5e7eb] md:p-0'
+                    : (isMobOpen
+                        ? 'bg-white border border-[#e5e7eb] rounded-[22px] p-2.5 sm:p-3 shadow-[0_8px_24px_rgba(61,30,4,0.08)] md:shadow-none md:rounded-none md:border-0 md:border-b md:border-[#e5e7eb] md:p-0'
+                        : 'bg-white border border-[#e5e7eb] rounded-[22px] overflow-hidden p-0 shadow-[0_8px_24px_rgba(61,30,4,0.08)] md:shadow-none md:rounded-none md:border-0 md:border-b md:border-[#e5e7eb] md:p-0');
                 const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#ea580c] !text-[#9a3412] !bg-[#fff7ed]/70' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
-                    ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9.5px] font-extrabold mt-1">Rupture</span>`
-                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded-full bg-[#ffedd5] text-[#9a3412] text-[9.5px] font-extrabold mt-1">Stock faible</span>` : '');
-                const pillColor = alertSt === 'RUPTURE' ? 'bg-rose-500 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#ea580c] text-white' : 'bg-[#c2410c] border border-[#9a3412] text-white');
+                    ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold">Rupture</span>`
+                    : (alertSt === 'FAIBLE' ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-[#ea580c] text-white text-[10px] font-extrabold">Faible</span>` : '');
+                const headPillBg = alertSt === 'RUPTURE' ? 'bg-rose-500/90 text-white' : (alertSt === 'FAIBLE' ? 'bg-[#ea580c]/90 text-white' : 'bg-white/15 border border-white/25 text-white');
+                const margePct = (pv !== null && pa !== null && pv > 0) ? Math.max(0, Math.min(100, Math.round(((pv - pa) / pv) * 100))) : 0;
+                const valTotalNum = (q !== null && pa !== null) ? Math.round(q * pa) : null;
 
                 const customAttrsHtml = '';
 
                 html += `
                 <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 sm:gap-2 md:gap-0 md:table-row items-start md:items-center ${rowBgCls}">
-                    <!-- Carte compacte mobile style blanc crème (cachée sur desktop md:hidden et quand ouverte) -->
-                    <td class="col-span-12 ${isMobOpen ? 'hidden' : 'md:hidden'}">
-                        <div class="flex items-center justify-between gap-2.5">
-                            <div class="min-w-0 cursor-pointer flex-1" onclick="toggleMobileRowExpand(${idx})">
-                                <div class="text-xs font-extrabold text-[#110f10] truncate">${_stockProductEmoji(r.produit)} ${esc(r.produit || ('Produit #' + (idx + 1)))}</div>
-                                <div id="mobSummary_${idx}" class="text-[11px] text-[#5f5b5d] truncate">${q ?? 0} ${esc(uCur)} en stock${pa !== null ? ' &bull; ' + fmtFcfa(pa) : ''}</div>
-                                <div class="flex flex-wrap items-center gap-1">${alertBadgeHtml}${detailHint}</div>
+                    <!-- Carte mobile style Espresso + Vague (identique aux Carnets) -->
+                    <td class="col-span-12 ${isMobOpen ? 'hidden' : 'md:hidden'} p-0">
+                        <div class="stock-card-head cursor-pointer" onclick="toggleMobileRowExpand(${idx})">
+                            <svg class="stock-card-head-wave" viewBox="0 0 360 110" preserveAspectRatio="none" aria-hidden="true">
+                                <path d="M120 110 C190 55, 250 15, 360 0 L360 110 Z" fill="rgba(255,255,255,0.09)"/>
+                                <path d="M180 110 C245 78, 300 68, 360 80 L360 110 Z" fill="rgba(255,255,255,0.14)"/>
+                            </svg>
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-[34px] h-[34px] rounded-[10px] bg-white text-[#4b2f17] font-black text-sm flex items-center justify-center shrink-0 shadow-xs">
+                                    ${_stockProductEmoji(r.produit)}
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-[14px] font-black text-white leading-tight truncate">${esc(r.produit || ('Produit #' + (idx + 1)))}</div>
+                                    <div class="text-[11px] font-semibold text-white/80 truncate">${esc(r.categorie || 'Stock')} &bull; ${esc(uCur)}</div>
+                                </div>
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
-                                <button type="button" onclick="event.stopPropagation(); ecouterProduitStock(${idx}, this)" class="w-7 h-7 rounded-lg bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] flex items-center justify-center cursor-pointer active:scale-95 transition" title="Écouter ce produit">
-                                    <i class="fa-solid fa-volume-high text-[11px]"></i>
-                                </button>
-                                <span class="px-2 py-0.5 rounded-full ${pillColor} text-[11px] font-black">${q ?? 0}</span>
-                                <button type="button" onclick="toggleMobileRowExpand(${idx})" class="w-7 h-7 rounded-lg hover:bg-[#fff7ed] text-[#5f5b5d] flex items-center justify-center cursor-pointer" title="Modifier cette ligne">
-                                    <i class="fa-solid fa-ellipsis-vertical text-xs"></i>
-                                </button>
+                                ${alertBadgeHtml}
+                                <span class="px-2.5 py-1 rounded-full ${headPillBg} text-[11px] font-extrabold whitespace-nowrap">${q ?? 0} ${esc(uCur)}</span>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-t-[16px] -mt-[11px] px-3.5 pt-2.5 pb-3 relative z-[2] flex flex-col gap-2">
+                            <div class="grid grid-cols-3 gap-2 items-center">
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="w-7 h-7 rounded-full bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-[11px]">
+                                        <i class="fa-solid fa-tag"></i>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-[#64748b]">Achat</div>
+                                        <div class="text-xs font-black text-[#110f10] truncate">${pa !== null ? fmtFcfa(pa) : '—'}</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="w-7 h-7 rounded-full bg-[#dcfce7] text-[#16a34a] flex items-center justify-center shrink-0 text-[11px]">
+                                        <i class="fa-solid fa-arrow-trend-up"></i>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-[#64748b]">Vente</div>
+                                        <div class="text-xs font-black text-[#16a34a] truncate">${pv !== null ? fmtFcfa(pv) : '—'}</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2 min-w-0">
+                                    <span class="w-7 h-7 rounded-full bg-[#ffedd5] text-[#9a3412] flex items-center justify-center shrink-0 text-[11px]">
+                                        <i class="fa-solid fa-coins"></i>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-[#64748b]">Valeur</div>
+                                        <div class="text-xs font-black text-[#9a3412] truncate" id="mobSummary_${idx}">${valTotalNum !== null ? fmtFcfa(valTotalNum) : '—'}</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="w-full h-[5px] rounded-full bg-[#e5e7eb] overflow-hidden">
+                                <div class="h-full rounded-full bg-[#432a14]" style="width:${margePct}%;"></div>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2 pt-0.5">
+                                <div class="text-[11px] font-semibold text-[#5f5b5d] truncate">${detailHint || (`Marge : ${margePct}%`)}</div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <button type="button" onclick="event.stopPropagation(); ecouterProduitStock(${idx}, this)"
+                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5ede4] hover:bg-[#ebdccb] text-[#110f10] text-[11px] font-extrabold cursor-pointer transition">
+                                        <i class="fa-solid fa-volume-high text-[#432a14]"></i> <span>Écouter</span>
+                                    </button>
+                                    <button type="button" onclick="toggleMobileRowExpand(${idx})"
+                                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold cursor-pointer transition">
+                                        <i class="fa-solid fa-pen"></i> <span>Modifier</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </td>
@@ -2782,6 +2860,29 @@
             box-shadow: 0 24px 60px rgba(17, 15, 16, 0.36), 0 0 0 4px #ea580c !important;
             transform: scale(1.02);
             transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease !important;
+        }
+        .stock-card-head {
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            background: linear-gradient(135deg, #2b1b0e 0%, #432a14 55%, #5b391b 100%);
+            padding: 11px 14px 20px;
+            color: #ffffff;
+        }
+        .stock-card-head-wave {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 0;
+        }
+        .stock-card-head > *:not(.stock-card-head-wave) {
+            position: relative;
+            z-index: 1;
         }
         #stockStickyToolbar {
             top: 0;
