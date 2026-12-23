@@ -400,10 +400,12 @@
         }
         body.is-embedded #stockStickyToolbar {
             top: calc(50px + env(safe-area-inset-top, 0px));
+            box-shadow: 0 -80px 0 0 #ffffff;
         }
         @media (min-width: 640px) {
             body.is-embedded #stockStickyToolbar {
                 top: calc(60px + env(safe-area-inset-top, 0px));
+                box-shadow: 0 -80px 0 0 #ffffff;
             }
         }
     </style>
@@ -585,7 +587,7 @@
 
             <!-- BARRE D'OUTILS ÉPURÉE FIXÉE AU SOMMET AU SCROLL -->
             <section id="stockStickyToolbar"
-                class="sticky z-20 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-1 pb-2 bg-white border-0 shadow-none space-y-2 sm:space-y-2.5">
+                class="sticky z-30 -mx-3.5 px-3.5 sm:-mx-6 sm:px-6 pt-1 pb-2 bg-white border-0 space-y-2 sm:space-y-2.5">
                 <input type="hidden" id="operationTypeSelect" value="INITIAL">
 
                 <!-- Recherche + Actions (sur une même ligne sur ordinateur, façon Carnets) -->
@@ -2889,10 +2891,12 @@
         }
         body.is-embedded #stockStickyToolbar {
             top: calc(50px + env(safe-area-inset-top, 0px));
+            box-shadow: 0 -80px 0 0 #ffffff;
         }
         @media (min-width: 640px) {
             body.is-embedded #stockStickyToolbar {
                 top: calc(60px + env(safe-area-inset-top, 0px));
+                box-shadow: 0 -80px 0 0 #ffffff;
             }
         }
     </style>
