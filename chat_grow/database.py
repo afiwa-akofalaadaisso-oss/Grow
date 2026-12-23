@@ -401,6 +401,25 @@ def init_local_sqlite():
     """)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_pdocs_sha ON preuves_documents(hash_sha256)")
     cur.execute("CREATE INDEX IF NOT EXISTS idx_pdocs_ent ON preuves_documents(entreprise_id)")
+    cols_pdocs = {r[1] for r in cur.execute("PRAGMA table_info(preuves_documents)").fetchall()}
+    for _col_name, _col_def in (
+        ("piece_id", "TEXT DEFAULT ''"),
+        ("storage_bucket", "TEXT DEFAULT ''"),
+        ("storage_path", "TEXT DEFAULT ''"),
+        ("mime_type", "TEXT DEFAULT ''"),
+        ("file_size", "INTEGER DEFAULT 0"),
+        ("file_sha256", "TEXT DEFAULT ''"),
+        ("storage_status", "TEXT DEFAULT 'LEGACY_PUBLIC'"),
+        ("legacy_url_backup", "TEXT DEFAULT ''"),
+    ):
+        if _col_name not in cols_pdocs:
+            try:
+                cur.execute(f"ALTER TABLE preuves_documents ADD COLUMN {_col_name} {_col_def}")
+            except Exception:
+                pass
+    cur.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_pdocs_piece_id ON preuves_documents(piece_id) WHERE piece_id <> ''")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_pdocs_storage_loc ON preuves_documents(storage_bucket, storage_path) WHERE storage_path <> ''")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_pdocs_ent_status ON preuves_documents(entreprise_id, storage_status)")
 
     cur.execute("""
     CREATE TABLE IF NOT EXISTS transactions (

@@ -5470,6 +5470,245 @@ def _validate_justificatif_bytes(filename: str, raw_bytes: bytes, declared_mime:
     return ext, real_mime, hashlib.sha256(raw_bytes).hexdigest()
 
 
+_PIECES_BUCKET_NAME = "pieces-privees"
+_PIECES_PRIVATE_DIR = os.path.join(BASE_DIR, "private_storage", "pieces")
+_PIECES_ALLOWED_CATEGORIES = {"kyc", "docs_etat", "releves", "justificatifs", "patrimoine", "tableaux_hd"}
+_PIECES_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{8,64}$")
+
+
+def _store_piece_private_bytes(
+    raw_bytes: bytes,
+    filename: str,
+    mime_type: str,
+    entreprise_id: str,
+    categorie: str,
+    piece_id: str = "",
+    expected_sha256: str = "",
+) -> Dict[str, Any]:
+    """Stocke une pièce sensible dans le bucket privé `pieces-privees` (sans get_public_url) avec vérification SHA-256 et fallback privé hors /static."""
+    cat = str(categorie or "").strip().lower()
+    if cat not in _PIECES_ALLOWED_CATEGORIES:
+        raise HTTPException(status_code=400, detail="Catégorie de pièce non autorisée.")
+
+    owner_raw = str(entreprise_id or "").strip()
+    if not owner_raw or "/" in owner_raw or "\\" in owner_raw or ".." in owner_raw:
+        raise HTTPException(status_code=400, detail="Identifiant d'entreprise invalide.")
+    owner_seg = re.sub(r"[^a-zA-Z0-9_-]", "", owner_raw)
+    if not owner_seg:
+        raise HTTPException(status_code=400, detail="Identifiant d'entreprise invalide.")
+
+    ext, real_mime, computed_sha = _validate_justificatif_bytes(filename, raw_bytes, mime_type)
+    if expected_sha256 and str(expected_sha256).strip().lower() != computed_sha:
+        raise HTTPException(status_code=400, detail="Empreinte SHA-256 incohérente avec le fichier.")
+
+    pid = str(piece_id or f"pc_{uuid.uuid4().hex[:12]}").strip()
+    if not _PIECES_ID_RE.match(pid):
+        raise HTTPException(status_code=400, detail="Identifiant de pièce invalide.")
+
+    rand_hex = uuid.uuid4().hex[:12]
+    storage_path = f"{owner_seg}/{cat}/{pid}_{rand_hex}{ext}"
+
+    sp = get_supabase()
+    storage_bucket = "local_private"
+    storage_status = "LOCAL_PRIVATE_FALLBACK"
+    storage_cloud_ok = False
+
+    if sp:
+        try:
+            sp.storage.from_(_PIECES_BUCKET_NAME).upload(
+                path=storage_path,
+                file=raw_bytes,
+                file_options={"content-type": real_mime, "upsert": "false"},
+            )
+            dl_verify = sp.storage.from_(_PIECES_BUCKET_NAME).download(storage_path)
+            if not isinstance(dl_verify, (bytes, bytearray)):
+                raise RuntimeError("Vérification post-upload non confirmée")
+            dl_bytes = bytes(dl_verify)
+            if len(dl_bytes) != len(raw_bytes) or hashlib.sha256(dl_bytes).hexdigest() != computed_sha:
+                raise HTTPException(status_code=500, detail="Intégrité SHA-256 post-upload non confirmée.")
+            storage_bucket = _PIECES_BUCKET_NAME
+            storage_status = "PRIVATE_ACTIVE"
+            storage_cloud_ok = True
+        except HTTPException:
+            raise
+        except Exception as exc:
+            print(f"[STORAGE SYNC ERR] op=pieces-privees.upload type={type(exc).__name__}")
+
+    if not storage_cloud_ok:
+        local_dest = _safe_join_private(_PIECES_PRIVATE_DIR, owner_seg, cat, f"{pid}_{rand_hex}{ext}")
+        os.makedirs(os.path.dirname(local_dest), exist_ok=True)
+        with open(local_dest, "wb") as f_out:
+            f_out.write(raw_bytes)
+        with open(local_dest, "rb") as f_chk:
+            local_bytes = f_chk.read()
+        if len(local_bytes) != len(raw_bytes) or hashlib.sha256(local_bytes).hexdigest() != computed_sha:
+            raise HTTPException(status_code=500, detail="Intégrité SHA-256 du fallback local non confirmée.")
+
+    return {
+        "piece_id": pid,
+        "url_fichier": f"/api/pieces/{pid}/telecharger",
+        "storage_bucket": storage_bucket,
+        "storage_path": storage_path,
+        "mime_type": real_mime,
+        "file_size": len(raw_bytes),
+        "file_sha256": computed_sha,
+        "storage_status": storage_status,
+        "storage_cloud_ok": storage_cloud_ok,
+    }
+
+
+def _fetch_piece_record_by_id(piece_id: str) -> Optional[Dict[str, Any]]:
+    pid = str(piece_id or "").strip()
+    if not _PIECES_ID_RE.match(pid):
+        return None
+
+    row: Optional[Dict[str, Any]] = None
+    sp = get_supabase()
+    if sp:
+        try:
+            res = sp.table("preuves_numeriques").select("*").eq("piece_id", pid).limit(1).execute()
+            if res.data:
+                row = dict(res.data[0])
+        except Exception:
+            pass
+
+    if not row:
+        from chat_grow.database import get_sqlite_conn
+        conn = get_sqlite_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM preuves_documents WHERE piece_id = ? LIMIT 1", (pid,))
+            r = cur.fetchone()
+            if r:
+                row = dict(r)
+        finally:
+            conn.close()
+
+    if not row:
+        return None
+
+    st_status = str(row.get("storage_status") or "").strip()
+    st_bucket = str(row.get("storage_bucket") or "").strip()
+    st_path = str(row.get("storage_path") or "").strip()
+    if st_status not in ("PRIVATE_ACTIVE", "LOCAL_PRIVATE_FALLBACK"):
+        return None
+    if st_bucket not in (_PIECES_BUCKET_NAME, "local_private") or not st_path:
+        return None
+    return row
+
+
+def _resolve_piece_owner_phone(row: Dict[str, Any]) -> str:
+    ph = _normalize_pme_phone_digits(row.get("telephone_whatsapp") or "")
+    if ph:
+        return ph
+    ent_id = str(row.get("entreprise_id") or "").strip()
+    if not ent_id:
+        return ""
+    sp = get_supabase()
+    if sp:
+        try:
+            res = sp.table("entreprises").select("telephone_whatsapp").eq("id", ent_id).limit(1).execute()
+            if res.data:
+                ph_sp = _normalize_pme_phone_digits(res.data[0].get("telephone_whatsapp") or "")
+                if ph_sp:
+                    return ph_sp
+        except Exception:
+            pass
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT telephone_whatsapp FROM entreprises WHERE id = ? LIMIT 1", (ent_id,))
+        r = cur.fetchone()
+        if r:
+            return _normalize_pme_phone_digits(r[0] or "")
+    finally:
+        conn.close()
+    return ""
+
+
+def _read_piece_file_bytes(row: Dict[str, Any]) -> tuple:
+    storage_bucket = str(row.get("storage_bucket") or "").strip()
+    storage_path = str(row.get("storage_path") or "").strip()
+    if not storage_path or ".." in storage_path or "\\" in storage_path or storage_path.startswith("/"):
+        raise HTTPException(status_code=404, detail="Pièce introuvable.")
+
+    mime_type = str(row.get("mime_type") or "").strip() or "application/octet-stream"
+    raw_bytes: Optional[bytes] = None
+
+    if storage_bucket == _PIECES_BUCKET_NAME:
+        sp = get_supabase()
+        if sp:
+            try:
+                dl = sp.storage.from_(_PIECES_BUCKET_NAME).download(storage_path)
+                if isinstance(dl, (bytes, bytearray)):
+                    raw_bytes = bytes(dl)
+            except Exception as exc:
+                print(f"[STORAGE READ ERR] op=pieces-privees.download type={type(exc).__name__}")
+    elif storage_bucket == "local_private":
+        local_p = _safe_join_private(_PIECES_PRIVATE_DIR, *storage_path.split("/"))
+        if os.path.isfile(local_p):
+            with open(local_p, "rb") as f_in:
+                raw_bytes = f_in.read()
+
+    if raw_bytes is None:
+        raise HTTPException(status_code=404, detail="Pièce introuvable.")
+
+    expected_sha = str(row.get("file_sha256") or row.get("hash_sha256") or "").strip().lower()
+    actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+    if not expected_sha or actual_sha != expected_sha:
+        raise HTTPException(status_code=500, detail="Intégrité SHA-256 de la pièce invalide.")
+
+    ext = os.path.splitext(storage_path)[1].lower() or ".bin"
+    pid = str(row.get("piece_id") or "piece").strip()
+    safe_name = re.sub(r"[^a-zA-Z0-9_.-]", "_", f"{pid}{ext}")
+    return raw_bytes, mime_type, safe_name
+
+
+@app.get("/api/pieces/{piece_id}/telecharger")
+async def api_pieces_telecharger(request: Request, piece_id: str):
+    """Téléchargement protégé d'une pièce privée (PME propriétaire, Cabinet autorisé ou Admin)."""
+    is_admin = check_creator_access(request)
+    is_cab = False if is_admin else bool(_verify_cabinet_session_for_phone(request, ""))
+    auth_phone = None
+    if not is_admin and not is_cab:
+        tok = _extract_pme_token_from_request(request)
+        auth_phone = getattr(request.state, "pme_phone", None) or (_extract_verified_pme_phone(tok) if tok else None)
+        if not auth_phone:
+            raise HTTPException(status_code=401, detail="Authentification requise.")
+
+    if not _PIECES_ID_RE.match(str(piece_id or "").strip()):
+        raise HTTPException(status_code=404, detail="Pièce introuvable.")
+
+    row = await asyncio.to_thread(_fetch_piece_record_by_id, piece_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Pièce introuvable.")
+
+    doc_ent_id = str(row.get("entreprise_id") or "").strip()
+    if is_admin:
+        pass
+    elif is_cab:
+        doc_phone = await asyncio.to_thread(_resolve_piece_owner_phone, row)
+        if not doc_phone or not _verify_cabinet_session_for_phone(request, doc_phone):
+            raise HTTPException(status_code=403, detail="Accès refusé (PME hors périmètre du cabinet).")
+    else:
+        auth_ent_id = _resolve_entreprise_id_for_phone(auth_phone)
+        if not doc_ent_id or not auth_ent_id or auth_ent_id != doc_ent_id:
+            raise HTTPException(status_code=403, detail="Accès refusé à cette pièce.")
+
+    raw_bytes, mime_type, file_name = await asyncio.to_thread(_read_piece_file_bytes, row)
+    return Response(
+        content=raw_bytes,
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": f'inline; filename="{file_name}"',
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
 @app.post("/api/upload-justificatif")
 async def api_upload_justificatif(
     request: Request
