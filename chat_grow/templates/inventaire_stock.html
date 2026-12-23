@@ -590,7 +590,7 @@
 
                 <!-- Recherche + Actions (sur une même ligne sur ordinateur, façon Carnets) -->
                 <div id="toolbarActions" class="flex flex-col md:flex-row md:items-center gap-2">
-                    <div class="growth-search-shell flex-1 min-w-[180px]">
+                    <div class="growth-search-shell flex-1 min-w-[140px]">
                             <input id="searchInput" type="search" enterkeyhint="search" autocomplete="off"
                                 oninput="renderTable()"
                                 onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}"
@@ -635,13 +635,13 @@
                                 onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.xlsx', false);}"
                                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
                                 title="Télécharger le modèle Excel Growth (.xlsx)">
-                                <i class="fa-solid fa-download text-[#9a3412]"></i> Excel
+                                <i class="fa-solid fa-download text-[#9a3412]"></i> Modèle Excel
                             </a>
                             <a href="/api/stock-catalogue/modele-pdf" download="Modele_Stock_Growth.pdf"
                                 onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.pdf', true);}"
                                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
                                 title="Télécharger le modèle PDF Growth (.pdf)">
-                                <i class="fa-solid fa-file-pdf text-[#9a3412]"></i> PDF
+                                <i class="fa-solid fa-file-pdf text-[#9a3412]"></i> Modèle PDF
                             </a>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
@@ -649,13 +649,13 @@
                                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#110f10] hover:bg-[#221e20] border border-[#110f10] text-white font-bold whitespace-nowrap shrink-0 transition cursor-pointer"
                                 title="Télécharger la Fiche d'Inventaire Annuel à ce jour (PDF / Excel)">
                                 <i class="fa-solid fa-file-invoice text-[#ea580c]"></i>
-                                <span>Inventaire</span>
+                                <span>Inventaire Annuel</span>
                                 <i class="fa-solid fa-chevron-down text-[9px] text-white/75"></i>
                             </button>
                             <button type="button" onclick="switchView('historique')"
                                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-bold whitespace-nowrap shrink-0 transition cursor-pointer">
                                 <i class="fa-solid fa-clock-rotate-left text-[#9a3412]"></i>
-                                <span>Hist. (<span id="histCount">0</span>)</span>
+                                <span>Historique (<span id="histCount">0</span>)</span>
                             </button>
                             <button type="button" id="btnRefreshStockDesktop" onclick="refreshStockAndSyncLive(this)"
                                 class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer whitespace-nowrap"
