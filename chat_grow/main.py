@@ -15,8 +15,10 @@ import hmac
 import asyncio
 import contextvars
 import re
+import posixpath
 import uuid
 import urllib.request
+from urllib.parse import unquote
 from urllib.error import HTTPError
 from typing import Optional, List, Dict, Any, Tuple
 from datetime import datetime, timedelta, timezone
@@ -7534,6 +7536,10 @@ _PME_PUBLIC_AUTH_PATHS = (
 async def _pme_tenant_isolation_middleware(request: Request, call_next):
     """Isolation multi-commerçants stricte (GET, POST JSON, FormData, Exports, CSRF Origin) via X-Growth-Token, cookie PME ou session cabinet signée."""
     path = request.url.path or ""
+    decoded_path = re.sub(r"/+", "/", unquote(path).replace("\\", "/"))
+    norm_static_path = posixpath.normpath(decoded_path).lower()
+    if norm_static_path == "/static/documents/courriers" or norm_static_path.startswith("/static/documents/courriers/"):
+        return JSONResponse(status_code=403, content={"status": "error", "message": "Accès direct interdit aux courriers privés."})
     if path.startswith(("/api/pme/", "/api/stock-catalogue", "/api/carnets", "/api/livre-paie", "/api/export/")):
         if any(path.startswith(pub) for pub in _PME_PUBLIC_AUTH_PATHS):
             return await call_next(request)
@@ -12040,7 +12046,11 @@ async def api_admin_audit_journal(request: Request, phone: str = ""):
         conn.close()
 
 
-_COURRIER_ALLOWED_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".xls", ".docx", ".txt"}
+_COURRIER_ALLOWED_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".xls", ".docx", ".doc", ".txt"}
+_COURRIER_BUCKET_NAME = "courriers-prives"
+_COURRIER_PRIVATE_DIR = os.path.join(BASE_DIR, "private_storage", "courriers")
+_COURRIER_PREVIEW_DIR = os.path.join(BASE_DIR, "private_storage", "previews")
+_COURRIER_MAX_BYTES = 10 * 1024 * 1024
 
 
 def _ensure_courriers_table(conn):
@@ -12056,10 +12066,29 @@ def _ensure_courriers_table(conn):
             file_name TEXT DEFAULT '',
             dossier_nom TEXT DEFAULT '',
             periode TEXT DEFAULT '',
+            storage_bucket TEXT DEFAULT '',
+            storage_path TEXT DEFAULT '',
+            mime_type TEXT DEFAULT '',
+            file_size INTEGER DEFAULT 0,
+            file_sha256 TEXT DEFAULT '',
+            deleted_at TEXT DEFAULT '',
             created_at TEXT NOT NULL
         )
         """
     )
+    existing_cols = {r[1] for r in conn.execute("PRAGMA table_info(courriers_fiscaux_pme)").fetchall()}
+    for col_name, col_def in (
+        ("dossier_nom", "TEXT DEFAULT ''"),
+        ("periode", "TEXT DEFAULT ''"),
+        ("storage_bucket", "TEXT DEFAULT ''"),
+        ("storage_path", "TEXT DEFAULT ''"),
+        ("mime_type", "TEXT DEFAULT ''"),
+        ("file_size", "INTEGER DEFAULT 0"),
+        ("file_sha256", "TEXT DEFAULT ''"),
+        ("deleted_at", "TEXT DEFAULT ''"),
+    ):
+        if col_name not in existing_cols:
+            conn.execute(f"ALTER TABLE courriers_fiscaux_pme ADD COLUMN {col_name} {col_def}")
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS courriers_dossiers_campagnes (
@@ -12279,25 +12308,227 @@ def _build_etats_financiers_pdf(dossier_data: Dict[str, Any], dossier_nom: str, 
     doc.build(story)
 
 
-async def _save_courrier_upload(file: Optional[UploadFile]) -> tuple:
-    if not file or not file.filename:
-        return "", ""
-    ext = os.path.splitext(file.filename)[1].lower()
+def _validate_courrier_file_bytes(filename: str, raw: bytes) -> tuple:
+    """Valide extension, taille (<= 10 Mo) et signature binaire (magic bytes), puis retourne (ext, mime_type, sha256)."""
+    ext = os.path.splitext(filename or "")[1].lower()
     if ext not in _COURRIER_ALLOWED_EXT:
-        raise HTTPException(status_code=400, detail="Format de fichier non autorisé (PDF, image, Excel ou Word uniquement).")
-    raw = await file.read()
-    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Format de fichier non autorisé (PDF, image, Excel, Word ou TXT uniquement).")
+    if not raw:
+        raise HTTPException(status_code=400, detail="Fichier vide.")
+    if len(raw) > _COURRIER_MAX_BYTES:
         raise HTTPException(status_code=400, detail="Fichier trop volumineux (max 10 Mo).")
-    c_dir = os.path.join(BASE_DIR, "static", "documents", "courriers")
-    os.makedirs(c_dir, exist_ok=True)
-    safe_base = re.sub(r"[^a-zA-Z0-9_\-.]", "_", os.path.basename(file.filename))[:60]
-    saved_name = f"courrier_{uuid.uuid4().hex[:8]}_{safe_base}"
-    with open(os.path.join(c_dir, saved_name), "wb") as f_out:
-        f_out.write(raw)
-    return f"/static/documents/courriers/{saved_name}", file.filename
+
+    mime_type = ""
+    if ext == ".pdf":
+        if raw.lstrip().startswith(b"%PDF-"):
+            mime_type = "application/pdf"
+    elif ext == ".png":
+        if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            mime_type = "image/png"
+    elif ext in (".jpg", ".jpeg"):
+        if raw.startswith(b"\xff\xd8\xff"):
+            mime_type = "image/jpeg"
+    elif ext == ".webp":
+        if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+            mime_type = "image/webp"
+    elif ext in (".xlsx", ".docx"):
+        if raw.startswith(b"PK\x03\x04"):
+            mime_type = (
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                if ext == ".xlsx"
+                else "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            )
+    elif ext in (".xls", ".doc"):
+        if raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+            mime_type = "application/vnd.ms-excel" if ext == ".xls" else "application/msword"
+    elif ext == ".txt":
+        if b"\x00" not in raw:
+            try:
+                raw.decode("utf-8")
+                mime_type = "text/plain"
+            except UnicodeDecodeError:
+                mime_type = ""
+
+    if not mime_type:
+        raise HTTPException(status_code=400, detail="Signature binaire invalide ou incompatible avec l'extension du fichier.")
+    return ext, mime_type, hashlib.sha256(raw).hexdigest()
 
 
-def _list_courriers_for_phone(clean_p: str, ent_id: Optional[str] = None) -> list:
+def _safe_join_private(root_dir: str, *parts: str) -> str:
+    root_real = os.path.realpath(root_dir)
+    target_real = os.path.realpath(os.path.join(root_real, *parts))
+    if not (target_real == root_real or target_real.startswith(root_real + os.sep)):
+        raise HTTPException(status_code=403, detail="Chemin de fichier non autorisé.")
+    return target_real
+
+
+def _store_courrier_private_bytes(
+    raw: bytes,
+    filename: str,
+    mime_type: str,
+    file_sha256: str,
+    clean_p: str,
+    ent_id: Optional[str],
+    courrier_id: str,
+) -> Dict[str, Any]:
+    """Stocke les octets dans le bucket privé `courriers-prives` (sans get_public_url) avec fallback local privé hors /static."""
+    norm_p = _normalize_pme_phone_digits(clean_p) or re.sub(r"\D", "", str(clean_p or "")) or "unknown"
+    owner_seg = ent_id if ent_id else f"phone_{norm_p}"
+    ext = os.path.splitext(filename or "")[1].lower()
+    safe_base = re.sub(r"[^a-zA-Z0-9_\-.]", "_", os.path.basename(filename or f"document{ext}"))[:60]
+    if not safe_base:
+        safe_base = f"document{ext}"
+    rand_hex = uuid.uuid4().hex[:16]
+    storage_path = f"{owner_seg}/{courrier_id}/{rand_hex}_{safe_base}"
+
+    sp = get_supabase()
+    storage_bucket = "local_private"
+    storage_cloud_ok = False
+    if sp:
+        try:
+            sp.storage.from_(_COURRIER_BUCKET_NAME).upload(
+                path=storage_path,
+                file=raw,
+                file_options={"content-type": mime_type, "upsert": "false"},
+            )
+            storage_bucket = _COURRIER_BUCKET_NAME
+            storage_cloud_ok = True
+        except Exception as exc:
+            print(f"[STORAGE SYNC ERR] op=courriers-prives.upload type={type(exc).__name__}")
+
+    if not storage_cloud_ok:
+        local_dest = _safe_join_private(_COURRIER_PRIVATE_DIR, owner_seg, courrier_id, f"{rand_hex}_{safe_base}")
+        os.makedirs(os.path.dirname(local_dest), exist_ok=True)
+        with open(local_dest, "wb") as f_out:
+            f_out.write(raw)
+
+    return {
+        "file_url": f"/api/pme/courriers/{courrier_id}/telecharger",
+        "file_name": os.path.basename(filename or safe_base),
+        "storage_bucket": storage_bucket,
+        "storage_path": storage_path,
+        "mime_type": mime_type,
+        "file_size": len(raw),
+        "file_sha256": file_sha256,
+        "storage_cloud_ok": storage_cloud_ok,
+    }
+
+
+async def _save_courrier_upload(
+    file: Optional[UploadFile],
+    clean_p: str = "",
+    ent_id: Optional[str] = None,
+    courrier_id: str = "",
+) -> Dict[str, Any]:
+    if not file or not file.filename:
+        return {
+            "file_url": "",
+            "file_name": "",
+            "storage_bucket": "",
+            "storage_path": "",
+            "mime_type": "",
+            "file_size": 0,
+            "file_sha256": "",
+            "storage_cloud_ok": True,
+        }
+    raw = await file.read()
+    _, mime_type, sha256 = _validate_courrier_file_bytes(file.filename, raw)
+    cid = courrier_id or f"cr_{uuid.uuid4().hex[:10]}"
+    return await asyncio.to_thread(
+        _store_courrier_private_bytes,
+        raw,
+        file.filename,
+        mime_type,
+        sha256,
+        clean_p,
+        ent_id,
+        cid,
+    )
+
+
+def _format_courrier_item_for_viewer(row: Dict[str, Any], viewer: str = "pme") -> Dict[str, Any]:
+    d = dict(row)
+    has_file = bool(d.get("storage_path") or d.get("file_url"))
+    if has_file and d.get("id"):
+        cid = str(d["id"])
+        d["file_url"] = (
+            f"/api/admin/courriers/{cid}/telecharger"
+            if viewer == "admin"
+            else f"/api/pme/courriers/{cid}/telecharger"
+        )
+    return d
+
+
+def _fetch_courrier_by_id(courrier_id: str) -> Optional[Dict[str, Any]]:
+    cid = str(courrier_id or "").strip()
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{4,64}", cid):
+        return None
+    sp = get_supabase()
+    if sp:
+        try:
+            rows = sp.table("courriers_fiscaux_pme").select("*").eq("id", cid).limit(1).execute().data or []
+            if rows:
+                r = dict(rows[0])
+                return None if r.get("deleted_at") else r
+        except Exception as exc:
+            print(f"[SUPABASE READ ERR] op=courriers_fiscaux_pme.by_id type={type(exc).__name__}")
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM courriers_fiscaux_pme WHERE id = ? LIMIT 1", (cid,))
+        row = cur.fetchone()
+        if row:
+            d = dict(row)
+            return None if d.get("deleted_at") else d
+    finally:
+        conn.close()
+    return None
+
+
+def _read_courrier_file_bytes(row: Dict[str, Any]) -> tuple:
+    storage_bucket = str(row.get("storage_bucket") or "").strip()
+    storage_path = str(row.get("storage_path") or "").strip()
+    file_url = str(row.get("file_url") or "").strip()
+    file_name = os.path.basename(str(row.get("file_name") or "").strip() or "document.pdf")
+    mime_type = str(row.get("mime_type") or "").strip() or "application/octet-stream"
+    if mime_type == "application/octet-stream" and file_name.lower().endswith(".pdf"):
+        mime_type = "application/pdf"
+
+    raw_bytes: Optional[bytes] = None
+    if storage_bucket == _COURRIER_BUCKET_NAME and storage_path:
+        sp = get_supabase()
+        if sp:
+            try:
+                raw_bytes = sp.storage.from_(_COURRIER_BUCKET_NAME).download(storage_path)
+            except Exception as exc:
+                print(f"[STORAGE READ ERR] op=courriers-prives.download type={type(exc).__name__}")
+        if raw_bytes is None:
+            local_fb = _safe_join_private(_COURRIER_PRIVATE_DIR, *storage_path.split("/"))
+            if os.path.isfile(local_fb):
+                with open(local_fb, "rb") as f_in:
+                    raw_bytes = f_in.read()
+    elif storage_bucket == "local_private" and storage_path:
+        local_p = _safe_join_private(_COURRIER_PRIVATE_DIR, *storage_path.split("/"))
+        if os.path.isfile(local_p):
+            with open(local_p, "rb") as f_in:
+                raw_bytes = f_in.read()
+    elif file_url.startswith("/static/documents/courriers/"):
+        legacy_dir = os.path.join(BASE_DIR, "static", "documents", "courriers")
+        legacy_name = os.path.basename(file_url)
+        if legacy_name:
+            legacy_path = _safe_join_private(legacy_dir, legacy_name)
+            if os.path.isfile(legacy_path):
+                with open(legacy_path, "rb") as f_in:
+                    raw_bytes = f_in.read()
+
+    if raw_bytes is None:
+        raise HTTPException(status_code=404, detail="Document introuvable.")
+    return raw_bytes, mime_type, file_name
+
+
+def _list_courriers_for_phone(clean_p: str, ent_id: Optional[str] = None, viewer: str = "pme") -> list:
     if not clean_p:
         return []
     ent_id_res = ent_id or _resolve_entreprise_id_for_phone(clean_p)
@@ -12308,7 +12539,8 @@ def _list_courriers_for_phone(clean_p: str, ent_id: Optional[str] = None) -> lis
             q = sp.table("courriers_fiscaux_pme").select("*")
             q = q.eq("entreprise_id", ent_id_res) if ent_id_res else q.eq("phone", clean_p)
             for r in (q.order("created_at", desc=True).limit(80).execute().data or []):
-                by_id[str(r["id"])] = r
+                if not r.get("deleted_at"):
+                    by_id[str(r["id"])] = r
         except Exception:
             pass
     from chat_grow.database import get_sqlite_conn
@@ -12323,10 +12555,12 @@ def _list_courriers_for_phone(clean_p: str, ent_id: Optional[str] = None) -> lis
         )
         for r in cur.fetchall():
             d = dict(r)
-            by_id.setdefault(str(d["id"]), d)
+            if not d.get("deleted_at"):
+                by_id.setdefault(str(d["id"]), d)
     finally:
         conn.close()
-    return sorted(by_id.values(), key=lambda x: str(x.get("created_at") or ""), reverse=True)[:80]
+    items = sorted(by_id.values(), key=lambda x: str(x.get("created_at") or ""), reverse=True)[:80]
+    return [_format_courrier_item_for_viewer(it, viewer=viewer) for it in items]
 
 
 @app.get("/api/admin/courriers")
@@ -12336,7 +12570,28 @@ async def api_admin_courriers_list(request: Request, phone: str = ""):
     clean_p = re.sub(r"\D", "", str(phone or ""))
     if not clean_p:
         return {"status": "ok", "items": []}
-    return JSONResponse({"status": "ok", "items": _list_courriers_for_phone(clean_p)}, headers=_NO_STORE_HEADERS)
+    return JSONResponse({"status": "ok", "items": _list_courriers_for_phone(clean_p, viewer="admin")}, headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/admin/courriers/{courrier_id}/telecharger")
+async def api_admin_courrier_download(request: Request, courrier_id: str):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    row = await asyncio.to_thread(_fetch_courrier_by_id, courrier_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Courrier introuvable.")
+    raw_bytes, mime_type, file_name = await asyncio.to_thread(_read_courrier_file_bytes, row)
+    safe_dl = re.sub(r'[^a-zA-Z0-9_.\-]', '_', file_name) or "courrier.pdf"
+    return Response(
+        content=raw_bytes,
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_dl}"',
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @app.post("/api/admin/courriers/envoyer")
@@ -12352,24 +12607,32 @@ async def api_admin_courriers_send(
     clean_p = re.sub(r"\D", "", str(phone or ""))
     if not clean_p:
         raise HTTPException(status_code=400, detail="Entreprise requise.")
-    file_url, file_name = await _save_courrier_upload(file)
     cid = f"cr_{uuid.uuid4().hex[:10]}"
     now_iso = datetime.utcnow().isoformat()
     ent_id_c = _resolve_entreprise_id_for_phone(clean_p)
+    up = await _save_courrier_upload(file, clean_p=clean_p, ent_id=ent_id_c, courrier_id=cid)
+    file_url = up["file_url"]
+    file_name = up["file_name"]
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     try:
         _ensure_courriers_table(conn)
         conn.execute(
-            "INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, file_url, file_name, created_at) VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?)",
-            (cid, clean_p, titre.strip()[:160], message.strip()[:800], file_url, file_name, now_iso),
+            """INSERT INTO courriers_fiscaux_pme
+            (id, phone, direction, titre, message, file_url, file_name, storage_bucket, storage_path, mime_type, file_size, file_sha256, created_at)
+            VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                cid, clean_p, titre.strip()[:160], message.strip()[:800],
+                file_url, file_name, up["storage_bucket"], up["storage_path"],
+                up["mime_type"], up["file_size"], up["file_sha256"], now_iso,
+            ),
         )
         conn.commit()
     finally:
         conn.close()
     sp = get_supabase()
     cloud_synced = False
-    if sp:
+    if sp and up["storage_cloud_ok"]:
         cloud_synced = _sync_supabase_record(
             "courriers_fiscaux_pme.upsert_admin",
             lambda: sp.table("courriers_fiscaux_pme").upsert({
@@ -12381,9 +12644,35 @@ async def api_admin_courriers_send(
                 "message": message.strip()[:800],
                 "file_url": file_url,
                 "file_name": file_name,
+                "storage_bucket": up["storage_bucket"],
+                "storage_path": up["storage_path"],
+                "mime_type": up["mime_type"],
+                "file_size": up["file_size"],
+                "file_sha256": up["file_sha256"],
                 "created_at": now_iso,
             }).execute(),
         )
+    elif sp and not up["storage_cloud_ok"]:
+        _sync_supabase_record(
+            "courriers_fiscaux_pme.upsert_admin",
+            lambda: sp.table("courriers_fiscaux_pme").upsert({
+                "id": cid,
+                "entreprise_id": ent_id_c,
+                "phone": clean_p,
+                "direction": "TO_PME",
+                "titre": titre.strip()[:160],
+                "message": message.strip()[:800],
+                "file_url": file_url,
+                "file_name": file_name,
+                "storage_bucket": up["storage_bucket"],
+                "storage_path": up["storage_path"],
+                "mime_type": up["mime_type"],
+                "file_size": up["file_size"],
+                "file_sha256": up["file_sha256"],
+                "created_at": now_iso,
+            }).execute(),
+        )
+        cloud_synced = False
     try:
         from chat_grow.notifications_push import enregistrer_et_pousser_notification
         await enregistrer_et_pousser_notification(
@@ -12513,14 +12802,14 @@ async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payl
     else:
         target_phones = [re.sub(r"\D", "", str(p)) for p in phones_req if re.sub(r"\D", "", str(p))]
 
-    c_dir = os.path.join(BASE_DIR, "static", "documents", "courriers")
-    os.makedirs(c_dir, exist_ok=True)
+    os.makedirs(_COURRIER_PREVIEW_DIR, exist_ok=True)
     yr = int(dossier["annee"])
     dos_nom = dossier["nom"]
     periode = dossier["periode"]
     results = []
     now_iso = datetime.utcnow().isoformat()
     sp_batch_rows = []
+    all_storage_cloud_ok = True
 
     conn = get_sqlite_conn()
     try:
@@ -12532,23 +12821,51 @@ async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payl
                 nom_ent = (d_json.get("section_a_identification") or {}).get("nom_entreprise") or f"PME_{ph[-4:]}"
                 safe_ent = re.sub(r"[^a-zA-Z0-9_-]", "_", nom_ent)[:36]
                 fname = f"Etats_Financiers_{safe_ent}_{yr}_{uuid.uuid4().hex[:6]}.pdf"
-                out_path = os.path.join(c_dir, fname)
-                await asyncio.to_thread(_build_etats_financiers_pdf, d_json, dos_nom, periode, out_path)
-                file_url = f"/static/documents/courriers/{fname}"
                 if send_now:
                     cid = f"cr_{uuid.uuid4().hex[:10]}"
+                    tmp_path = _safe_join_private(_COURRIER_PREVIEW_DIR, f"tmp_{cid}_{uuid.uuid4().hex[:8]}.pdf")
+                    await asyncio.to_thread(_build_etats_financiers_pdf, d_json, dos_nom, periode, tmp_path)
+                    with open(tmp_path, "rb") as f_pdf:
+                        pdf_bytes = f_pdf.read()
+                    try:
+                        os.remove(tmp_path)
+                    except OSError:
+                        pass
+                    ent_id_b = _resolve_entreprise_id_for_phone(ph)
+                    pdf_sha = hashlib.sha256(pdf_bytes).hexdigest()
+                    up = await asyncio.to_thread(
+                        _store_courrier_private_bytes,
+                        pdf_bytes,
+                        fname,
+                        "application/pdf",
+                        pdf_sha,
+                        ph,
+                        ent_id_b,
+                        cid,
+                    )
+                    if not up["storage_cloud_ok"]:
+                        all_storage_cloud_ok = False
+                    file_url = f"/api/admin/courriers/{cid}/telecharger"
+                    pme_file_url = up["file_url"]
                     titre = f"{dos_nom} — {periode}"
                     msg = f"États financiers {yr} générés automatiquement pour {nom_ent} ({periode})."
-                    ent_id_b = _resolve_entreprise_id_for_phone(ph)
                     conn.execute(
-                        "INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, file_url, file_name, dossier_nom, periode, created_at) VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?, ?, ?)",
-                        (cid, ph, titre[:160], msg[:800], file_url, fname, dos_nom, periode, now_iso),
+                        """INSERT INTO courriers_fiscaux_pme
+                        (id, phone, direction, titre, message, file_url, file_name, dossier_nom, periode, storage_bucket, storage_path, mime_type, file_size, file_sha256, created_at)
+                        VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        (
+                            cid, ph, titre[:160], msg[:800], pme_file_url, fname, dos_nom, periode,
+                            up["storage_bucket"], up["storage_path"], up["mime_type"], up["file_size"], up["file_sha256"], now_iso,
+                        ),
                     )
                     sp_batch_rows.append({
                         "id": cid, "entreprise_id": ent_id_b, "dossier_id": dossier_id,
                         "phone": ph, "direction": "TO_PME", "titre": titre[:160],
-                        "message": msg[:800], "file_url": file_url, "file_name": fname,
-                        "dossier_nom": dos_nom, "periode": periode, "created_at": now_iso,
+                        "message": msg[:800], "file_url": pme_file_url, "file_name": fname,
+                        "dossier_nom": dos_nom, "periode": periode,
+                        "storage_bucket": up["storage_bucket"], "storage_path": up["storage_path"],
+                        "mime_type": up["mime_type"], "file_size": up["file_size"],
+                        "file_sha256": up["file_sha256"], "created_at": now_iso,
                     })
                     try:
                         from chat_grow.notifications_push import enregistrer_et_pousser_notification
@@ -12566,6 +12883,11 @@ async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payl
                         )
                     except Exception:
                         pass
+                else:
+                    prev_id = uuid.uuid4().hex[:24]
+                    prev_path = _safe_join_private(_COURRIER_PREVIEW_DIR, f"{prev_id}.pdf")
+                    await asyncio.to_thread(_build_etats_financiers_pdf, d_json, dos_nom, periode, prev_path)
+                    file_url = f"/api/admin/fiscal-dossiers/preview/{prev_id}"
                 results.append({
                     "phone": ph,
                     "nom_entreprise": nom_ent,
@@ -12582,12 +12904,35 @@ async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payl
         conn.close()
     cloud_synced = False
     if sp and sp_batch_rows:
-        cloud_synced = _sync_supabase_record(
+        db_ok = _sync_supabase_record(
             "courriers_fiscaux_pme.upsert_batch",
             lambda: sp.table("courriers_fiscaux_pme").upsert(sp_batch_rows).execute(),
         )
+        cloud_synced = bool(db_ok and all_storage_cloud_ok)
 
     return JSONResponse({"status": "ok" if (cloud_synced or not send_now or not sp) else "partial_local_only", "cloud_synced": cloud_synced, "dossier": dossier, "count": len(results), "items": results}, headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/admin/fiscal-dossiers/preview/{preview_id}")
+async def api_admin_fiscal_dossier_preview(request: Request, preview_id: str):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    if not re.fullmatch(r"[a-f0-9]{16,32}", str(preview_id or "")):
+        raise HTTPException(status_code=404, detail="Aperçu introuvable.")
+    prev_path = _safe_join_private(_COURRIER_PREVIEW_DIR, f"{preview_id}.pdf")
+    if not os.path.isfile(prev_path):
+        raise HTTPException(status_code=404, detail="Aperçu introuvable.")
+    with open(prev_path, "rb") as f_in:
+        raw = f_in.read()
+    return Response(
+        content=raw,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'inline; filename="Apercu_Etats_Financiers_{preview_id[:8]}.pdf"',
+            "Cache-Control": "no-store, private",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @app.get("/api/pme/dossier-fiscal-meta")
@@ -12628,7 +12973,52 @@ async def api_pme_courriers_list(request: Request, phone: str = ""):
     clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)
     if not clean_p:
         return {"status": "ok", "items": []}
-    return JSONResponse({"status": "ok", "items": _list_courriers_for_phone(clean_p)}, headers=_NO_STORE_HEADERS)
+    return JSONResponse({"status": "ok", "items": _list_courriers_for_phone(clean_p, viewer="pme")}, headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/pme/courriers/{courrier_id}/telecharger")
+async def api_pme_courrier_download(request: Request, courrier_id: str):
+    """Téléchargement sécurisé d'un courrier privé : vérifie propriétaire PME, périmètre cabinet ou accès créateur."""
+    row = await asyncio.to_thread(_fetch_courrier_by_id, courrier_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Courrier introuvable.")
+    doc_phone = _normalize_pme_phone_digits(row.get("phone") or "")
+    doc_ent_id = str(row.get("entreprise_id") or "").strip()
+
+    authorized = False
+    if check_creator_access(request):
+        authorized = True
+    elif doc_phone and _verify_cabinet_session_for_phone(request, doc_phone):
+        authorized = True
+    elif _verify_cabinet_session_for_phone(request, ""):
+        raise HTTPException(status_code=403, detail="Accès refusé (PME hors périmètre du cabinet).")
+    else:
+        auth_phone = getattr(request.state, "pme_phone", None)
+        if not auth_phone:
+            raise HTTPException(status_code=401, detail="Authentification requise.")
+        if doc_phone and _normalize_pme_phone_digits(auth_phone) == doc_phone:
+            if doc_ent_id:
+                auth_ent_id = _resolve_entreprise_id_for_phone(auth_phone)
+                if not auth_ent_id or auth_ent_id == doc_ent_id:
+                    authorized = True
+            else:
+                authorized = True
+
+    if not authorized:
+        raise HTTPException(status_code=403, detail="Accès refusé à ce courrier.")
+
+    raw_bytes, mime_type, file_name = await asyncio.to_thread(_read_courrier_file_bytes, row)
+    safe_dl = re.sub(r'[^a-zA-Z0-9_.\-]', '_', file_name) or "courrier.pdf"
+    return Response(
+        content=raw_bytes,
+        media_type=mime_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_dl}"',
+            "Cache-Control": "no-store, private",
+            "Pragma": "no-cache",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @app.post("/api/pme/courriers/envoyer")
@@ -12642,17 +13032,25 @@ async def api_pme_courriers_send(
     clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)
     if not clean_p:
         raise HTTPException(status_code=400, detail="Compte requis.")
-    file_url, file_name = await _save_courrier_upload(file)
     cid = f"cr_{uuid.uuid4().hex[:10]}"
     now_iso = datetime.utcnow().isoformat()
     ent_id_p = _resolve_entreprise_id_for_phone(clean_p)
+    up = await _save_courrier_upload(file, clean_p=clean_p, ent_id=ent_id_p, courrier_id=cid)
+    file_url = up["file_url"]
+    file_name = up["file_name"]
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     try:
         _ensure_courriers_table(conn)
         conn.execute(
-            "INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, file_url, file_name, created_at) VALUES (?, ?, 'FROM_PME', ?, ?, ?, ?, ?)",
-            (cid, clean_p, titre.strip()[:160], message.strip()[:800], file_url, file_name, now_iso),
+            """INSERT INTO courriers_fiscaux_pme
+            (id, phone, direction, titre, message, file_url, file_name, storage_bucket, storage_path, mime_type, file_size, file_sha256, created_at)
+            VALUES (?, ?, 'FROM_PME', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                cid, clean_p, titre.strip()[:160], message.strip()[:800],
+                file_url, file_name, up["storage_bucket"], up["storage_path"],
+                up["mime_type"], up["file_size"], up["file_sha256"], now_iso,
+            ),
         )
         conn.commit()
     finally:
@@ -12660,7 +13058,7 @@ async def api_pme_courriers_send(
     sp = get_supabase()
     cloud_synced = False
     if sp:
-        cloud_synced = _sync_supabase_record(
+        db_ok = _sync_supabase_record(
             "courriers_fiscaux_pme.upsert_pme",
             lambda: sp.table("courriers_fiscaux_pme").upsert({
                 "id": cid,
@@ -12671,9 +13069,15 @@ async def api_pme_courriers_send(
                 "message": message.strip()[:800],
                 "file_url": file_url,
                 "file_name": file_name,
+                "storage_bucket": up["storage_bucket"],
+                "storage_path": up["storage_path"],
+                "mime_type": up["mime_type"],
+                "file_size": up["file_size"],
+                "file_sha256": up["file_sha256"],
                 "created_at": now_iso,
             }).execute(),
         )
+        cloud_synced = bool(db_ok and up["storage_cloud_ok"])
     return {"status": "ok" if (cloud_synced or not sp) else "partial_local_only", "cloud_synced": cloud_synced, "id": cid, "file_url": file_url}
 
 

@@ -8279,7 +8279,7 @@
                     groups[lbl].push(it);
                 });
                 const fileIcon = (it) => {
-                    const u = (it.file_url || it.file_name || '').toLowerCase();
+                    const u = (it.file_name || it.file_url || '').toLowerCase();
                     if (u.endsWith('.pdf')) return '<i class="fa-solid fa-file-pdf text-3xl text-rose-600"></i>';
                     if (u.endsWith('.xlsx') || u.endsWith('.xls')) return '<i class="fa-solid fa-file-excel text-3xl text-emerald-600"></i>';
                     if (u.endsWith('.docx') || u.endsWith('.doc')) return '<i class="fa-solid fa-file-word text-3xl text-blue-600"></i>';
@@ -8295,18 +8295,44 @@
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                             ${gItems.map(it => {
                                 const isIn = it.direction === 'TO_PME';
-                                const hrefAttr = it.file_url ? `href="${it.file_url}" download target="_blank"` : '';
-                                const tag = it.file_url ? 'a' : 'div';
-                                return `<${tag} ${hrefAttr} class="p-3 rounded-2xl border border-[#e5e7eb] ${isIn ? 'bg-[#fff7ed]/60 hover:border-[#c2410c]' : 'bg-[#faf8f5]'} flex flex-col items-center text-center gap-1.5 transition no-underline">
+                                const hasFile = !!(it.file_url || it.storage_path);
+                                const dlUrl = hasFile && it.id ? `/api/pme/courriers/${encodeURIComponent(it.id)}/telecharger` : '';
+                                const safeFname = String(it.file_name || 'courrier.pdf').replace(/['"\\]/g, '_');
+                                const clickAttr = dlUrl ? `href="${dlUrl}" onclick="telechargerCourrierPme(event, '${dlUrl}', '${safeFname}')"` : '';
+                                const tag = dlUrl ? 'a' : 'div';
+                                return `<${tag} ${clickAttr} class="p-3 rounded-2xl border border-[#e5e7eb] ${isIn ? 'bg-[#fff7ed]/60 hover:border-[#c2410c]' : 'bg-[#faf8f5]'} flex flex-col items-center text-center gap-1.5 transition no-underline cursor-pointer">
                                     ${fileIcon(it)}
                                     <div class="text-[11px] font-extrabold text-[#110f10] line-clamp-2 leading-tight">${it.titre}</div>
                                     <div class="text-[9.5px] text-[#5f5b5d] line-clamp-1">${isIn ? 'Reçu AUTOENGINE' : 'Envoyé'}</div>
-                                    ${it.file_url ? '<span class="px-2.5 py-0.5 rounded-full bg-[#110f10] text-white text-[9.5px] font-bold mt-0.5"><i class="fa-solid fa-download mr-1"></i>Télécharger</span>' : ''}
+                                    ${dlUrl ? '<span class="px-2.5 py-0.5 rounded-full bg-[#110f10] text-white text-[9.5px] font-bold mt-0.5"><i class="fa-solid fa-download mr-1"></i>Télécharger</span>' : ''}
                                 </${tag}>`;
                             }).join('')}
                         </div>
                     </div>`).join('');
             } catch (_) { }
+        }
+        async function telechargerCourrierPme(ev, url, filename) {
+            if (ev) ev.preventDefault();
+            try {
+                const tok = localStorage.getItem('growth_pme_token') || '';
+                const headers = tok ? { 'X-Growth-Token': tok } : {};
+                const r = await fetch(url, { credentials: 'include', headers });
+                if (!r.ok) {
+                    alert('Impossible de télécharger ce document (accès refusé ou fichier indisponible).');
+                    return;
+                }
+                const blob = await r.blob();
+                const objUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = objUrl;
+                a.download = filename || 'courrier.pdf';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
+            } catch (_) {
+                alert('Erreur réseau lors du téléchargement.');
+            }
         }
         async function envoyerCourrierDepuisPme(ev) {
             ev.preventDefault();
