@@ -12987,6 +12987,24 @@ async def _save_courrier_upload(
     )
 
 
+def _cleanup_orphan_courrier_storage(sp: Any, up: Dict[str, Any]) -> None:
+    """Supprime en best-effort un objet privé Storage/local orphelin lorsqu'aucune base n'a conservé l'enregistrement."""
+    storage_path = str((up or {}).get("storage_path") or "").strip()
+    if not storage_path:
+        return
+    if sp and up.get("storage_cloud_ok"):
+        try:
+            sp.storage.from_(_COURRIER_BUCKET_NAME).remove([storage_path])
+        except Exception as exc_rm:
+            print(f"[STORAGE CLEANUP ERR] op=courriers-prives.remove type={type(exc_rm).__name__}")
+    try:
+        local_fb = _safe_join_private(_COURRIER_PRIVATE_DIR, *storage_path.split("/"))
+        if os.path.isfile(local_fb):
+            os.remove(local_fb)
+    except Exception:
+        pass
+
+
 def _deposer_document_courrier_pme(
     entreprise_id: str,
     phone: str,
@@ -13161,17 +13179,7 @@ def _deposer_document_courrier_pme(
         )
 
     if not sqlite_synced and not cloud_db_ok:
-        if sp and up.get("storage_cloud_ok") and up.get("storage_path"):
-            try:
-                sp.storage.from_(_COURRIER_BUCKET_NAME).remove([up["storage_path"]])
-            except Exception as exc_rm:
-                print(f"[STORAGE CLEANUP ERR] op=courriers-prives.remove type={type(exc_rm).__name__}")
-        local_fb = _safe_join_private(_COURRIER_PRIVATE_DIR, *str(up.get("storage_path") or "").split("/"))
-        if os.path.isfile(local_fb):
-            try:
-                os.remove(local_fb)
-            except OSError:
-                pass
+        _cleanup_orphan_courrier_storage(sp, up)
         raise HTTPException(status_code=503, detail="Échec d'enregistrement du courrier.")
 
     cloud_synced = bool(up["storage_cloud_ok"] and cloud_db_ok)
@@ -13737,6 +13745,169 @@ async def api_pme_dossier_fiscal_meta_save(request: Request, payload: Dict[str, 
     return {"status": "ok", "fiscal_meta": cur}
 
 
+@app.get("/api/cabinet/courriers")
+async def api_cabinet_courriers_list(request: Request, phone: str = ""):
+    """Liste les courriers reçus et envoyés d'une PME comprise dans le périmètre du Cabinet."""
+    if not _verify_cabinet_session_for_phone(request, ""):
+        raise HTTPException(status_code=401, detail="Authentification cabinet requise.")
+    clean_p = _normalize_pme_phone_digits(phone) or re.sub(r"\D", "", str(phone or ""))
+    if not clean_p or len(clean_p) < 8:
+        raise HTTPException(status_code=400, detail="Téléphone PME invalide ou manquant.")
+    if not _verify_cabinet_session_for_phone(request, clean_p):
+        raise HTTPException(status_code=403, detail="Accès refusé (PME hors périmètre du cabinet).")
+
+    ent_id = _resolve_entreprise_id_for_phone(clean_p)
+    if not ent_id:
+        ent_obj = await asyncio.to_thread(get_entreprise_by_phone_resilient, clean_p)
+        ent_id = str((ent_obj or {}).get("id") or "").strip() or None
+    if not ent_id:
+        raise HTTPException(status_code=404, detail="Entreprise introuvable pour ce téléphone.")
+
+    items = await asyncio.to_thread(_list_courriers_for_phone, clean_p, ent_id, "pme")
+    return JSONResponse({"status": "ok", "items": items}, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/cabinet/courriers/envoyer")
+async def api_cabinet_courriers_send(
+    request: Request,
+    phone: str = Form(...),
+    titre: str = Form(...),
+    message: str = Form(""),
+    dossier_nom: str = Form(""),
+    periode: str = Form(""),
+    file: Optional[UploadFile] = File(None),
+):
+    """Envoie un courrier (avec ou sans pièce jointe privée) depuis le Cabinet vers une PME de son périmètre."""
+    if not _is_csrf_origin_allowed(request):
+        raise HTTPException(status_code=403, detail="Requête cross-origin refusée (CSRF).")
+    if not _verify_cabinet_session_for_phone(request, ""):
+        raise HTTPException(status_code=401, detail="Authentification cabinet requise.")
+    clean_p = _normalize_pme_phone_digits(phone) or re.sub(r"\D", "", str(phone or ""))
+    if not clean_p or len(clean_p) < 8:
+        raise HTTPException(status_code=400, detail="Téléphone PME invalide ou manquant.")
+    if not _verify_cabinet_session_for_phone(request, clean_p):
+        raise HTTPException(status_code=403, detail="Accès refusé (PME hors périmètre du cabinet).")
+
+    ent_id = _resolve_entreprise_id_for_phone(clean_p)
+    if not ent_id:
+        ent_obj = await asyncio.to_thread(get_entreprise_by_phone_resilient, clean_p)
+        ent_id = str((ent_obj or {}).get("id") or "").strip() or None
+    if not ent_id:
+        raise HTTPException(status_code=404, detail="Entreprise introuvable pour ce téléphone.")
+
+    clean_titre = str(titre or "").strip()[:160]
+    if not clean_titre:
+        raise HTTPException(status_code=400, detail="Titre du courrier requis.")
+
+    has_file = bool(file and getattr(file, "filename", ""))
+    if has_file:
+        raw_bytes = await file.read()
+        res = await asyncio.to_thread(
+            _deposer_document_courrier_pme,
+            ent_id,
+            clean_p,
+            clean_titre,
+            str(message or ""),
+            raw_bytes,
+            str(file.filename or "document.pdf"),
+            getattr(file, "content_type", "") or "application/pdf",
+            str(dossier_nom or ""),
+            str(periode or ""),
+            True,
+        )
+        return JSONResponse(res, headers=_NO_STORE_HEADERS)
+
+    clean_msg = str(message or "").strip()[:800]
+    clean_dossier = str(dossier_nom or "").strip()[:120]
+    clean_periode = str(periode or "").strip()[:60]
+    cid = f"cr_{uuid.uuid4().hex[:10]}"
+    now_iso = datetime.utcnow().isoformat()
+
+    from chat_grow.database import get_sqlite_conn
+    sqlite_synced = False
+    conn = None
+    try:
+        conn = get_sqlite_conn()
+        _ensure_courriers_table(conn)
+        conn.execute(
+            """INSERT INTO courriers_fiscaux_pme
+            (id, phone, direction, titre, message, file_url, file_name, dossier_nom, periode, storage_bucket, storage_path, mime_type, file_size, file_sha256, created_at)
+            VALUES (?, ?, 'TO_PME', ?, ?, '', '', ?, ?, '', '', '', 0, '', ?)""",
+            (cid, clean_p, clean_titre, clean_msg, clean_dossier, clean_periode, now_iso),
+        )
+        conn.commit()
+        sqlite_synced = True
+    except Exception as exc_sql:
+        print(f"[COURRIER CAB SQLITE ERR] type={type(exc_sql).__name__}")
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    sp = get_supabase()
+    cloud_db_ok = False
+    if sp:
+        cloud_db_ok = _sync_supabase_record(
+            "courriers_fiscaux_pme.depot_cabinet_texte",
+            lambda: sp.table("courriers_fiscaux_pme").upsert({
+                "id": cid,
+                "entreprise_id": ent_id,
+                "phone": clean_p,
+                "direction": "TO_PME",
+                "titre": clean_titre,
+                "message": clean_msg,
+                "file_url": "",
+                "file_name": "",
+                "dossier_nom": clean_dossier,
+                "periode": clean_periode,
+                "storage_bucket": "",
+                "storage_path": "",
+                "mime_type": "",
+                "file_size": 0,
+                "file_sha256": "",
+                "created_at": now_iso,
+            }).execute(),
+        )
+
+    if not sqlite_synced and not cloud_db_ok:
+        raise HTTPException(status_code=503, detail="Échec d'enregistrement du courrier.")
+
+    notified = False
+    try:
+        from chat_grow.notifications_push import enregistrer_notification_locale
+        notif_saved = enregistrer_notification_locale(
+            clean_phone=clean_p,
+            notif={
+                "id": f"notif_cr_{cid}",
+                "category": "COURRIERS",
+                "severity": "INFO",
+                "title": f"Nouveau courrier : {clean_titre[:80]}",
+                "body": clean_msg[:180] or "Un nouveau courrier de votre cabinet est disponible.",
+                "meta": {"courrier_id": cid},
+            },
+            get_ob_fn=get_onboarding_state,
+            update_ob_fn=update_onboarding_state,
+            dedup_key=f"courrier_cab_{cid}",
+        )
+        notified = bool(notif_saved)
+    except Exception:
+        pass
+
+    return JSONResponse(
+        {
+            "status": "ok" if cloud_db_ok else "partial_local_only",
+            "courrier_id": cid,
+            "file_url": "",
+            "cloud_synced": bool(cloud_db_ok),
+            "sqlite_synced": sqlite_synced,
+            "notified": notified,
+        },
+        headers=_NO_STORE_HEADERS,
+    )
+
+
 @app.get("/api/pme/courriers")
 async def api_pme_courriers_list(request: Request, phone: str = ""):
     clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)
@@ -13790,6 +13961,85 @@ async def api_pme_courrier_download(request: Request, courrier_id: str):
     )
 
 
+def _notify_authorized_cabinets_for_pme_courrier(
+    clean_p: str,
+    ent_id: Optional[str],
+    cid: str,
+    clean_titre: str,
+    now_iso: str,
+) -> int:
+    """Crée une notification interne COURRIERS pour chaque Cabinet autorisé à gérer cette PME."""
+    from chat_grow.database import charger_registre_comptables
+    from chat_grow.notifications_push import enregistrer_notification_locale
+
+    reg = charger_registre_comptables() or {}
+    if not isinstance(reg, dict):
+        return 0
+
+    norm_pme = _normalize_pme_phone_digits(clean_p) or re.sub(r"\D", "", str(clean_p or ""))
+    if not norm_pme:
+        return 0
+
+    pme_nom = ""
+    try:
+        ent_obj = get_entreprise_by_phone_resilient(norm_pme)
+        if isinstance(ent_obj, dict):
+            pme_nom = str(ent_obj.get("nom") or ent_obj.get("nom_entreprise") or "").strip()
+    except Exception:
+        pme_nom = ""
+    if not pme_nom:
+        try:
+            ob_pme = get_onboarding_state(norm_pme, False) or {}
+            pme_nom = str(ob_pme.get("nom_entreprise") or ob_pme.get("entreprise") or "").strip()
+        except Exception:
+            pme_nom = ""
+    if not pme_nom:
+        pme_nom = f"PME {norm_pme[-4:]}"
+
+    date_lbl = str(now_iso or "")[:16].replace("T", " ")
+    notified_count = 0
+    seen_cab_phones = set()
+
+    for _, cab in reg.items():
+        if not isinstance(cab, dict) or cab.get("statut_validation") != "valide":
+            continue
+        allowed = {
+            _normalize_pme_phone_digits(p)
+            for p in (cab.get("pme_phones") or [])
+            if _normalize_pme_phone_digits(p)
+        }
+        if norm_pme not in allowed:
+            continue
+        cab_phone = _normalize_pme_phone_digits(cab.get("telephone") or "")
+        if not cab_phone or cab_phone in seen_cab_phones:
+            continue
+        seen_cab_phones.add(cab_phone)
+        saved = enregistrer_notification_locale(
+            clean_phone=cab_phone,
+            notif={
+                "id": f"notif_cab_cr_{cid}_{cab_phone[-4:]}",
+                "category": "COURRIERS",
+                "severity": "INFO",
+                "title": f"Nouveau courrier PME : {pme_nom[:60]}",
+                "body": f"{clean_titre[:100]} — reçu le {date_lbl}",
+                "meta": {
+                    "courrier_id": cid,
+                    "entreprise_id": str(ent_id or ""),
+                    "entreprise_nom": pme_nom,
+                    "phone": norm_pme,
+                    "titre": clean_titre,
+                    "date": now_iso,
+                },
+            },
+            get_ob_fn=get_onboarding_state,
+            update_ob_fn=update_onboarding_state,
+            dedup_key=f"courrier_pme_{cid}_{cab_phone}",
+        )
+        if saved:
+            notified_count += 1
+    return notified_count
+
+
 @app.post("/api/pme/courriers/envoyer")
 async def api_pme_courriers_send(
     request: Request,
@@ -13808,8 +14058,10 @@ async def api_pme_courriers_send(
     file_url = up["file_url"]
     file_name = up["file_name"]
     from chat_grow.database import get_sqlite_conn
-    conn = get_sqlite_conn()
+    sqlite_synced = False
+    conn = None
     try:
+        conn = get_sqlite_conn()
         _ensure_courriers_table(conn)
         conn.execute(
             """INSERT INTO courriers_fiscaux_pme
@@ -13822,10 +14074,18 @@ async def api_pme_courriers_send(
             ),
         )
         conn.commit()
+        sqlite_synced = True
+    except Exception as exc_sql:
+        print(f"[COURRIER PME SQLITE ERR] op=courriers_fiscaux_pme.upsert_pme type={type(exc_sql).__name__}")
     finally:
-        conn.close()
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
     sp = get_supabase()
-    cloud_synced = False
+    db_ok = False
     if sp:
         db_ok = _sync_supabase_record(
             "courriers_fiscaux_pme.upsert_pme",
@@ -13846,8 +14106,34 @@ async def api_pme_courriers_send(
                 "created_at": now_iso,
             }).execute(),
         )
-        cloud_synced = bool(db_ok and up["storage_cloud_ok"])
-    return {"status": "ok" if (cloud_synced or not sp) else "partial_local_only", "cloud_synced": cloud_synced, "id": cid, "file_url": file_url}
+
+    if not sqlite_synced and not db_ok:
+        await asyncio.to_thread(_cleanup_orphan_courrier_storage, sp, up)
+        raise HTTPException(status_code=503, detail="Échec d'enregistrement du courrier.")
+
+    notified_count = 0
+    try:
+        notified_count = await asyncio.to_thread(
+            _notify_authorized_cabinets_for_pme_courrier,
+            clean_p,
+            ent_id_p,
+            cid,
+            titre.strip()[:160],
+            now_iso,
+        )
+    except Exception as exc_notif:
+        print(f"[COURRIER CAB NOTIF ERR] type={type(exc_notif).__name__}")
+
+    cloud_synced = bool(db_ok and up["storage_cloud_ok"])
+    return {
+        "status": "ok" if (cloud_synced or (not sp and sqlite_synced)) else "partial_local_only",
+        "cloud_synced": cloud_synced,
+        "sqlite_synced": sqlite_synced,
+        "notified": notified_count > 0,
+        "notified_count": notified_count,
+        "id": cid,
+        "file_url": file_url,
+    }
 
 
 @app.get("/api/pme/dossier-fiscal-meta")
@@ -13886,21 +14172,21 @@ async def api_pme_dossier_fiscal_meta_save(payload: Dict[str, Any]):
 @app.api_route("/admin", methods=["GET", "POST"], response_class=HTMLResponse)
 @app.api_route("/createur", methods=["GET", "POST"], response_class=HTMLResponse)
 @app.api_route("/cockpit-createur", methods=["GET", "POST"], response_class=HTMLResponse)
-async def serve_cockpit_createur(request: Request, key: str = None):
+async def serve_cockpit_createur(request: Request):
     """
     Cockpit Direction & Supervision réservé exclusivement au Créateur / Fondateur de Growth.
     Accès strictement verrouillé par la clé de sécurité cryptographique créateur.
     Supporte GET et POST pour une compatibilité parfaite avec tous les navigateurs.
     """
-    key_received = key or request.query_params.get("key")
+    key_received = None
     if request.method == "POST":
         try:
             form_data = await request.form()
-            key_received = form_data.get("key") or key_received
+            key_received = form_data.get("key")
         except Exception:
             pass
 
-    if check_creator_access(request) or (key_received and key_received in VALID_CREATOR_KEYS):
+    if check_creator_access(request) or _creator_key_matches(key_received):
         html_path = os.path.join(TEMPLATES_DIR, "cockpit_createur.html")
         if os.path.exists(html_path):
             with open(html_path, "r", encoding="utf-8") as f:

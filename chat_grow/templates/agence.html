@@ -1915,6 +1915,11 @@
                             <i class="fa-solid fa-folder-open"></i>
                             <span>Documents &amp; Liasses</span>
                         </a>
+                        <a href="javascript:void(0)" onclick="switchAgencyTab('courriers')" class="menu-item"
+                            id="sideLinkCourriers">
+                            <i class="fa-solid fa-envelope-open-text"></i>
+                            <span>Courrier</span>
+                        </a>
                     </div>
                 </div>
             </div>
@@ -2944,6 +2949,122 @@
                         </div>
                     </div>
                 </div> <!-- Fin #sectionMessagerie -->
+
+                <!-- ========================================================================= -->
+                <!-- ONGLET COURRIER BIDIRECTIONNEL (CABINET <-> PME)                          -->
+                <!-- ========================================================================= -->
+                <div id="sectionCourriers" class="agency-tab-pane" style="display: none;">
+                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 20px; box-shadow: 0 2px 10px rgba(15,23,42,0.04);">
+                        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid #e2e8f0; margin-bottom: 18px;">
+                            <div>
+                                <h2 style="margin: 0; font-size: 20px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 10px;">
+                                    <i class="fa-solid fa-envelope-open-text" style="color: #168078;"></i>
+                                    <span>Courrier Cabinet &harr; PME</span>
+                                </h2>
+                                <p style="margin: 4px 0 0 0; font-size: 13px; color: #64748b;">
+                                    Échanges officiels chiffrés et pièces jointes privées du périmètre Cabinet.
+                                </p>
+                            </div>
+                            <button type="button" onclick="chargerCourriersCabinet()"
+                                style="background: #f8fafc; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px 14px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;">
+                                <i class="fa-solid fa-rotate"></i>
+                                <span>Actualiser</span>
+                            </button>
+                        </div>
+
+                        <div id="cabinetCourrierStatusBanner" style="display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;"></div>
+
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; align-items: start;">
+                            <!-- Colonne Gauche : Sélection PME & Formulaire d'envoi -->
+                            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px;">
+                                <div style="margin-bottom: 14px;">
+                                    <label for="cabinetCourrierPmeSelect" style="display: block; font-size: 12px; font-weight: 800; color: #334155; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px;">
+                                        PME Cliente Autorisée
+                                    </label>
+                                    <select id="cabinetCourrierPmeSelect" onchange="chargerCourriersCabinet()"
+                                        style="width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-size: 13px; font-weight: 600;">
+                                        <option value="">Sélectionner une PME...</option>
+                                    </select>
+                                </div>
+
+                                <form id="cabinetCourrierSendForm" onsubmit="envoyerCourrierCabinet(event)" style="display: flex; flex-direction: column; gap: 12px;">
+                                    <div>
+                                        <label for="cabinetCourrierTitre" style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">
+                                            Objet / Titre *
+                                        </label>
+                                        <input id="cabinetCourrierTitre" type="text" required maxlength="180"
+                                            placeholder="Ex : Demande de pièces TVA Mars"
+                                            style="width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 9px; border: 1px solid #cbd5e1; font-size: 13px; background: #ffffff; color: #0f172a;">
+                                    </div>
+
+                                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                                        <div>
+                                            <label for="cabinetCourrierDossier" style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">
+                                                Dossier
+                                            </label>
+                                            <input id="cabinetCourrierDossier" type="text" maxlength="120"
+                                                placeholder="Ex : Dossier Fiscal"
+                                                style="width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 9px; border: 1px solid #cbd5e1; font-size: 13px; background: #ffffff; color: #0f172a;">
+                                        </div>
+                                        <div>
+                                            <label for="cabinetCourrierPeriode" style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">
+                                                Période
+                                            </label>
+                                            <input id="cabinetCourrierPeriode" type="text" maxlength="60"
+                                                placeholder="Ex : 2026 / T1"
+                                                style="width: 100%; box-sizing: border-box; padding: 9px 12px; border-radius: 9px; border: 1px solid #cbd5e1; font-size: 13px; background: #ffffff; color: #0f172a;">
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="cabinetCourrierMessage" style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">
+                                            Message
+                                        </label>
+                                        <textarea id="cabinetCourrierMessage" rows="4" maxlength="4000"
+                                            placeholder="Rédigez votre courrier ou instruction pour la PME..."
+                                            style="width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 9px; border: 1px solid #cbd5e1; font-size: 13px; background: #ffffff; color: #0f172a; resize: vertical;"></textarea>
+                                    </div>
+
+                                    <div>
+                                        <label for="cabinetCourrierFile" style="display: block; font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 4px;">
+                                            Pièce jointe (facultative)
+                                        </label>
+                                        <input id="cabinetCourrierFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp"
+                                            style="width: 100%; box-sizing: border-box; padding: 8px; border-radius: 9px; border: 1px dashed #94a3b8; background: #ffffff; font-size: 12px; color: #334155;">
+                                        <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
+                                            PDF, PNG, JPG ou WebP (10 Mo max) — stockage privé protégé.
+                                        </div>
+                                    </div>
+
+                                    <div id="cabinetCourrierSendFeedback" style="display: none; padding: 10px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 600;"></div>
+
+                                    <button id="cabinetCourrierSubmitBtn" type="submit"
+                                        style="background: #168078; color: #ffffff; border: none; border-radius: 10px; padding: 11px 16px; font-size: 13px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px;">
+                                        <i class="fa-solid fa-paper-plane"></i>
+                                        <span>Envoyer le courrier</span>
+                                    </button>
+                                </form>
+                            </div>
+
+                            <!-- Colonne Droite : Historique des échanges -->
+                            <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; min-height: 340px;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #f1f5f9;">
+                                    <div style="font-size: 14px; font-weight: 800; color: #0f172a;">
+                                        Historique des échanges
+                                    </div>
+                                    <span id="cabinetCourrierCountBadge" style="font-size: 11px; font-weight: 700; background: #f1f5f9; color: #334155; padding: 3px 9px; border-radius: 999px;">
+                                        0 courrier
+                                    </span>
+                                </div>
+                                <div id="cabinetCourrierHistoryList" style="display: flex; flex-direction: column; gap: 12px; max-height: 540px; overflow-y: auto;">
+                                    <div style="text-align: center; color: #64748b; font-size: 13px; padding: 36px 12px;">
+                                        Sélectionnez une PME autorisée pour consulter ses courriers.
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div> <!-- Fin #sectionCourriers -->
 
                 <!-- ========================================================================= -->
                 <!-- ONGLET 2 : PORTEFEUILLE DES PME CLIENTES DU CABINET COMPTABLE             -->
@@ -5328,7 +5449,7 @@
 
         // Navigation par onglets Espace Cabinet Comptable (Top Navbar & Sidebar)
         function switchAgencyTab(tabName) {
-            const allTabs = ['tableau', 'pieces', 'identite', 'messagerie', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'];
+            const allTabs = ['tableau', 'pieces', 'identite', 'messagerie', 'courriers', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'];
 
             allTabs.forEach(t => {
                 const secId = 'section' + t.charAt(0).toUpperCase() + t.slice(1);
@@ -5350,12 +5471,13 @@
                 'pieces': 'sideLinkPieces',
                 'identite': 'sideLinkIdentite',
                 'messagerie': 'sideLinkMessagerie',
+                'courriers': 'sideLinkCourriers',
                 'pme': 'sideLinkPme',
                 'reporting': 'sideLinkReporting',
                 'documents': 'sideLinkDocuments',
                 'parametres': 'sideLinkParametres'
             };
-            ['sideLinkDashboard', 'sideLinkPieces', 'sideLinkIdentite', 'sideLinkMessagerie', 'sideLinkPme', 'sideLinkReporting', 'sideLinkDocuments', 'sideLinkParametres'].forEach(id => {
+            ['sideLinkDashboard', 'sideLinkPieces', 'sideLinkIdentite', 'sideLinkMessagerie', 'sideLinkCourriers', 'sideLinkPme', 'sideLinkReporting', 'sideLinkDocuments', 'sideLinkParametres'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.classList.remove('active');
             });
@@ -5376,12 +5498,288 @@
             if (tabName === 'messagerie' && typeof chargerMessagerieCabinet === 'function') {
                 chargerMessagerieCabinet(false);
             }
+            if (tabName === 'courriers' && typeof initCourriersCabinetTab === 'function') {
+                initCourriersCabinetTab();
+            }
             window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function _escHtmlCourrier(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function _setCourrierBanner(elId, msg, tone) {
+            const el = document.getElementById(elId);
+            if (!el) return;
+            if (!msg) {
+                el.style.display = 'none';
+                el.textContent = '';
+                return;
+            }
+            const styles = {
+                error: { bg: '#fef2f2', border: '#fecaca', color: '#991b1b' },
+                warn: { bg: '#fffbeb', border: '#fde68a', color: '#92400e' },
+                success: { bg: '#ecfdf5', border: '#a7f3d0', color: '#065f46' },
+                info: { bg: '#eff6ff', border: '#bfdbfe', color: '#1e40af' }
+            };
+            const st = styles[tone] || styles.info;
+            el.style.display = 'block';
+            el.style.background = st.bg;
+            el.style.border = `1px solid ${st.border}`;
+            el.style.color = st.color;
+            el.textContent = msg;
+        }
+
+        function initCourriersCabinetTab() {
+            const sel = document.getElementById('cabinetCourrierPmeSelect');
+            if (!sel) return;
+            const prevVal = sel.value;
+            const pmes = (typeof PME_DATABASE !== 'undefined' && PME_DATABASE) ? Object.entries(PME_DATABASE) : [];
+            sel.innerHTML = '';
+
+            const defaultOpt = document.createElement('option');
+            defaultOpt.value = '';
+            defaultOpt.textContent = pmes.length ? 'Sélectionner une PME...' : 'Aucune PME autorisée chargée';
+            sel.appendChild(defaultOpt);
+
+            let activePhone = '';
+            pmes.forEach(([key, pme]) => {
+                const phone = String(pme?.telephone || pme?.phone || '').trim();
+                if (!phone) return;
+                const opt = document.createElement('option');
+                opt.value = phone;
+                opt.textContent = `${pme?.nom || 'PME'} (${phone})`;
+                sel.appendChild(opt);
+                if (typeof currentPmeKey !== 'undefined' && key === currentPmeKey) {
+                    activePhone = phone;
+                }
+            });
+
+            if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+                sel.value = prevVal;
+            } else if (activePhone) {
+                sel.value = activePhone;
+            } else if (sel.options.length > 1) {
+                sel.value = sel.options[1].value;
+            }
+
+            if (sel.value) {
+                chargerCourriersCabinet();
+            } else {
+                const listEl = document.getElementById('cabinetCourrierHistoryList');
+                if (listEl) {
+                    listEl.innerHTML = '<div style="text-align: center; color: #64748b; font-size: 13px; padding: 36px 12px;">Sélectionnez une PME autorisée pour consulter ses courriers.</div>';
+                }
+                const badge = document.getElementById('cabinetCourrierCountBadge');
+                if (badge) badge.textContent = '0 courrier';
+            }
+        }
+
+        async function chargerCourriersCabinet() {
+            const sel = document.getElementById('cabinetCourrierPmeSelect');
+            const listEl = document.getElementById('cabinetCourrierHistoryList');
+            const badge = document.getElementById('cabinetCourrierCountBadge');
+            if (!sel || !listEl) return;
+
+            const phone = String(sel.value || '').trim();
+            _setCourrierBanner('cabinetCourrierStatusBanner', '', 'info');
+            if (!phone) {
+                if (badge) badge.textContent = '0 courrier';
+                listEl.innerHTML = '<div style="text-align: center; color: #64748b; font-size: 13px; padding: 36px 12px;">Sélectionnez une PME autorisée pour consulter ses courriers.</div>';
+                return;
+            }
+
+            listEl.innerHTML = '<div style="text-align: center; color: #64748b; font-size: 13px; padding: 30px 12px;"><i class="fa-solid fa-spinner fa-spin"></i> Chargement des courriers...</div>';
+
+            try {
+                const resp = await fetch(`/api/cabinet/courriers?phone=${encodeURIComponent(phone)}&_t=${Date.now()}`, {
+                    method: 'GET',
+                    credentials: 'include',
+                    cache: 'no-store'
+                });
+                const data = await resp.json().catch(() => ({}));
+
+                if (resp.status === 401 || resp.status === 403) {
+                    if (badge) badge.textContent = 'Accès refusé';
+                    listEl.innerHTML = '<div style="text-align: center; color: #991b1b; font-size: 13px; padding: 30px 12px;">Accès refusé pour cette PME.</div>';
+                    _setCourrierBanner('cabinetCourrierStatusBanner', data.detail || 'Session Cabinet invalide ou PME hors de votre périmètre autorisé.', 'error');
+                    return;
+                }
+                if (!resp.ok) {
+                    if (badge) badge.textContent = 'Erreur';
+                    listEl.innerHTML = '<div style="text-align: center; color: #991b1b; font-size: 13px; padding: 30px 12px;">Impossible de charger les courriers.</div>';
+                    _setCourrierBanner('cabinetCourrierStatusBanner', data.detail || `Erreur serveur (${resp.status}).`, 'error');
+                    return;
+                }
+
+                const items = Array.isArray(data.items) ? data.items : [];
+                if (badge) {
+                    badge.textContent = `${items.length} courrier${items.length > 1 ? 's' : ''}`;
+                }
+                if (!items.length) {
+                    listEl.innerHTML = '<div style="text-align: center; color: #64748b; font-size: 13px; padding: 36px 12px;">Aucun courrier échangé avec cette PME pour le moment.</div>';
+                    return;
+                }
+
+                listEl.innerHTML = items.map(it => {
+                    const isFromPme = String(it.direction || '').toUpperCase() === 'FROM_PME';
+                    const cardBg = isFromPme ? '#fffbeb' : '#f0fdf4';
+                    const cardBorder = isFromPme ? '#fde68a' : '#bbf7d0';
+                    const pillBg = isFromPme ? '#fef3c7' : '#dcfce7';
+                    const pillColor = isFromPme ? '#92400e' : '#166534';
+                    const dirLabel = isFromPme ? 'Reçu de la PME' : 'Envoyé par le Cabinet / Admin';
+                    const sender = _escHtmlCourrier(it.sender_label || (isFromPme ? (it.pme_nom || 'PME') : 'Cabinet'));
+                    const titre = _escHtmlCourrier(it.titre || 'Courrier');
+                    const message = _escHtmlCourrier(it.message || '').replace(/\n/g, '<br>');
+                    const dossier = _escHtmlCourrier(it.dossier_nom || '');
+                    const periode = _escHtmlCourrier(it.periode || '');
+                    const dateStr = _escHtmlCourrier((it.created_at || '').slice(0, 16).replace('T', ' '));
+                    const cid = String(it.id || '');
+                    const hasFile = Boolean(it.file_url || it.has_file);
+                    const fileName = _escHtmlCourrier(it.file_name || 'piece_jointe.pdf');
+
+                    return `
+                        <div style="background: ${cardBg}; border: 1px solid ${cardBorder}; border-radius: 12px; padding: 13px 14px;">
+                            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px;">
+                                <span style="font-size: 11px; font-weight: 800; background: ${pillBg}; color: ${pillColor}; padding: 3px 8px; border-radius: 999px;">
+                                    ${dirLabel} &bull; ${sender}
+                                </span>
+                                <span style="font-size: 11px; color: #64748b; font-weight: 600;">${dateStr}</span>
+                            </div>
+                            <div style="font-size: 14px; font-weight: 800; color: #0f172a; margin-bottom: 4px;">${titre}</div>
+                            ${(dossier || periode) ? `
+                                <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;">
+                                    ${dossier ? `<span style="font-size: 11px; background: #ffffff; border: 1px solid #cbd5e1; color: #334155; padding: 2px 7px; border-radius: 6px;">Dossier : ${dossier}</span>` : ''}
+                                    ${periode ? `<span style="font-size: 11px; background: #ffffff; border: 1px solid #cbd5e1; color: #334155; padding: 2px 7px; border-radius: 6px;">Période : ${periode}</span>` : ''}
+                                </div>
+                            ` : ''}
+                            ${message ? `<div style="font-size: 13px; color: #1e293b; line-height: 1.45; margin-bottom: 8px;">${message}</div>` : ''}
+                            ${hasFile && cid ? `
+                                <div style="padding-top: 6px; border-top: 1px dashed ${cardBorder}; display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+                                    <span style="font-size: 12px; color: #334155; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                                        <i class="fa-solid fa-paperclip"></i> ${fileName}
+                                    </span>
+                                    <button type="button" onclick="telechargerCourrierCabinet('${_escHtmlCourrier(cid)}', '${fileName}')"
+                                        style="background: #0f172a; color: #ffffff; border: none; border-radius: 8px; padding: 6px 11px; font-size: 12px; font-weight: 700; cursor: pointer; flex-shrink: 0;">
+                                        <i class="fa-solid fa-download"></i> Télécharger
+                                    </button>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `;
+                }).join('');
+            } catch (err) {
+                if (badge) badge.textContent = 'Erreur';
+                listEl.innerHTML = '<div style="text-align: center; color: #991b1b; font-size: 13px; padding: 30px 12px;">Erreur réseau lors du chargement des courriers.</div>';
+                _setCourrierBanner('cabinetCourrierStatusBanner', 'Erreur réseau lors de la récupération des courriers.', 'error');
+            }
+        }
+
+        async function envoyerCourrierCabinet(event) {
+            if (event) event.preventDefault();
+            const sel = document.getElementById('cabinetCourrierPmeSelect');
+            const titreEl = document.getElementById('cabinetCourrierTitre');
+            const msgEl = document.getElementById('cabinetCourrierMessage');
+            const dossierEl = document.getElementById('cabinetCourrierDossier');
+            const periodeEl = document.getElementById('cabinetCourrierPeriode');
+            const fileEl = document.getElementById('cabinetCourrierFile');
+            const btn = document.getElementById('cabinetCourrierSubmitBtn');
+
+            const phone = String(sel?.value || '').trim();
+            const titre = String(titreEl?.value || '').trim();
+            if (!phone) {
+                _setCourrierBanner('cabinetCourrierSendFeedback', 'Veuillez sélectionner une PME autorisée.', 'error');
+                return;
+            }
+            if (!titre) {
+                _setCourrierBanner('cabinetCourrierSendFeedback', 'Veuillez renseigner un objet / titre.', 'error');
+                return;
+            }
+
+            const fd = new FormData();
+            fd.append('phone', phone);
+            fd.append('titre', titre);
+            fd.append('message', String(msgEl?.value || '').trim());
+            fd.append('dossier_nom', String(dossierEl?.value || '').trim());
+            fd.append('periode', String(periodeEl?.value || '').trim());
+            if (fileEl?.files && fileEl.files[0]) {
+                fd.append('file', fileEl.files[0]);
+            }
+
+            const origHtml = btn ? btn.innerHTML : '';
+            if (btn) {
+                btn.disabled = true;
+                btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Envoi en cours...</span>';
+            }
+            _setCourrierBanner('cabinetCourrierSendFeedback', '', 'info');
+
+            try {
+                const resp = await fetch('/api/cabinet/courriers/envoyer', {
+                    method: 'POST',
+                    credentials: 'include',
+                    body: fd
+                });
+                const data = await resp.json().catch(() => ({}));
+                if (!resp.ok || (data.status !== 'ok' && data.status !== 'partial_local_only')) {
+                    _setCourrierBanner('cabinetCourrierSendFeedback', data.detail || `Échec de l'envoi (${resp.status}). Aucun courrier envoyé.`, 'error');
+                    return;
+                }
+
+                if (data.status === 'partial_local_only') {
+                    _setCourrierBanner('cabinetCourrierSendFeedback', 'Courrier enregistré localement (synchronisation cloud en attente).', 'warn');
+                } else {
+                    _setCourrierBanner('cabinetCourrierSendFeedback', 'Courrier envoyé et archivé dans l’espace sécurisé.', 'success');
+                }
+                if (titreEl) titreEl.value = '';
+                if (msgEl) msgEl.value = '';
+                if (dossierEl) dossierEl.value = '';
+                if (periodeEl) periodeEl.value = '';
+                if (fileEl) fileEl.value = '';
+                await chargerCourriersCabinet();
+            } catch (err) {
+                _setCourrierBanner('cabinetCourrierSendFeedback', 'Erreur réseau : le courrier n’a pas pu être envoyé.', 'error');
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.innerHTML = origHtml;
+                }
+            }
+        }
+
+        async function telechargerCourrierCabinet(courrierId, fallbackName) {
+            if (!courrierId) return;
+            try {
+                const resp = await fetch(`/api/pme/courriers/${encodeURIComponent(courrierId)}/telecharger`, {
+                    method: 'GET',
+                    credentials: 'include'
+                });
+                if (!resp.ok) {
+                    const errData = await resp.json().catch(() => ({}));
+                    _setCourrierBanner('cabinetCourrierStatusBanner', errData.detail || `Téléchargement refusé (${resp.status}).`, 'error');
+                    return;
+                }
+                const blob = await resp.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = fallbackName || `courrier_${courrierId}.pdf`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                window.URL.revokeObjectURL(url);
+            } catch (err) {
+                _setCourrierBanner('cabinetCourrierStatusBanner', 'Erreur réseau lors du téléchargement de la pièce jointe.', 'error');
+            }
         }
 
         window.addEventListener('DOMContentLoaded', () => {
             const hash = window.location.hash.replace('#', '');
-            if (hash && ['tableau', 'pieces', 'identite', 'messagerie', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'].includes(hash)) {
+            if (hash && ['tableau', 'pieces', 'identite', 'messagerie', 'courriers', 'pme', 'documents', 'reporting', 'comptes', 'scoring', 'inventaires', 'parametres', 'notifications'].includes(hash)) {
                 switchAgencyTab(hash);
             }
             // Initialisation dynamique du Cabinet Comptable connecté

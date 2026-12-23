@@ -8256,15 +8256,36 @@
             const m = document.getElementById('modalPmeCourriers');
             if (m) m.classList.add('hidden');
         }
+        function _escHtmlPmeCourrier(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
         async function chargerCourriersPme() {
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
             const box = document.getElementById('pmeCourriersList');
             if (!ph || !box) return;
+            box.innerHTML = '<div class="text-xs text-[#5f5b5d] text-center py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Chargement des courriers...</div>';
             try {
-                const r = await fetch(`/api/pme/courriers?phone=${encodeURIComponent(ph)}`);
-                if (!r.ok) return;
-                const d = await r.json();
-                const items = d.items || [];
+                const r = await fetch(`/api/pme/courriers?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, {
+                    credentials: 'include',
+                    cache: 'no-store'
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                    const errDetail = _escHtmlPmeCourrier(d.detail || d.message || '');
+                    const errMsg = (r.status === 401 || r.status === 403)
+                        ? (errDetail || 'Session expirée ou accès refusé à vos courriers.')
+                        : (r.status >= 500
+                            ? (errDetail || `Erreur serveur (${r.status}) lors du chargement des courriers.`)
+                            : (errDetail || `Impossible de charger les courriers (${r.status}).`));
+                    box.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800 text-center">${errMsg}</div>`;
+                    return;
+                }
+                const items = Array.isArray(d.items) ? d.items : [];
                 if (!items.length) {
                     box.innerHTML = '<div class="text-xs text-[#5f5b5d] text-center py-8">Aucun courrier ou dossier fiscal pour le moment.</div>';
                     return;
@@ -8273,48 +8294,74 @@
                 const yDay = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
                 const groups = {};
                 items.forEach(it => {
-                    const dt = (it.created_at || '').slice(0, 10) || 'Autres';
+                    const dt = String(it.created_at || '').slice(0, 10) || 'Autres';
                     const lbl = dt === nowDay ? `Aujourd’hui (${dt})` : (dt === yDay ? `Hier (${dt})` : (it.periode ? `${it.periode} (${dt})` : dt));
                     if (!groups[lbl]) groups[lbl] = [];
                     groups[lbl].push(it);
                 });
                 const fileIcon = (it) => {
-                    const u = (it.file_name || it.file_url || '').toLowerCase();
-                    if (u.endsWith('.pdf')) return '<i class="fa-solid fa-file-pdf text-3xl text-rose-600"></i>';
-                    if (u.endsWith('.xlsx') || u.endsWith('.xls')) return '<i class="fa-solid fa-file-excel text-3xl text-emerald-600"></i>';
-                    if (u.endsWith('.docx') || u.endsWith('.doc')) return '<i class="fa-solid fa-file-word text-3xl text-blue-600"></i>';
-                    if (u.match(/\.(png|jpg|jpeg|webp)$/)) return '<i class="fa-solid fa-file-image text-3xl text-amber-600"></i>';
-                    return '<i class="fa-solid fa-folder text-3xl text-amber-500"></i>';
+                    const u = String(it.file_name || it.file_url || '').toLowerCase();
+                    if (u.endsWith('.pdf')) return '<i class="fa-solid fa-file-pdf text-lg text-rose-600"></i>';
+                    if (u.endsWith('.xlsx') || u.endsWith('.xls')) return '<i class="fa-solid fa-file-excel text-lg text-emerald-600"></i>';
+                    if (u.endsWith('.docx') || u.endsWith('.doc')) return '<i class="fa-solid fa-file-word text-lg text-blue-600"></i>';
+                    if (u.match(/\.(png|jpg|jpeg|webp)$/)) return '<i class="fa-solid fa-file-image text-lg text-amber-600"></i>';
+                    return '<i class="fa-solid fa-envelope-open-text text-lg text-[#c2410c]"></i>';
                 };
                 box.innerHTML = Object.entries(groups).map(([gLabel, gItems]) => `
                     <div class="space-y-2">
                         <div class="flex items-center gap-1.5 text-[11px] font-black text-[#5f5b5d] border-b border-[#f1f5f9] pb-1">
                             <i class="fa-solid fa-chevron-down text-[9px]"></i>
-                            <span>${gLabel}</span>
+                            <span>${_escHtmlPmeCourrier(gLabel)}</span>
                         </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        <div class="space-y-2">
                             ${gItems.map(it => {
-                                const isIn = it.direction === 'TO_PME';
-                                const hasFile = !!(it.file_url || it.storage_path);
-                                const dlUrl = hasFile && it.id ? `/api/pme/courriers/${encodeURIComponent(it.id)}/telecharger` : '';
-                                const safeFname = String(it.file_name || 'courrier.pdf').replace(/['"\\]/g, '_');
-                                const clickAttr = dlUrl ? `href="${dlUrl}" onclick="telechargerCourrierPme(event, '${dlUrl}', '${safeFname}')"` : '';
-                                const tag = dlUrl ? 'a' : 'div';
-                                return `<${tag} ${clickAttr} class="p-3 rounded-2xl border border-[#e5e7eb] ${isIn ? 'bg-[#fff7ed]/60 hover:border-[#c2410c]' : 'bg-[#faf8f5]'} flex flex-col items-center text-center gap-1.5 transition no-underline cursor-pointer">
-                                    ${fileIcon(it)}
-                                    <div class="text-[11px] font-extrabold text-[#110f10] line-clamp-2 leading-tight">${it.titre}</div>
-                                    <div class="text-[9.5px] text-[#5f5b5d] line-clamp-1">${isIn ? 'Reçu AUTOENGINE' : 'Envoyé'}</div>
-                                    ${dlUrl ? '<span class="px-2.5 py-0.5 rounded-full bg-[#110f10] text-white text-[9.5px] font-bold mt-0.5"><i class="fa-solid fa-download mr-1"></i>Télécharger</span>' : ''}
-                                </${tag}>`;
+                                const isIn = String(it.direction || '').toUpperCase() === 'TO_PME';
+                                const hasFile = Boolean((it.file_url || it.storage_path) && it.id);
+                                const dlUrl = hasFile ? `/api/pme/courriers/${encodeURIComponent(it.id)}/telecharger` : '';
+                                const safeFname = _escHtmlPmeCourrier(it.file_name || 'courrier.pdf');
+                                const titreEsc = _escHtmlPmeCourrier(it.titre || 'Courrier');
+                                const msgEsc = _escHtmlPmeCourrier(it.message || '').replace(/\n/g, '<br>');
+                                const dossierEsc = _escHtmlPmeCourrier(it.dossier_nom || '');
+                                const periodeEsc = _escHtmlPmeCourrier(it.periode || '');
+                                const senderEsc = _escHtmlPmeCourrier(it.sender_label || (isIn ? 'Cabinet / Administration' : 'Votre entreprise'));
+                                const dateEsc = _escHtmlPmeCourrier(String(it.created_at || '').slice(0, 16).replace('T', ' '));
+                                const badgeClass = isIn ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900';
+                                const cardClass = isIn ? 'bg-[#fff7ed]/70 border-amber-200' : 'bg-[#faf8f5] border-[#e5e7eb]';
+                                const dirLabel = isIn ? 'Reçu' : 'Envoyé';
+                                return `<div class="p-3 rounded-2xl border ${cardClass} space-y-1.5">
+                                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${badgeClass}">${dirLabel} &bull; ${senderEsc}</span>
+                                        <span class="text-[10px] text-[#5f5b5d] font-semibold">${dateEsc}</span>
+                                    </div>
+                                    <div class="flex items-start gap-2">
+                                        <div class="mt-0.5 shrink-0">${fileIcon(it)}</div>
+                                        <div class="min-w-0 flex-1 space-y-1">
+                                            <div class="text-xs font-extrabold text-[#110f10] break-words">${titreEsc}</div>
+                                            ${(dossierEsc || periodeEsc) ? `<div class="flex flex-wrap gap-1.5">
+                                                ${dossierEsc ? `<span class="px-2 py-0.5 rounded-md bg-white border border-[#e5e7eb] text-[10px] font-semibold text-[#334155]">Dossier : ${dossierEsc}</span>` : ''}
+                                                ${periodeEsc ? `<span class="px-2 py-0.5 rounded-md bg-white border border-[#e5e7eb] text-[10px] font-semibold text-[#334155]">Période : ${periodeEsc}</span>` : ''}
+                                            </div>` : ''}
+                                            ${msgEsc ? `<div class="text-[11.5px] text-[#334155] leading-relaxed break-words">${msgEsc}</div>` : ''}
+                                        </div>
+                                    </div>
+                                    ${hasFile ? `<div class="pt-1.5 border-t border-black/5 flex items-center justify-between gap-2">
+                                        <span class="text-[10.5px] text-[#5f5b5d] font-semibold truncate"><i class="fa-solid fa-paperclip mr-1"></i>${safeFname}</span>
+                                        <button type="button" data-dl-url="${_escHtmlPmeCourrier(dlUrl)}" data-dl-name="${safeFname}" onclick="telechargerCourrierPme(event, this.getAttribute('data-dl-url'), this.getAttribute('data-dl-name'))" class="px-2.5 py-1 rounded-full bg-[#110f10] text-white text-[10px] font-bold cursor-pointer shrink-0">
+                                            <i class="fa-solid fa-download mr-1"></i>Télécharger
+                                        </button>
+                                    </div>` : ''}
+                                </div>`;
                             }).join('')}
                         </div>
                     </div>`).join('');
-            } catch (_) { }
+            } catch (_) {
+                box.innerHTML = '<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800 text-center">Erreur réseau : impossible de charger vos courriers.</div>';
+            }
         }
         async function telechargerCourrierPme(ev, url, filename) {
             if (ev) ev.preventDefault();
             try {
-                const tok = localStorage.getItem('growth_pme_token') || '';
+                const tok = localStorage.getItem('growth_pme_session_token') || localStorage.getItem('growth_pme_token') || '';
                 const headers = tok ? { 'X-Growth-Token': tok } : {};
                 const r = await fetch(url, { credentials: 'include', headers });
                 if (!r.ok) {
@@ -8337,9 +8384,20 @@
         async function envoyerCourrierDepuisPme(ev) {
             ev.preventDefault();
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
-            if (!ph) return;
             const btn = document.getElementById('btnPmeSendCourrier');
             const msg = document.getElementById('pmeCourrierSendMsg');
+            if (msg) {
+                msg.classList.add('hidden');
+                msg.textContent = '';
+            }
+            if (!ph) {
+                if (msg) {
+                    msg.className = 'text-xs font-bold text-rose-700 text-center';
+                    msg.textContent = 'Compte PME introuvable. Veuillez vous reconnecter.';
+                    msg.classList.remove('hidden');
+                }
+                return;
+            }
             if (btn) btn.disabled = true;
             try {
                 const fd = new FormData();
@@ -8348,13 +8406,41 @@
                 fd.append('message', document.getElementById('pmeCourrierMsg').value);
                 const fEl = document.getElementById('pmeCourrierFile');
                 if (fEl && fEl.files && fEl.files[0]) fd.append('file', fEl.files[0]);
-                const r = await fetch('/api/pme/courriers/envoyer', { method: 'POST', body: fd });
-                if (r.ok) {
-                    document.getElementById('pmeCourrierTitre').value = '';
-                    document.getElementById('pmeCourrierMsg').value = '';
-                    if (fEl) fEl.value = '';
-                    if (msg) { msg.textContent = 'Document envoyé avec succès !'; msg.classList.remove('hidden'); }
-                    await chargerCourriersPme();
+                const r = await fetch('/api/pme/courriers/envoyer', { method: 'POST', credentials: 'include', body: fd });
+                const data = await r.json().catch(() => ({}));
+                if (!r.ok || (data.status && data.status !== 'ok' && data.status !== 'partial_local_only')) {
+                    if (msg) {
+                        msg.className = 'text-xs font-bold text-rose-700 text-center';
+                        if (r.status === 401 || r.status === 403) {
+                            msg.textContent = data.detail || 'Session expirée ou accès refusé. Veuillez vous reconnecter.';
+                        } else if (r.status >= 500) {
+                            msg.textContent = data.detail || `Erreur serveur (${r.status}). Le courrier n’a pas été envoyé.`;
+                        } else {
+                            msg.textContent = data.detail || data.message || `Échec de l’envoi (${r.status}).`;
+                        }
+                        msg.classList.remove('hidden');
+                    }
+                    return;
+                }
+                document.getElementById('pmeCourrierTitre').value = '';
+                document.getElementById('pmeCourrierMsg').value = '';
+                if (fEl) fEl.value = '';
+                if (msg) {
+                    if (data.status === 'partial_local_only') {
+                        msg.className = 'text-xs font-bold text-amber-700 text-center';
+                        msg.textContent = 'Document enregistré localement, mais sa synchronisation cloud n’est pas confirmée.';
+                    } else {
+                        msg.className = 'text-xs font-bold text-emerald-700 text-center';
+                        msg.textContent = 'Document envoyé avec succès !';
+                    }
+                    msg.classList.remove('hidden');
+                }
+                await chargerCourriersPme();
+            } catch (_) {
+                if (msg) {
+                    msg.className = 'text-xs font-bold text-rose-700 text-center';
+                    msg.textContent = 'Erreur réseau : le courrier n’a pas pu être envoyé.';
+                    msg.classList.remove('hidden');
                 }
             } finally {
                 if (btn) btn.disabled = false;
