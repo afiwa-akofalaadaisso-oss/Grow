@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AMADOU-IA • Conformité Fiscale et Comptable (AUTOENGINE)</title>
+    <title>GROWTH • Conformité Fiscale et Comptable (AUTOENGINE)</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
@@ -16,12 +16,12 @@
 </head>
 <body class="min-h-screen flex">
     <!-- BARRE LATÉRALE ESPRESSO GROWTH (9 MODULES + RÉFÉRENTIEL) -->
-    <aside class="w-64 espresso-side text-white flex flex-col shrink-0 no-print">
-        <div class="p-4 border-b border-white/10 flex items-center gap-3">
-            <span class="w-10 h-10 rounded-xl bg-white text-[#c2410c] font-black flex items-center justify-center text-lg shadow">A</span>
+    <aside class="w-56 espresso-side text-white flex flex-col shrink-0 no-print">
+        <div class="p-3.5 border-b border-white/10 flex items-center gap-2.5">
+            <span class="w-9 h-9 rounded-xl bg-white text-[#c2410c] font-black flex items-center justify-center text-base shadow">G</span>
             <div>
-                <div class="font-black text-base tracking-tight">AMADOU-IA</div>
-                <div class="text-[10.5px] text-white/75 leading-tight">Conformité fiscale &amp; comptable</div>
+                <div class="font-black text-sm tracking-tight">GROWTH</div>
+                <div class="text-[10px] text-white/75 leading-tight">Conformité fiscale &amp; comptable</div>
             </div>
         </div>
         <nav class="p-3 space-y-1 text-xs flex-1 overflow-y-auto">
@@ -48,10 +48,10 @@
     <!-- CONTENU PRINCIPAL -->
     <div class="flex-1 flex flex-col min-w-0">
         <!-- EN-TÊTE -->
-        <header class="bg-white border-b border-[#e5e7eb] px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
+        <header class="bg-white border-b border-[#e5e7eb] px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 no-print">
             <div>
-                <h1 class="text-lg font-black text-[#110f10]">AMADOU-IA — Espace fiscal PME</h1>
-                <p class="text-xs text-[#5f5b5d]">Collectez • Traitez • Contrôlez • Préparez en toute conformité</p>
+                <h1 class="text-base font-black text-[#110f10]">GROWTH — Espace fiscal PME</h1>
+                <p class="text-[11px] text-[#5f5b5d]">Collectez • Contrôlez • Préparez en toute conformité</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
                 <select id="selEntreprise" onchange="chargerDossier()" class="px-3 py-2 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10] text-xs font-bold min-w-[230px]"></select>
@@ -63,94 +63,78 @@
             </div>
         </header>
 
-        <main class="p-6 space-y-5 flex-1 overflow-y-auto">
-            <!-- TAB 0: TABLEAU DE BORD -->
-            <div id="tab-dashboard" class="tab-pane space-y-5">
-                <!-- Parcours fiscal CGU en 6 étapes -->
-                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-4 shadow-xs">
-                    <div class="text-xs font-black text-[#110f10] mb-3 flex items-center gap-2">
-                        <i class="fa-solid fa-bolt text-[#c2410c]"></i> Parcours fiscal CGU en 6 étapes (Bain 1 — DGID)
-                    </div>
-                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-[11px]">
-                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">1</span> <strong class="ml-1">Entreprise &amp; exercice</strong><div class="text-[#5f5b5d] mt-1">NINEA, RCCM, régime, exercice</div></div>
-                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">2</span> <strong class="ml-1">Collecte des pièces</strong><div class="text-[#5f5b5d] mt-1">Ventes, achats, Wave, OM, banque</div></div>
-                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">3</span> <strong class="ml-1">Contrôles</strong><div class="text-[#5f5b5d] mt-1">Doublons, pièces, seuils art. 13</div></div>
-                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">4</span> <strong class="ml-1">Calculs &amp; règles</strong><div class="text-[#5f5b5d] mt-1">Moteur déterministe versionné</div></div>
-                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#2b1b0e] text-white font-black text-[10px]">5</span> <strong class="ml-1">Revue &amp; validation</strong><div class="text-[#5f5b5d] mt-1">Approbation humaine &amp; audit</div></div>
-                        <div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><span class="px-1.5 py-0.5 rounded bg-[#c2410c] text-white font-black text-[10px]">6</span> <strong class="ml-1">Dossier prêt</strong><div class="text-[#5f5b5d] mt-1">Synthèse, PDF, échéances</div></div>
+        <main class="p-4 space-y-3.5 flex-1 overflow-y-auto">
+            <!-- TAB 0: TABLEAU DE BORD COMPACT -->
+            <div id="tab-dashboard" class="tab-pane space-y-3.5">
+                <!-- Parcours fiscal CGU sur 1 ligne fine -->
+                <section class="bg-white rounded-xl border border-[#e5e7eb] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span class="font-black text-[#110f10]"><i class="fa-solid fa-bolt text-[#c2410c] mr-1"></i> Parcours CGU :</span>
+                    <div class="flex flex-wrap items-center gap-1.5 font-semibold text-[#5f5b5d]">
+                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">1. Entreprise</span> &rarr;
+                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">2. Collecte</span> &rarr;
+                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">3. Contrôles</span> &rarr;
+                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">4. Calculs</span> &rarr;
+                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">5. Validation</span> &rarr;
+                        <span class="px-2 py-0.5 rounded bg-[#c2410c] text-white font-bold">6. Dossier DGID</span>
                     </div>
                 </section>
 
-                <!-- 3 Cartes centrales (Entreprise, Exercice, Statut) -->
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                    <section class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden shadow-xs">
-                        <div class="espresso-head text-white px-4 py-2.5 text-xs font-extrabold flex items-center justify-between">
-                            <span><i class="fa-solid fa-building mr-1.5"></i> Entreprise sélectionnée</span>
+                <!-- 3 Cartes centrales compactes -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                    <section class="bg-white rounded-xl border border-[#e5e7eb] overflow-hidden">
+                        <div class="espresso-head text-white px-3.5 py-2 text-[11.5px] font-extrabold flex items-center justify-between">
+                            <span><i class="fa-solid fa-building mr-1.5"></i> Entreprise</span>
                             <span id="dashValBadge" class="px-2 py-0.5 rounded-full bg-white/15 text-[10px]">PROPOSÉ</span>
                         </div>
-                        <div class="p-4 text-xs space-y-1.5">
-                            <div class="text-base font-black text-[#110f10]" id="dashEntNom">Sélectionnez une PME</div>
-                            <div><strong>NINEA :</strong> <span id="dashNinea">—</span></div>
-                            <div><strong>RCCM :</strong> <span id="dashRccm">—</span></div>
-                            <div><strong>Régime / Système :</strong> <span id="dashRegime" class="px-2 py-0.5 rounded bg-[#fff7ed] text-[#c2410c] font-bold">—</span></div>
-                            <div><strong>Centre fiscal :</strong> <span id="dashCentre">—</span></div>
-                            <div><strong>Activité :</strong> <span id="dashActivite">—</span></div>
+                        <div class="p-3.5 text-xs space-y-1">
+                            <div class="text-sm font-black text-[#110f10]" id="dashEntNom">Sélectionnez une PME</div>
+                            <div class="text-[11px]"><strong>NINEA :</strong> <span id="dashNinea">—</span> • <strong>RCCM :</strong> <span id="dashRccm">—</span></div>
+                            <div class="text-[11px]"><strong>Régime :</strong> <span id="dashRegime" class="px-1.5 py-0.5 rounded bg-[#fff7ed] text-[#c2410c] font-bold">—</span></div>
+                            <div class="text-[11px]"><strong>Centre :</strong> <span id="dashCentre">—</span></div>
+                            <div class="text-[11px] truncate"><strong>Activité :</strong> <span id="dashActivite">—</span></div>
                         </div>
                     </section>
 
-                    <section class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden shadow-xs">
-                        <div class="espresso-head text-white px-4 py-2.5 text-xs font-extrabold">
-                            <i class="fa-solid fa-calendar-days mr-1.5"></i> Exercice fiscal (CGI art. 143)
+                    <section class="bg-white rounded-xl border border-[#e5e7eb] overflow-hidden">
+                        <div class="espresso-head text-white px-3.5 py-2 text-[11.5px] font-extrabold">
+                            <i class="fa-solid fa-calendar-days mr-1.5"></i> Exercice (CGI art. 143)
                         </div>
-                        <div class="p-4 text-xs space-y-2.5">
-                            <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                                <div class="text-[10.5px] font-bold text-[#5f5b5d] uppercase">Exercice comptable (CA de référence)</div>
-                                <div class="font-black text-sm mt-0.5" id="dashExRef">2026 (01/01/2026 – 31/12/2026)</div>
+                        <div class="p-3.5 text-xs space-y-2">
+                            <div class="p-2.5 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">
+                                <div class="text-[10px] font-bold text-[#5f5b5d] uppercase">Exercice comptable (CA)</div>
+                                <div class="font-black text-xs mt-0.5" id="dashExRef">2026 (01/01/2026 – 31/12/2026)</div>
                             </div>
-                            <div class="p-3 rounded-xl bg-[#fff7ed] border border-[#fed7aa]">
-                                <div class="text-[10.5px] font-bold text-[#c2410c] uppercase">Année d'imposition (paiement CGU)</div>
-                                <div class="font-black text-sm text-[#9a3412] mt-0.5" id="dashAnneeImp">2027 (Préparation Jan–Fév)</div>
+                            <div class="p-2.5 rounded-lg bg-[#fff7ed] border border-[#fed7aa]">
+                                <div class="text-[10px] font-bold text-[#c2410c] uppercase">Année d'imposition (CGU)</div>
+                                <div class="font-black text-xs text-[#9a3412] mt-0.5" id="dashAnneeImp">2027 (Préparation Jan–Fév)</div>
                             </div>
                         </div>
                     </section>
 
-                    <section class="bg-white rounded-2xl border border-[#e5e7eb] p-4 shadow-xs flex flex-col justify-between gap-3">
+                    <section class="bg-white rounded-xl border border-[#e5e7eb] p-3.5 flex flex-col justify-between gap-2.5">
                         <div>
-                            <div class="flex items-center gap-2 text-emerald-700 font-black text-base">
+                            <div class="flex items-center gap-1.5 text-emerald-700 font-black text-sm">
                                 <i class="fa-solid fa-circle-check"></i> <span id="dashStatutTxt">Préparation en cours</span>
                             </div>
-                            <div class="text-xs text-[#5f5b5d] mt-1">Dossier interne — non transmis à la DGID</div>
-                            <div class="mt-3 text-xs font-bold">Échéance principale : <span id="dashEcheance" class="text-[#c2410c] font-black">28 Février 2027</span></div>
+                            <div class="text-[11px] text-[#5f5b5d] mt-0.5">Interne — non transmis à la DGID</div>
+                            <div class="mt-2 text-xs font-bold">Échéance : <span id="dashEcheance" class="text-[#c2410c] font-black">28 Février 2027</span></div>
                         </div>
-                        <button type="button" onclick="showTab('dossiers')" class="w-full py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
-                            <i class="fa-solid fa-folder-open mr-1"></i> Ouvrir Dossiers DGID &amp; Envoi PME
+                        <button type="button" onclick="showTab('dossiers')" class="w-full py-2 rounded-lg bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
+                            <i class="fa-solid fa-folder-open mr-1"></i> Dossiers DGID &amp; Envoi PME
                         </button>
                     </section>
                 </div>
 
-                <!-- Transmission officielle -->
-                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-4 shadow-xs flex flex-wrap items-center justify-between gap-4 text-xs">
-                    <div class="max-w-xl">
-                        <div class="font-black text-[#110f10]">Transmission officielle : via le portail DGID par le contribuable ou un utilisateur autorisé</div>
-                        <div class="text-[#5f5b5d] mt-0.5">AMADOU-IA prépare et vérifie vos dossiers. Le dépôt et le paiement officiels restent effectués sur SENTAX ou SEN-ETAFI.</div>
+                <!-- Pied compact : Transmission DGID + Traçabilité sur 1 ligne -->
+                <section class="bg-white rounded-xl border border-[#e5e7eb] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div class="text-[#5f5b5d]">
+                        <strong class="text-[#110f10]">Portails DGID :</strong> Dépôt &amp; paiement sous responsabilité du contribuable
                     </div>
-                    <div class="flex flex-wrap gap-2">
-                        <a href="https://sentax.dgid.sn/" target="_blank" rel="noopener" class="px-4 py-2 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] font-black hover:border-[#c2410c]">SENTAX (Déclarations) &nearr;</a>
-                        <a href="https://sen-etafi.dgid.sn/" target="_blank" rel="noopener" class="px-4 py-2 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] font-black hover:border-[#c2410c]">SEN-ETAFI (États financiers) &nearr;</a>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="https://sentax.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] font-bold hover:border-[#c2410c]">SENTAX &nearr;</a>
+                        <a href="https://sen-etafi.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] font-bold hover:border-[#c2410c]">SEN-ETAFI &nearr;</a>
+                        <span id="dashConformiteBadge" class="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">Traçabilité active</span>
                     </div>
-                </section>
-
-                <!-- Traçabilité et conformité -->
-                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div class="flex flex-wrap items-center gap-2 font-bold">
-                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Source (Pièces PME)</span> &rarr;
-                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Règle (SYSCOHADA / CGI)</span> &rarr;
-                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Calcul déterministe</span> &rarr;
-                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Contrôle</span> &rarr;
-                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Validation</span> &rarr;
-                        <span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">Export PDF</span>
-                    </div>
-                    <span id="dashConformiteBadge" class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-black">Traçabilité active</span>
                 </section>
             </div>
 
@@ -267,7 +251,7 @@
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]" id="valCurrentInfo">Statut actuel : PROPOSÉ</div>
                     <form onsubmit="soumettreValidationDossier(event)" class="space-y-3">
                         <select id="valStatutSel" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold">
-                            <option value="PROPOSE">PROPOSÉ (Préparé par AMADOU-IA)</option>
+                            <option value="PROPOSE">PROPOSÉ (Préparé par GROWTH)</option>
                             <option value="EN_ATTENTE">EN_ATTENTE (Revue comptable requise)</option>
                             <option value="APPROUVE">APPROUVÉ (Validé par le responsable)</option>
                         </select>
@@ -330,7 +314,7 @@
                     <div class="flex items-center justify-between">
                         <div>
                             <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Menu Transversal • Sources officielles &amp; Versions</span>
-                            <h2 class="text-lg font-black">Référentiel Réglementaire AMADOU-IA</h2>
+                            <h2 class="text-lg font-black">Référentiel Réglementaire GROWTH</h2>
                         </div>
                         <span id="refVerBadge" class="px-3 py-1 rounded-full bg-[#2b1b0e] text-white font-bold">v2026.1</span>
                     </div>
