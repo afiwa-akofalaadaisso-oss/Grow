@@ -11521,6 +11521,12 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
             "ca_mensuel_moyen_fcfa": recettes_701 // 12,
         },
         "section_b_cgu": {
+            "exercice_comptable": yr,
+            "debut_exercice": f"01/01/{yr}",
+            "fin_exercice": f"31/12/{yr}",
+            "annee_imposition": yr + 1,
+            "preparation_fiscale": f"Janvier – Février {yr + 1}",
+            "echeance_cgu_dgid": f"28 Février {yr + 1}",
             "ca_annuel_fcfa": recettes_701,
             "ventes_especes_fcfa": ventes_especes,
             "ventes_wave_fcfa": ventes_wave,
@@ -11528,8 +11534,13 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
             "ventes_banque_fcfa": ventes_banque,
             "achats_et_charges_fcfa": total_depenses_exploitation,
             "cgu_impot_du_fcfa": cgu_impot_du,
-            "acompte_15_mars_tiers": round(cgu_impot_du / 3) if cgu_impot_du > 0 else 0,
-            "acompte_15_mai_tiers": round(cgu_impot_du / 3) if cgu_impot_du > 0 else 0,
+            "modalite_paiement": (
+                "Paiement en une seule fois (CGU ≤ 100 000 FCFA, art. 145 CGI)"
+                if 0 < cgu_impot_du <= 100_000
+                else ("2 acomptes (1er–15 Mars & 1er–15 Mai) + solde après avis (art. 144 CGI)" if cgu_impot_du > 100_000 else "En attente de l'avis d'imposition officiel (ne pas estimer depuis le CA)")
+            ),
+            "acompte_15_mars_tiers": round(cgu_impot_du / 3) if cgu_impot_du > 100_000 else 0,
+            "acompte_15_mai_tiers": round(cgu_impot_du / 3) if cgu_impot_du > 100_000 else 0,
             "par_mois": list(par_mois.items()),
         },
         "section_c_smt": {
@@ -11551,10 +11562,13 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
             "portail": "https://sentax.dgid.sn/",
             "identifiant_contribuable": f_meta.get("compte_contribuable_sentax") or ent.get("ninea") or ob.get("ninea") or "",
             "mot_de_passe_jamais_demande": True,
+            "exercice_reference": yr,
+            "annee_imposition": yr + 1,
             "echeances_cles": [
-                {"echeance": f"15 Mars {yr}", "objet": "1er acompte CGU (1/3 de l'impôt dû, si assujetti CGU)"},
-                {"echeance": f"30 Avril {yr}", "objet": "Dépôt Liasse SEN-ETAFI / Déclaration annuelle"},
-                {"echeance": f"15 Mai {yr}", "objet": "2e acompte CGU (1/3 de l'impôt dû, si assujetti CGU)"},
+                {"echeance": f"28 Février {yr + 1}", "objet": f"Échéance CGU / Préparation dossier exercice {yr}"},
+                {"echeance": f"1er – 15 Mars {yr + 1}", "objet": "1er acompte CGU (1/3 de l'impôt dû, art. 144 si CGU > 100 000 FCFA)"},
+                {"echeance": f"30 Avril {yr + 1}", "objet": f"Dépôt Liasse SEN-ETAFI / États financiers exercice {yr}"},
+                {"echeance": f"1er – 15 Mai {yr + 1}", "objet": "2e acompte CGU (1/3 de l'impôt dû, art. 144 si CGU > 100 000 FCFA)"},
             ],
         },
         "section_e_sen_etafi": {
