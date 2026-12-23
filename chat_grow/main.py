@@ -13856,25 +13856,88 @@ async def api_pme_abonnement_activer_essai(payload: Dict[str, Any]):
 # COFFRE-FORT NUMÉRIQUE & ARCHIVAGE LÉGAL 10 ANS (OHADA SYSCOHADA)
 # =========================================================================
 
-@app.get("/api/archive-legale/export")
-async def export_archive_legale(entreprise_id: str = None, phone: str = None):
-    """Exporte le coffre-fort fiscal annuel complet (Archive ZIP scellée SHA-256 avec FEC SYSCOHADA et pièces)."""
-    target_ent_id = entreprise_id
-    if (not target_ent_id or target_ent_id == "undefined") and phone:
-        clean_p = str(phone).replace("+", "").replace(" ", "").strip()
-        all_ents = get_all_entreprises_resilient()
-        ent = next((e for e in all_ents if clean_p in str(e.get("telephone_whatsapp") or "")), None)
-        if ent:
-            target_ent_id = ent.get("id")
+def _resolve_authorized_comptable_export_target(
+    request: Request,
+    entreprise_id: Optional[str] = None,
+    phone: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Résout et autorise strictement l'entreprise cible pour les exports comptables critiques (PME, Cabinet ou Créateur)."""
+    req_ent_id = "" if entreprise_id in (None, "", "undefined", "null") else str(entreprise_id).strip()
+    req_phone = _normalize_pme_phone_digits(phone or "") if phone else ""
+    all_ents = get_all_entreprises_resilient() or []
 
+    def _find_ent_by_id(eid: str) -> Optional[Dict[str, Any]]:
+        return next((e for e in all_ents if str(e.get("id") or "").strip() == eid), None)
+
+    def _find_ent_by_phone(ph: str) -> Optional[Dict[str, Any]]:
+        return next(
+            (e for e in all_ents if _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "") == ph),
+            None,
+        )
+
+    # 1. Administrateur / Créateur
+    if check_creator_access(request):
+        if not req_ent_id and not req_phone:
+            raise HTTPException(status_code=400, detail="Identifiant d'entreprise ou téléphone requis.")
+        ent_by_id = _find_ent_by_id(req_ent_id) if req_ent_id else None
+        ent_by_ph = _find_ent_by_phone(req_phone) if req_phone else None
+        if req_ent_id and req_phone:
+            if not ent_by_id or not ent_by_ph or str(ent_by_id.get("id")) != str(ent_by_ph.get("id")):
+                raise HTTPException(status_code=404, detail="Entreprise introuvable.")
+            return ent_by_id
+        target = ent_by_id or ent_by_ph
+        if not target or not target.get("id"):
+            raise HTTPException(status_code=404, detail="Entreprise introuvable.")
+        return target
+
+    # 2. Cabinet comptable dans son périmètre pme_phones
+    cab = _verify_cabinet_session_for_phone(request, "")
+    if cab:
+        if not req_ent_id and not req_phone:
+            raise HTTPException(status_code=400, detail="Identifiant d'entreprise ou téléphone requis.")
+        if req_phone and not _verify_cabinet_session_for_phone(request, req_phone):
+            raise HTTPException(status_code=403, detail="Accès refusé.")
+        target = _find_ent_by_id(req_ent_id) if req_ent_id else _find_ent_by_phone(req_phone)
+        if not target or not target.get("id"):
+            raise HTTPException(status_code=403, detail="Accès refusé.")
+        ent_phone = _normalize_pme_phone_digits(target.get("telephone_whatsapp") or "")
+        if not ent_phone or not _verify_cabinet_session_for_phone(request, ent_phone):
+            raise HTTPException(status_code=403, detail="Accès refusé.")
+        if req_phone and ent_phone != req_phone:
+            raise HTTPException(status_code=403, detail="Accès refusé.")
+        return target
+
+    # 3. PME authentifiée (Phase A : X-Growth-Token ou cookie growth_pme_auth)
+    tok = _extract_pme_token_from_request(request)
+    auth_phone = _extract_verified_pme_phone(tok) if tok else None
+    if not auth_phone:
+        raise HTTPException(status_code=401, detail="Authentification requise.")
+    if req_phone and req_phone != auth_phone:
+        raise HTTPException(status_code=403, detail="Accès refusé.")
+
+    auth_ent_id = _resolve_entreprise_id_for_phone(auth_phone)
+    target = (_find_ent_by_id(auth_ent_id) if auth_ent_id else None) or _find_ent_by_phone(auth_phone)
+    if not target or not target.get("id"):
+        raise HTTPException(status_code=403, detail="Accès refusé.")
+    if req_ent_id and str(target.get("id")) != req_ent_id:
+        raise HTTPException(status_code=403, detail="Accès refusé.")
+    return target
+
+
+@app.get("/api/archive-legale/export")
+async def export_archive_legale(request: Request, entreprise_id: str = None, phone: str = None):
+    """Exporte le coffre-fort fiscal annuel complet (Archive ZIP scellée SHA-256 avec FEC SYSCOHADA et pièces)."""
+    target_ent = _resolve_authorized_comptable_export_target(request, entreprise_id=entreprise_id, phone=phone)
+    target_ent_id = str(target_ent["id"])
     zip_bytes, zip_filename = creer_archive_annuelle_zip(target_ent_id)
     return Response(
         content=zip_bytes,
         media_type="application/zip",
         headers={
             "Content-Disposition": f'attachment; filename="{zip_filename}"',
-            "Cache-Control": "no-cache"
-        }
+            "Cache-Control": "no-store, private",
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 
@@ -14087,35 +14150,27 @@ def generer_xml_syscohada_cabinet(entreprise: dict, transactions: list, annee: i
 
 
 @app.get("/api/agence/export-xml")
-async def api_agence_export_xml(entreprise_id: str = None, phone: str = None, annee: int = None):
+async def api_agence_export_xml(request: Request, entreprise_id: str = None, phone: str = None, annee: int = None):
     """Exporte la liasse fiscale + Journal + Balance au format XML SYSCOHADA SMT pour l'Espace Cabinet (Sage, Coala, Tompro)."""
+    target_ent = _resolve_authorized_comptable_export_target(request, entreprise_id=entreprise_id, phone=phone)
     sp = get_supabase()
-    target_ent = None
-    all_ents = get_all_entreprises_resilient()
-    if entreprise_id and entreprise_id != "undefined":
-        target_ent = next((e for e in all_ents if str(e.get("id")) == str(entreprise_id)), None)
-    if not target_ent and phone:
-        clean_p = str(phone).replace("+", "").replace(" ", "").strip()
-        target_ent = next((e for e in all_ents if clean_p in str(e.get("telephone_whatsapp") or "")), None)
-    if not target_ent and all_ents:
-        target_ent = all_ents[0]
-
     txs = []
-    if sp and target_ent and target_ent.get("id"):
+    if sp and target_ent.get("id"):
         try:
             txs = sp.table("transactions").select("*").eq("entreprise_id", target_ent.get("id")).execute().data or []
         except Exception:
             txs = []
 
     yr = int(annee or datetime.now().year)
-    xml_str = generer_xml_syscohada_cabinet(target_ent or {}, txs, annee=yr)
-    nom_safe = re.sub(r"[^a-zA-Z0-9_-]+", "_", str((target_ent or {}).get("nom_entreprise") or "Entreprise")).strip("_") or "Entreprise"
+    xml_str = generer_xml_syscohada_cabinet(target_ent, txs, annee=yr)
+    nom_safe = re.sub(r"[^a-zA-Z0-9_-]+", "_", str(target_ent.get("nom_entreprise") or "Entreprise")).strip("_") or "Entreprise"
     return Response(
         content=xml_str.encode("utf-8"),
         media_type="application/xml; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="LIASSE_SYSCOHADA_{nom_safe}_{yr}.xml"',
-            "Cache-Control": "no-cache",
+            "Cache-Control": "no-store, private",
+            "X-Content-Type-Options": "nosniff",
         },
     )
 
