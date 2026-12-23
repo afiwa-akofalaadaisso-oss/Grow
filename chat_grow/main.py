@@ -11383,20 +11383,25 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
     clean_p = re.sub(r"\D", "", str(phone or ""))
 
     if not clean_p:
+        from chat_grow.database import get_all_entreprises_resilient
+        all_ents = await asyncio.to_thread(get_all_entreprises_resilient, True)
+        seen_phones = set()
         ents_out = []
-        if sp:
-            try:
-                res_e = await asyncio.to_thread(lambda: sp.table("entreprises").select("id,telephone_whatsapp,nom_entreprise,ninea,rccm,secteur_activite").limit(100).execute())
-                for row in (res_e.data or []):
-                    ents_out.append({
-                        "phone": re.sub(r"\D", "", str(row.get("telephone_whatsapp") or "")),
-                        "nom_entreprise": row.get("nom_entreprise") or "Sans nom",
-                        "ninea": row.get("ninea") or "",
-                        "rccm": row.get("rccm") or "",
-                        "secteur": row.get("secteur_activite") or "",
-                    })
-            except Exception:
-                pass
+        for row in (all_ents or []):
+            ph_row = re.sub(r"\D", "", str(row.get("telephone_whatsapp") or ""))
+            if not ph_row or ph_row in seen_phones:
+                continue
+            seen_phones.add(ph_row)
+            ob_r = row.get("donnees_onboarding") if isinstance(row.get("donnees_onboarding"), dict) else {}
+            nom_r = str(row.get("nom_entreprise") or ob_r.get("nom_entreprise") or f"Entreprise {ph_row[-4:]}").strip()
+            ents_out.append({
+                "phone": ph_row,
+                "nom_entreprise": nom_r,
+                "ninea": str(row.get("ninea") or ob_r.get("ninea") or "").strip(),
+                "rccm": str(row.get("rccm") or ob_r.get("rccm") or "").strip(),
+                "secteur": str(row.get("secteur_activite") or ob_r.get("secteur_activite") or "").strip(),
+            })
+        ents_out.sort(key=lambda x: (x["nom_entreprise"] or "").lower())
         return JSONResponse({"status": "ok", "entreprises": ents_out, "annee": yr}, headers=_NO_STORE_HEADERS)
 
     ob = await asyncio.to_thread(get_onboarding_state, clean_p, True) or {}
