@@ -194,16 +194,26 @@
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
                     <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 03 • Collecte &amp; Boîte Courriers PME</span>
                     <h2 class="text-lg font-black">Pièces reçues de la PME &amp; Envoi direct</h2>
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         <form onsubmit="envoyerCourrierPme(event)" class="p-4 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-3">
-                            <div class="font-extrabold text-sm">Envoyer un courrier / dossier à la PME</div>
-                            <input id="cTitre" type="text" required placeholder="Titre du document" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold">
-                            <textarea id="cMsg" rows="2" placeholder="Message..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2"></textarea>
-                            <input id="cFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">
-                            <button type="submit" id="btnSendCourrier" class="w-full py-2.5 rounded-xl bg-[#c2410c] text-white font-extrabold cursor-pointer">Envoyer sur Growth PME</button>
-                            <div id="cSendMsg" class="hidden font-bold text-emerald-700"></div>
+                            <div class="font-extrabold text-sm text-[#110f10]">Envoyer un courrier / dossier à la PME</div>
+                            <input id="cTitre" type="text" required placeholder="Titre du document (ex: Avis CGU 2026, Quittance...)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 font-bold focus:outline-none focus:border-[#c2410c]">
+                            <textarea id="cMsg" rows="2" placeholder="Message d'accompagnement pour le dirigeant..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#c2410c]"></textarea>
+                            <label for="cFile" class="flex flex-col items-center justify-center gap-1.5 p-4 rounded-xl border-2 border-dashed border-[#d6d3d1] hover:border-[#c2410c] bg-white cursor-pointer transition text-center">
+                                <i class="fa-solid fa-cloud-arrow-up text-xl text-[#c2410c]"></i>
+                                <span id="cFileLabel" class="text-xs font-bold text-[#110f10]">Cliquez pour joindre un fichier (PDF, Excel, Word, Image)</span>
+                                <span class="text-[10.5px] text-[#5f5b5d]">Taille maximale : 10 Mo</span>
+                                <input id="cFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="hidden" onchange="const f=this.files&&this.files[0]; document.getElementById('cFileLabel').textContent = f ? ('📎 ' + f.name + ' (' + Math.max(1, Math.round(f.size/1024)) + ' Ko)') : 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)';">
+                            </label>
+                            <button type="submit" id="btnSendCourrier" class="w-full py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold cursor-pointer transition shadow-xs">
+                                <i class="fa-solid fa-paper-plane mr-1.5"></i> Envoyer sur Growth PME
+                            </button>
+                            <div id="cSendMsg" class="hidden font-bold text-emerald-700 text-center"></div>
                         </form>
-                        <div id="courriersListAdmin" class="space-y-2 max-h-72 overflow-y-auto"></div>
+                        <div class="space-y-2">
+                            <div class="font-extrabold text-sm text-[#110f10]">Documents échangés avec la PME</div>
+                            <div id="courriersListAdmin" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+                        </div>
                     </div>
                 </section>
             </div>
@@ -610,7 +620,7 @@
             fd.append('phone', ph); fd.append('titre', document.getElementById('cTitre').value); fd.append('message', document.getElementById('cMsg').value);
             const fEl = document.getElementById('cFile'); if (fEl?.files?.[0]) fd.append('file', fEl.files[0]);
             const r = await fetch('/api/admin/courriers/envoyer', { method: 'POST', body: fd });
-            if (r.ok) { document.getElementById('cTitre').value = ''; document.getElementById('cMsg').value = ''; if (fEl) fEl.value = ''; document.getElementById('cSendMsg').textContent = 'Courrier envoyé !'; document.getElementById('cSendMsg').classList.remove('hidden'); await chargerCourriersAdmin(); }
+            if (r.ok) { document.getElementById('cTitre').value = ''; document.getElementById('cMsg').value = ''; if (fEl) fEl.value = ''; const lbl = document.getElementById('cFileLabel'); if (lbl) lbl.textContent = 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)'; document.getElementById('cSendMsg').textContent = 'Courrier envoyé !'; document.getElementById('cSendMsg').classList.remove('hidden'); await chargerCourriersAdmin(); }
         }
 
         async function sauverMetaFiscale() {
