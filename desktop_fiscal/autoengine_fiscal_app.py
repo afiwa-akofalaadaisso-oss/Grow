@@ -41,13 +41,13 @@ def _save_config(cfg: dict) -> None:
 _SETUP_HTML = """<!DOCTYPE html>
 <html lang="fr"><head><meta charset="UTF-8"><title>AUTOENGINE Fiscal • Connexion</title>
 <style>
-body{font-family:system-ui,-apple-system,sans-serif;background:#000000;color:#ffffff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
-.card{background:#0a0a0a;border:1px solid #262626;border-radius:20px;padding:30px;width:400px;max-width:92%;box-shadow:0 20px 50px rgba(0,0,0,.75)}
-h2{margin:0 0 6px;font-size:20px;color:#ffffff}p{margin:0 0 18px;font-size:12px;color:#a3a3a3}
-label{display:block;font-size:11px;font-weight:700;color:#d4d4d4;margin-bottom:5px;text-transform:uppercase}
-input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid #2e2e2e;background:#000000;color:#ffffff;margin-bottom:14px;box-sizing:border-box;font-size:13px}
+body{font-family:system-ui,-apple-system,sans-serif;background:#faf8f5;color:#110f10;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+.card{background:#ffffff;border:1px solid #e5e7eb;border-radius:20px;padding:30px;width:400px;max-width:92%;box-shadow:0 20px 50px rgba(17,15,16,.08)}
+h2{margin:0 0 6px;font-size:20px;color:#110f10}p{margin:0 0 18px;font-size:12px;color:#5f5b5d}
+label{display:block;font-size:11px;font-weight:700;color:#44403c;margin-bottom:5px;text-transform:uppercase}
+input{width:100%;padding:11px 12px;border-radius:10px;border:1px solid #e5e7eb;background:#faf8f5;color:#110f10;margin-bottom:14px;box-sizing:border-box;font-size:13px;font-weight:600}
 button{width:100%;padding:12px;border-radius:10px;border:none;background:#c2410c;color:#fff;font-weight:800;font-size:13px;cursor:pointer}
-button:hover{background:#9a3412}.err{color:#fca5a5;font-size:12px;margin-top:10px;display:none}
+button:hover{background:#9a3412}.err{color:#b91c1c;font-size:12px;margin-top:10px;display:none}
 </style></head>
 <body><div class="card">
 <h2>AUTOENGINE Fiscal Interne</h2>
