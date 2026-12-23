@@ -5624,6 +5624,8 @@ def _resolve_piece_owner_phone(row: Dict[str, Any]) -> str:
             return _normalize_pme_phone_digits(r[0] or "")
     finally:
         conn.close()
+    if ent_id.startswith("phone_"):
+        return _normalize_pme_phone_digits(ent_id[6:])
     return ""
 
 
@@ -5721,7 +5723,11 @@ async def api_pieces_telecharger(request: Request, piece_id: str):
             raise HTTPException(status_code=403, detail="Accès refusé (PME hors périmètre du cabinet).")
     else:
         auth_ent_id = _resolve_entreprise_id_for_phone(auth_phone)
-        if not doc_ent_id or not auth_ent_id or auth_ent_id != doc_ent_id:
+        if doc_ent_id.startswith("phone_"):
+            doc_phone = await asyncio.to_thread(_resolve_piece_owner_phone, row)
+            if not doc_phone or doc_phone != _normalize_pme_phone_digits(auth_phone):
+                raise HTTPException(status_code=403, detail="Accès refusé à cette pièce.")
+        elif not doc_ent_id or not auth_ent_id or auth_ent_id != doc_ent_id:
             raise HTTPException(status_code=403, detail="Accès refusé à cette pièce.")
 
     raw_bytes, mime_type, file_name = await asyncio.to_thread(_read_piece_file_bytes, row)
@@ -5917,6 +5923,48 @@ def _archive_piece_private_and_record(
         "cloud_synced": cloud_synced,
         "sqlite_synced": sqlite_synced,
     }
+
+
+def _archive_media_private_url(
+    raw_bytes: bytes,
+    filename: str,
+    mime_type: str,
+    categorie: str,
+    entreprise_id: str = "",
+    telephone_whatsapp: str = "",
+    type_piece: str = "JUSTIFICATIF",
+    type_preuve: str = "PHOTO_RECU",
+    transaction_id: Optional[str] = None,
+    metadata_ocr: Optional[Dict[str, Any]] = None,
+    expected_sha256: str = "",
+) -> str:
+    """Archive une pièce média dans `pieces-privees` (sans jamais utiliser `preuves` public) et retourne `/api/pieces/{piece_id}/telecharger`."""
+    if not raw_bytes:
+        return ""
+    clean_p = _normalize_pme_phone_digits(telephone_whatsapp) or re.sub(r"\D", "", str(telephone_whatsapp or ""))
+    ent_eff = str(entreprise_id or "").strip()
+    if not ent_eff and clean_p:
+        ent_eff = _resolve_entreprise_id_for_phone(clean_p) or f"phone_{clean_p}"
+    if not ent_eff:
+        ent_eff = "unassigned"
+    try:
+        res = _archive_piece_private_and_record(
+            raw_bytes=raw_bytes,
+            filename=filename,
+            mime_type=mime_type,
+            entreprise_id=ent_eff,
+            categorie=categorie,
+            type_piece=type_piece,
+            type_preuve=type_preuve,
+            telephone_whatsapp=clean_p,
+            transaction_id=transaction_id,
+            metadata_ocr=metadata_ocr,
+            expected_sha256=expected_sha256,
+        )
+        return str(res.get("url_fichier") or "")
+    except Exception as exc_pm:
+        print(f"[PRIVATE MEDIA ARCHIVE ERR] cat={categorie} type={type(exc_pm).__name__}")
+        return ""
 
 
 @app.post("/api/upload-justificatif")
@@ -18181,13 +18229,16 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                     ext_iv = "pdf" if is_pdf_iv else "jpg"
                     ct_iv = "application/pdf" if is_pdf_iv else (m_mime_i or "image/jpeg")
                     p_type_inv = "DOCUMENT_PDF" if is_pdf_iv else "PHOTO_RECU"
-                    st_path_iv = f"{clean_p}/inventaire_{m_id_i}.{ext_iv}"
-                    p_url_inv = f"preuves/{st_path_iv}"
-                    try:
-                        sp_iv.storage.from_("preuves").upload(file=m_bytes_i, path=st_path_iv, file_options={"content-type": ct_iv, "upsert": "true"})
-                        p_url_inv = sp_iv.storage.from_("preuves").get_public_url(st_path_iv)
-                    except Exception:
-                        pass
+                    p_url_inv = _archive_media_private_url(
+                        raw_bytes=m_bytes_i,
+                        filename=f"inventaire_{m_id_i}.{ext_iv}",
+                        mime_type=ct_iv,
+                        categorie="patrimoine",
+                        telephone_whatsapp=clean_p,
+                        type_piece="INVENTAIRE",
+                        type_preuve=p_type_inv,
+                        expected_sha256=p_hash_inv,
+                    )
                     val_cap_iv = parse_montant_fcfa(user_text or "")
                     if val_cap_iv <= 0:
                         return await _traiter_photo_inventaire_vision(
@@ -18697,21 +18748,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 "source_paiement": "CREDIT" if est_cred_rc1 else src_rc1,
                 "statut_validation": "VALIDE_PME",
             }) if ent_id_rc1 else {}
-            # Upload du reçu comme pièce justificative officielle scellée SHA-256
-            if sp_rc1 and ent_id_rc1 and file_rc1 and os.path.exists(file_rc1):
+            # Upload du reçu comme pièce justificative officielle scellée SHA-256 (stockage privé)
+            if ent_id_rc1 and file_rc1 and os.path.exists(file_rc1):
                 try:
                     ext_rc = "pdf" if file_rc1.lower().endswith(".pdf") else "png"
                     ct_rc = "application/pdf" if ext_rc == "pdf" else "image/png"
-                    st_p_rc = f"{clean_p}/recu_justif_{os.path.basename(file_rc1)}"
                     with open(file_rc1, "rb") as _fr:
-                        sp_rc1.storage.from_("preuves").upload(file=_fr.read(), path=st_p_rc, file_options={"content-type": ct_rc, "upsert": "true"})
-                    url_rc_pub = sp_rc1.storage.from_("preuves").get_public_url(st_p_rc)
-                    sp_rc1.table("preuves_numeriques").insert({
-                        "entreprise_id": ent_id_rc1,
-                        "transaction_id": (tx_rc1 or {}).get("id"),
-                        "url_fichier": url_rc_pub,
-                        "hash_sha256": sha_rc1,
-                    }).execute()
+                        _rc_bytes = _fr.read()
+                    _archive_media_private_url(
+                        raw_bytes=_rc_bytes,
+                        filename=os.path.basename(file_rc1),
+                        mime_type=ct_rc,
+                        categorie="justificatifs",
+                        entreprise_id=str(ent_id_rc1),
+                        telephone_whatsapp=clean_p,
+                        type_piece="RECU_SOLDE",
+                        type_preuve="DOCUMENT_PDF" if ext_rc == "pdf" else "PHOTO_RECU",
+                        transaction_id=(tx_rc1 or {}).get("id"),
+                        expected_sha256=sha_rc1,
+                    )
                 except Exception as _e_up_rc:
                     print(f"Info archivage reçu justificatif : {_e_up_rc}")
             if ent_id_rc1:
@@ -21602,34 +21657,25 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                             is_pdf_att = "pdf" in (mime_type or "").lower()
                             ext_att = "pdf" if is_pdf_att else "jpg"
                             ct_att = "application/pdf" if is_pdf_att else (mime_type or "image/jpeg")
-                            url_preuve_pub = f"preuves/{ent_id}/{media_id}.{ext_att}"
+                            url_preuve_pub = _archive_media_private_url(
+                                raw_bytes=media_bytes,
+                                filename=f"{media_id}.{ext_att}",
+                                mime_type=ct_att,
+                                categorie="justificatifs",
+                                entreprise_id=str(ent_id or ""),
+                                telephone_whatsapp=clean_p,
+                                type_piece="JUSTIFICATIF",
+                                type_preuve="DOCUMENT_PDF" if is_pdf_att else "PHOTO_RECU",
+                                transaction_id=str(tx_target["id"]),
+                                expected_sha256=sha256_hash,
+                            )
                             if sp:
-                                try:
-                                    sp.storage.from_("preuves").upload(
-                                        file=media_bytes,
-                                        path=f"{ent_id}/{media_id}.{ext_att}",
-                                        file_options={"content-type": ct_att, "upsert": "true"}
-                                    )
-                                    url_preuve_pub = sp.storage.from_("preuves").get_public_url(f"{ent_id}/{media_id}.{ext_att}")
-                                except Exception as e_st:
-                                    print(f"Info upload preuve attente : {e_st}")
-
                                 try:
                                     sp.table("transactions").update({
                                         "statut_validation": "VALIDE_PME"
                                     }).eq("id", tx_target["id"]).execute()
                                 except Exception as e_tu:
                                     print(f"Info maj statut tx preuve : {e_tu}")
-
-                                try:
-                                    sp.table("preuves_numeriques").insert({
-                                        "transaction_id": tx_target["id"],
-                                        "type_preuve": "DOCUMENT_PDF" if is_pdf_att else "PHOTO_RECU",
-                                        "url_fichier": url_preuve_pub,
-                                        "hash_sha256": sha256_hash
-                                    }).execute()
-                                except Exception as e_pi:
-                                    print(f"Info insert preuves_numeriques attente : {e_pi}")
                             try:
                                 from chat_grow.database import get_sqlite_conn
                                 conn_pv = get_sqlite_conn()
@@ -21680,17 +21726,18 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                                 ct_dn = "application/pdf" if is_pdf_dn else (mime_type or m_mime or "application/octet-stream")
                                 sha_dn = hashlib.sha256(media_bytes).hexdigest()
                                 url_dn = ""
-                                if sp:
-                                    try:
-                                        sp_path_dn = f"{ent_id}/releve_{media_id}.{ext_dn}"
-                                        sp.storage.from_("preuves").upload(
-                                            file=media_bytes,
-                                            path=sp_path_dn,
-                                            file_options={"content-type": ct_dn, "upsert": "true"}
-                                        )
-                                        url_dn = sp.storage.from_("preuves").get_public_url(sp_path_dn)
-                                    except Exception as e_udn:
-                                        print(f"Info archive releve doc : {e_udn}")
+                                if is_pdf_dn or str(ct_dn).startswith("image/"):
+                                    url_dn = _archive_media_private_url(
+                                        raw_bytes=media_bytes,
+                                        filename=f"releve_{media_id}.{ext_dn}",
+                                        mime_type=ct_dn,
+                                        categorie="releves",
+                                        entreprise_id=str(ent_id or ""),
+                                        telephone_whatsapp=clean_p,
+                                        type_piece="RELEVE",
+                                        type_preuve="DOCUMENT_PDF" if is_pdf_dn else "CAPTURE_RELEVE",
+                                        expected_sha256=sha_dn,
+                                    )
 
                                 from chat_grow.recu_personnalise import detecter_ressemblances_recus_vs_releve
                                 ops_doc_raw = list(res_recon.get("operations", []))
@@ -23397,18 +23444,17 @@ async def _rattacher_preuve_solde_initial(
     is_pdf = "pdf" in (mime_type or "").lower()
     ext = "pdf" if is_pdf else "jpg"
     ct = "application/pdf" if is_pdf else (mime_type or "image/jpeg")
-    url_pub = url_deja_stockee or f"preuves/{ent_id}/{media_id}.{ext}"
-
-    if not url_deja_stockee:
-        try:
-            sp.storage.from_("preuves").upload(
-                file=media_bytes,
-                path=f"{ent_id}/{media_id}.{ext}",
-                file_options={"content-type": ct, "upsert": "true"},
-            )
-            url_pub = sp.storage.from_("preuves").get_public_url(f"{ent_id}/{media_id}.{ext}")
-        except Exception as e_st:
-            print(f"Info upload preuve solde initial : {e_st}")
+    url_pub = url_deja_stockee or _archive_media_private_url(
+        raw_bytes=media_bytes,
+        filename=f"{media_id}.{ext}",
+        mime_type=ct,
+        categorie="releves",
+        entreprise_id=str(ent_id or ""),
+        telephone_whatsapp=clean_p,
+        type_piece="SOLDE_INITIAL",
+        type_preuve="DOCUMENT_PDF" if is_pdf else "CAPTURE_RELEVE",
+        expected_sha256=sha256_hash,
+    )
 
     info_rel = info_rel or {}
     op = str(info_rel.get("operateur") or "INCONNU").upper()
@@ -24673,18 +24719,18 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 update_onboarding_state(sender_phone, "statut_juridique", "SOCIETE")
                 docs_acc["alertes_fraude"] = _fusionner_alertes_fraude(docs_acc.get("alertes_fraude"), [f"SOCIETE_DEGUISEE_EN_EI ({det_deg.get('motif')})"])
 
-            url_doc_pub = ""
             is_pdf_doc = ("pdf" in (m_mime_d or "").lower()) or (m_tp_d == "DOCUMENT")
             ext_d = "pdf" if is_pdf_doc else "jpg"
             ct_d = "application/pdf" if is_pdf_doc else (m_mime_d or "image/jpeg")
-            st_path_d = f"{clean_phone}/doc_etat_{m_id_d}.{ext_d}"
-            url_doc_pub = f"preuves/{st_path_d}"
-            if sp:
-                try:
-                    sp.storage.from_("preuves").upload(file=m_bytes_d, path=st_path_d, file_options={"content-type": ct_d, "upsert": "true"})
-                    url_doc_pub = sp.storage.from_("preuves").get_public_url(st_path_d)
-                except Exception:
-                    pass
+            url_doc_pub = _archive_media_private_url(
+                raw_bytes=m_bytes_d,
+                filename=f"doc_etat_{m_id_d}.{ext_d}",
+                mime_type=ct_d,
+                categorie="docs_etat",
+                telephone_whatsapp=clean_phone,
+                type_piece="DOC_ETAT",
+                type_preuve="DOCUMENT_PDF" if is_pdf_doc else "PHOTO_DOC",
+            )
 
             if infos_5.get("ninea"):
                 docs_acc["ninea"] = infos_5["ninea"]
@@ -24762,14 +24808,15 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     if not pdf_sub_bytes:
                         continue
                     sub_prefix = prefix_map.get(tp_split, tp_split.lower())
-                    sub_path = f"{clean_phone}/{sub_prefix}_{m_id_d}.pdf"
-                    sub_url = f"preuves/{sub_path}"
-                    if sp:
-                        try:
-                            sp.storage.from_("preuves").upload(file=pdf_sub_bytes, path=sub_path, file_options={"content-type": "application/pdf", "upsert": "true"})
-                            sub_url = sp.storage.from_("preuves").get_public_url(sub_path)
-                        except Exception:
-                            pass
+                    sub_url = _archive_media_private_url(
+                        raw_bytes=pdf_sub_bytes,
+                        filename=f"{sub_prefix}_{m_id_d}.pdf",
+                        mime_type="application/pdf",
+                        categorie="docs_etat",
+                        telephone_whatsapp=clean_phone,
+                        type_piece=str(tp_split or "DOC_ETAT"),
+                        type_preuve="DOCUMENT_PDF",
+                    )
                     docs_acc.setdefault("fichiers", []).append({
                         "url": sub_url,
                         "hash": hashlib.sha256(pdf_sub_bytes).hexdigest(),
@@ -24996,13 +25043,16 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     rc_new = normaliser_identifiant_alphanum(infos_comp.get("rccm"))
                     same_company = (nin_new and nin_exist and nin_new == nin_exist) or (rc_new and rc_exist and rc_new == rc_exist)
                     if same_company or (infos_comp.get("is_ninea_document") and (nin_exist or rc_exist) and not res_wb.get("indices_montage_suspect")):
-                        url_comp = f"preuves/{clean_phone}/doc_etat_comp_{m_id_w}.jpg"
-                        if sp:
-                            try:
-                                sp.storage.from_("preuves").upload(file=wb_bytes, path=f"{clean_phone}/doc_etat_comp_{m_id_w}.jpg", file_options={"content-type": wb_mime or "image/jpeg", "upsert": "true"})
-                                url_comp = sp.storage.from_("preuves").get_public_url(f"{clean_phone}/doc_etat_comp_{m_id_w}.jpg")
-                            except Exception:
-                                pass
+                        url_comp = _archive_media_private_url(
+                            raw_bytes=wb_bytes,
+                            filename=f"doc_etat_comp_{m_id_w}.jpg",
+                            mime_type=wb_mime or "image/jpeg",
+                            categorie="docs_etat",
+                            telephone_whatsapp=clean_phone,
+                            type_piece="RCCM" if (infos_comp.get("rccm") and not infos_comp.get("ninea")) else "NINEA",
+                            type_preuve="DOCUMENT_PDF" if "pdf" in (wb_mime or "").lower() else "PHOTO_DOC",
+                            expected_sha256=sha_wb,
+                        )
                         cur_docs.setdefault("fichiers", []).append({
                             "url": url_comp,
                             "hash": sha_wb,
@@ -25019,13 +25069,16 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     f"{generer_guide_capture_wave_business()}"
                 )
 
-            url_wb = f"preuves/{clean_phone}/wave_business_ca_{m_id_w}.jpg"
-            if sp:
-                try:
-                    sp.storage.from_("preuves").upload(file=wb_bytes, path=f"{clean_phone}/wave_business_ca_{m_id_w}.jpg", file_options={"content-type": wb_mime or "image/jpeg", "upsert": "true"})
-                    url_wb = sp.storage.from_("preuves").get_public_url(f"{clean_phone}/wave_business_ca_{m_id_w}.jpg")
-                except Exception:
-                    pass
+            url_wb = _archive_media_private_url(
+                raw_bytes=wb_bytes,
+                filename=f"wave_business_ca_{m_id_w}.jpg",
+                mime_type=wb_mime or "image/jpeg",
+                categorie="releves",
+                telephone_whatsapp=clean_phone,
+                type_piece="WAVE_BUSINESS",
+                type_preuve="CAPTURE_RELEVE",
+                expected_sha256=sha_wb,
+            )
 
             ca_mois_dernier = int(
                 res_wb.get("ca_mois_dernier_fcfa")
@@ -25171,13 +25224,15 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             if dbl_num.get("est_doublon"):
                 alertes_cni = _fusionner_alertes_fraude(alertes_cni, dbl_num.get("alertes"))
 
-            url_cni_cur = f"preuves/{clean_phone}/kyc_{face_piece.lower()}_{m_id_k}.jpg"
-            if sp:
-                try:
-                    sp.storage.from_("preuves").upload(file=cni_bytes, path=f"{clean_phone}/kyc_{face_piece.lower()}_{m_id_k}.jpg", file_options={"content-type": cni_mime or "image/jpeg", "upsert": "true"})
-                    url_cni_cur = sp.storage.from_("preuves").get_public_url(f"{clean_phone}/kyc_{face_piece.lower()}_{m_id_k}.jpg")
-                except Exception:
-                    pass
+            url_cni_cur = _archive_media_private_url(
+                raw_bytes=cni_bytes,
+                filename=f"kyc_{face_piece.lower()}_{m_id_k}.jpg",
+                mime_type=cni_mime or "image/jpeg",
+                categorie="kyc",
+                telephone_whatsapp=clean_phone,
+                type_piece=f"KYC_{face_piece.upper()}",
+                type_preuve="PHOTO_KYC",
+            )
 
             if face_piece in ("RECTO", "RECTO_VERSO", "PASSEPORT"):
                 try:
@@ -25438,13 +25493,15 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     "📸 Merci de reprendre un **vrai selfie en direct** depuis l'appareil photo WhatsApp pour continuer."
                 )
 
-            url_slf = f"preuves/{clean_phone}/kyc_selfie_{m_id_s}.jpg"
-            if sp:
-                try:
-                    sp.storage.from_("preuves").upload(file=selfie_bytes, path=f"{clean_phone}/kyc_selfie_{m_id_s}.jpg", file_options={"content-type": selfie_mime or "image/jpeg", "upsert": "true"})
-                    url_slf = sp.storage.from_("preuves").get_public_url(f"{clean_phone}/kyc_selfie_{m_id_s}.jpg")
-                except Exception:
-                    pass
+            url_slf = _archive_media_private_url(
+                raw_bytes=selfie_bytes,
+                filename=f"kyc_selfie_{m_id_s}.jpg",
+                mime_type=selfie_mime or "image/jpeg",
+                categorie="kyc",
+                telephone_whatsapp=clean_phone,
+                type_piece="KYC_SELFIE",
+                type_preuve="PHOTO_KYC",
+            )
             try:
                 if os.path.exists(p_cache):
                     os.remove(p_cache)
@@ -25598,18 +25655,16 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 ext_cap = "pdf" if is_pdf_cap else "jpg"
                 ct_cap = "application/pdf" if is_pdf_cap else (m_mime_cap or "image/jpeg")
                 cap_preuve_type = "DOCUMENT_PDF" if is_pdf_cap else "PHOTO_PATRIMOINE"
-                st_path_cap = f"{clean_phone}/capital_depart_{m_id_cap}.{ext_cap}"
-                cap_preuve_url = f"preuves/{st_path_cap}"
-                if sp:
-                    try:
-                        sp.storage.from_("preuves").upload(
-                            file=m_bytes_cap,
-                            path=st_path_cap,
-                            file_options={"content-type": ct_cap, "upsert": "true"}
-                        )
-                        cap_preuve_url = sp.storage.from_("preuves").get_public_url(st_path_cap)
-                    except Exception:
-                        pass
+                cap_preuve_url = _archive_media_private_url(
+                    raw_bytes=m_bytes_cap,
+                    filename=f"capital_depart_{m_id_cap}.{ext_cap}",
+                    mime_type=ct_cap,
+                    categorie="patrimoine",
+                    telephone_whatsapp=clean_phone,
+                    type_piece="CAPITAL_DEPART",
+                    type_preuve=cap_preuve_type,
+                    expected_sha256=cap_preuve_hash,
+                )
                 update_onboarding_state(sender_phone, "capital_preuve_url", cap_preuve_url)
                 update_onboarding_state(sender_phone, "capital_preuve_hash", cap_preuve_hash)
                 update_onboarding_state(sender_phone, "capital_preuve_type", cap_preuve_type)
@@ -25729,15 +25784,18 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
             media_type, media_id = media_tuple[0], media_tuple[1]
             media_bytes, mime_type = await download_meta_media(media_id)
             ninea_num = "Non identifié"
-            if media_bytes and sp:
-                try:
-                    sp.storage.from_("preuves").upload(
-                        file=media_bytes,
-                        path=f"{clean_phone}/attestation_ninea_{media_id}.jpg",
-                        file_options={"content-type": mime_type or "image/jpeg", "upsert": "true"}
-                    )
-                except Exception:
-                    pass
+            if media_bytes:
+                url_ninea_p3 = _archive_media_private_url(
+                    raw_bytes=media_bytes,
+                    filename=f"attestation_ninea_{media_id}.jpg",
+                    mime_type=mime_type or "image/jpeg",
+                    categorie="docs_etat",
+                    telephone_whatsapp=clean_phone,
+                    type_piece="NINEA",
+                    type_preuve="PHOTO_DOC",
+                )
+                if url_ninea_p3:
+                    update_onboarding_state(sender_phone, "ninea_url", url_ninea_p3)
             update_onboarding_state(sender_phone, "ninea", ninea_num)
             update_onboarding_state(sender_phone, "ninea_valide_par_preuve", True)
             update_onboarding_state(sender_phone, "etape", "PHASE_3_QUESTION_CABINET")
@@ -26202,34 +26260,22 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                     source_op = "WAVE" if type_doc == "CAPTURE_SOLDE_APP" else "WAVE_BUSINESS"
                     label_op = "Wave" if type_doc == "CAPTURE_SOLDE_APP" else "Wave Business"
 
-                # 1.bis Archiver le document original (PDF du relevé ou capture solde) dans Supabase Storage
+                # 1.bis Archiver le document original (PDF du relevé ou capture solde) dans le stockage privé
                 is_pdf_p4 = ("pdf" in (m_mime or "").lower()) or (media_type == "DOCUMENT")
                 ext_p4 = "pdf" if is_pdf_p4 else "jpg"
                 ct_p4 = "application/pdf" if is_pdf_p4 else (m_mime or "image/jpeg")
                 sha_doc_p4 = hashlib.sha256(media_bytes).hexdigest()
-                url_doc_p4 = ""
-                if sp and ent_id:
-                    try:
-                        storage_path_p4 = f"{ent_id}/releve_{media_id}.{ext_p4}"
-                        sp.storage.from_("preuves").upload(
-                            file=media_bytes,
-                            path=storage_path_p4,
-                            file_options={"content-type": ct_p4, "upsert": "true"}
-                        )
-                        url_doc_p4 = sp.storage.from_("preuves").get_public_url(storage_path_p4)
-                    except Exception as e_up4:
-                        print(f"Info archive document bilan depart : {e_up4}")
-                if not url_doc_p4 and is_pdf_p4 and media_bytes:
-                    try:
-                        from chat_grow.whatsapp_features import get_media_base_url
-                        docs_dir_p4 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "documents")
-                        os.makedirs(docs_dir_p4, exist_ok=True)
-                        loc_name_p4 = f"releve_{media_id}.pdf"
-                        with open(os.path.join(docs_dir_p4, loc_name_p4), "wb") as f_p4:
-                            f_p4.write(media_bytes)
-                        url_doc_p4 = f"{get_media_base_url().rstrip('/')}/static/documents/{loc_name_p4}"
-                    except Exception as e_loc4:
-                        print(f"Info fallback local PDF bilan depart : {e_loc4}")
+                url_doc_p4 = _archive_media_private_url(
+                    raw_bytes=media_bytes,
+                    filename=f"releve_{media_id}.{ext_p4}",
+                    mime_type=ct_p4,
+                    categorie="releves",
+                    entreprise_id=str(ent_id or ""),
+                    telephone_whatsapp=clean_phone,
+                    type_piece="RELEVE_DEPART",
+                    type_preuve="DOCUMENT_PDF" if is_pdf_p4 else "CAPTURE_RELEVE",
+                    expected_sha256=sha_doc_p4,
+                )
 
                 # 1.bis Extraire les lignes brutes exactes (7 colonnes) du PDF original pour découpe PNG haute définition
                 raw_pdf_rows_p4 = []
@@ -26363,13 +26409,19 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                                     type_flux=flx,
                                 )
                                 if crop_png and ent_id:
-                                    crop_path = f"{ent_id}/releve_ligne_{db_id}.png"
-                                    sp.storage.from_("preuves").upload(
-                                        file=crop_png,
-                                        path=crop_path,
-                                        file_options={"content-type": "image/png", "upsert": "true"}
+                                    crop_url = _archive_media_private_url(
+                                        raw_bytes=crop_png,
+                                        filename=f"releve_ligne_{db_id}.png",
+                                        mime_type="image/png",
+                                        categorie="releves",
+                                        entreprise_id=str(ent_id),
+                                        telephone_whatsapp=clean_phone,
+                                        type_piece="RELEVE_LIGNE",
+                                        type_preuve=f"RELEVE_PDF||{ligne_info}",
+                                        transaction_id=str(db_id),
                                     )
-                                    final_url_p4 = sp.storage.from_("preuves").get_public_url(crop_path)
+                                    if crop_url:
+                                        final_url_p4 = crop_url
                             except Exception as e_crp:
                                 print(f"Info upload crop ligne PDF : {e_crp}")
 
@@ -27110,21 +27162,19 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 ext_mat = "pdf" if is_pdf_mat else "jpg"
                 ct_mat = "application/pdf" if is_pdf_mat else (m_mime or "image/jpeg")
                 mat_photo_type = "DOCUMENT_PDF" if is_pdf_mat else "PHOTO_PATRIMOINE"
-                st_path_mat = f"{clean_phone}/materiel_depart_{media_id}.{ext_mat}"
-                mat_photo_url = f"preuves/{st_path_mat}"
                 update_onboarding_state(sender_phone, "materiel_photo_hash", mat_photo_hash)
                 update_onboarding_state(sender_phone, "materiel_photo_validee", True)
                 update_onboarding_state(sender_phone, "materiel_photo_type", mat_photo_type)
-                if sp:
-                    try:
-                        sp.storage.from_("preuves").upload(
-                            file=m_bytes,
-                            path=st_path_mat,
-                            file_options={"content-type": ct_mat, "upsert": "true"}
-                        )
-                        mat_photo_url = sp.storage.from_("preuves").get_public_url(st_path_mat)
-                    except Exception:
-                        pass
+                mat_photo_url = _archive_media_private_url(
+                    raw_bytes=m_bytes,
+                    filename=f"materiel_depart_{media_id}.{ext_mat}",
+                    mime_type=ct_mat,
+                    categorie="patrimoine",
+                    telephone_whatsapp=clean_phone,
+                    type_piece="MATERIEL_DEPART",
+                    type_preuve=mat_photo_type,
+                    expected_sha256=mat_photo_hash,
+                )
                 update_onboarding_state(sender_phone, "materiel_photo_url", mat_photo_url)
                 preuve_photo = "\nJustificatif archivé dans votre dossier."
                 if mat_val <= 0:
@@ -27247,18 +27297,16 @@ async def _process_onboarding_step_impl(sender_phone: str, user_text: str, media
                 ext_stk = "pdf" if is_pdf_stk else "jpg"
                 ct_stk = "application/pdf" if is_pdf_stk else (s_mime or "image/jpeg")
                 stk_photo_type = "DOCUMENT_PDF" if is_pdf_stk else "PHOTO_PATRIMOINE"
-                st_path_stk = f"{clean_phone}/stock_depart_{media_id_s}.{ext_stk}"
-                stk_photo_url = f"preuves/{st_path_stk}"
-                if sp:
-                    try:
-                        sp.storage.from_("preuves").upload(
-                            file=s_bytes,
-                            path=st_path_stk,
-                            file_options={"content-type": ct_stk, "upsert": "true"}
-                        )
-                        stk_photo_url = sp.storage.from_("preuves").get_public_url(st_path_stk)
-                    except Exception:
-                        pass
+                stk_photo_url = _archive_media_private_url(
+                    raw_bytes=s_bytes,
+                    filename=f"stock_depart_{media_id_s}.{ext_stk}",
+                    mime_type=ct_stk,
+                    categorie="patrimoine",
+                    telephone_whatsapp=clean_phone,
+                    type_piece="STOCK_DEPART",
+                    type_preuve=stk_photo_type,
+                    expected_sha256=stk_photo_hash,
+                )
                 update_onboarding_state(sender_phone, "stock_photo_url", stk_photo_url)
                 update_onboarding_state(sender_phone, "stock_photo_hash", stk_photo_hash)
                 update_onboarding_state(sender_phone, "stock_photo_type", stk_photo_type)
@@ -28192,17 +28240,17 @@ async def process_media_with_ai(sender_phone: str, media_id: str, type_preuve: s
     is_pdf_pm = ("pdf" in (mime_type or "").lower()) or (type_preuve == "DOCUMENT_PDF")
     ext_pm = "pdf" if is_pdf_pm else "jpg"
     ct_pm = "application/pdf" if is_pdf_pm else (mime_type or "image/jpeg")
-    url_stockage = f"preuves/{entreprise_id}/{media_id}.{ext_pm}"
-    try:
-        if sp and entreprise_id:
-            sp.storage.from_("preuves").upload(
-                file=media_bytes,
-                path=f"{entreprise_id}/{media_id}.{ext_pm}",
-                file_options={"content-type": ct_pm, "upsert": "true"}
-            )
-            url_stockage = sp.storage.from_("preuves").get_public_url(f"{entreprise_id}/{media_id}.{ext_pm}")
-    except Exception as e:
-        print(f"Info stockage Supabase : {e}")
+    url_stockage = _archive_media_private_url(
+        raw_bytes=media_bytes,
+        filename=f"{media_id}.{ext_pm}",
+        mime_type=ct_pm,
+        categorie="justificatifs",
+        entreprise_id=str(entreprise_id or ""),
+        telephone_whatsapp=sender_phone,
+        type_piece="JUSTIFICATIF",
+        type_preuve=str(type_preuve or "PHOTO_RECU"),
+        expected_sha256=sha256_hash,
+    )
 
     # 1. ANALYSE VISUELLE DE POINTE PAR GEMINI 3.1 FLASH LITE (100% RECONNAISSANCE)
     extracted_data = await analyser_image_multimodale_gemini(media_bytes, mime_type, context_text)

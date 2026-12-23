@@ -2163,6 +2163,8 @@ def _normaliser_url_piece(raw_url: str, sp: Any = None) -> str:
     u = str(raw_url or "").strip()
     if not u:
         return ""
+    if u.startswith("/api/pieces/") or u.startswith("/api/pme/courriers/"):
+        return u
     if u.startswith("http://") or u.startswith("https://"):
         return u
     if u.startswith("/static/"):
@@ -2501,20 +2503,26 @@ async def generer_et_envoyer_infographie_pme(sender_phone: str) -> bool:
     base_url = get_media_base_url()
     public_img_url = f"{base_url}/static/images/{os.path.basename(archive_local_path)}"
 
-    # Archivage permanent dans Supabase Storage pour que les URLs du Carrousel survivent aux redéploiements Render
-    if sp and os.path.exists(archive_local_path):
+    # Archivage permanent dans le stockage privé `pieces-privees` (tableaux_hd)
+    if os.path.exists(archive_local_path):
         try:
+            from chat_grow.main import _archive_media_private_url
             with open(archive_local_path, "rb") as f_img:
                 img_bytes = f_img.read()
-            storage_key = f"{ent_id}/tableaux_hd/{unique_filename}"
-            sp.storage.from_("preuves").upload(
-                file=img_bytes,
-                path=storage_key,
-                file_options={"content-type": "image/png", "upsert": "true"},
+            priv_hd_url = _archive_media_private_url(
+                raw_bytes=img_bytes,
+                filename=unique_filename,
+                mime_type="image/png",
+                categorie="tableaux_hd",
+                entreprise_id=str(ent_id or ""),
+                telephone_whatsapp=clean_p,
+                type_piece="TABLEAU_HD",
+                type_preuve="PHOTO_TABLEAU",
             )
-            public_img_url = sp.storage.from_("preuves").get_public_url(storage_key)
+            if priv_hd_url:
+                public_img_url = priv_hd_url
         except Exception as e_up_hd:
-            print(f"Info upload Supabase tableau HD : {e_up_hd}")
+            print(f"Info upload prive tableau HD : {e_up_hd}")
 
     # Enregistrer l'entrée dans l'historique persistant des Tableaux HD
     _save_tableau_hd_archive_entry(clean_p, ent, {
@@ -2528,6 +2536,31 @@ async def generer_et_envoyer_infographie_pme(sender_phone: str) -> bool:
         "treso": stats["treso"],
         "nb_operations": len(txs),
     })
+
+    # Dépôt dans Courrier GROWTH (canal interne officiel et authentifié)
+    if ent_id and os.path.exists(archive_local_path):
+        try:
+            from chat_grow.main import _deposer_document_courrier_pme
+            with open(archive_local_path, "rb") as _f_hd_c:
+                _hd_bytes_c = _f_hd_c.read()
+            _deposer_document_courrier_pme(
+                entreprise_id=str(ent_id),
+                phone=clean_p,
+                titre=f"Tableau de Bord HD — {now_dt.strftime('%d/%m/%Y %H:%M')}",
+                message=(
+                    f"CA : {stats.get('ca', '0 FCFA')} | "
+                    f"Dépenses : {stats.get('depenses', '0 FCFA')} | "
+                    f"Trésorerie : {stats.get('treso', '0 FCFA')}"
+                ),
+                raw_bytes=_hd_bytes_c,
+                filename=unique_filename,
+                mime_type="image/png",
+                dossier_nom="Tableaux de Bord HD",
+                periode=now_dt.strftime("%Y-%m"),
+                notifier=True,
+            )
+        except Exception as _e_hd_cour:
+            print(f"Info depot Courrier tableau HD : {_e_hd_cour}")
 
     # Envoi pur de l'image haute définition sans aucun commentaire parasite (consigne stricte utilisateur)
     target_img = archive_local_path if os.path.exists(archive_local_path) else public_img_url
