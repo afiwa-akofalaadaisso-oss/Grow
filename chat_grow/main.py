@@ -5709,24 +5709,204 @@ async def api_pieces_telecharger(request: Request, piece_id: str):
     )
 
 
+def _archive_piece_private_and_record(
+    raw_bytes: bytes,
+    filename: str,
+    mime_type: str,
+    entreprise_id: str,
+    categorie: str,
+    type_piece: str = "JUSTIFICATIF",
+    type_preuve: str = "PHOTO_RECU",
+    telephone_whatsapp: str = "",
+    transaction_id: Optional[str] = None,
+    statut_verification: str = "VALIDE",
+    metadata_ocr: Optional[Dict[str, Any]] = None,
+    piece_id: str = "",
+    expected_sha256: str = "",
+) -> Dict[str, Any]:
+    """Stocke une pièce dans `pieces-privees` (ou fallback privé) et synchronise `preuves_numeriques` et `preuves_documents`."""
+    stored = _store_piece_private_bytes(
+        raw_bytes=raw_bytes,
+        filename=filename,
+        mime_type=mime_type,
+        entreprise_id=entreprise_id,
+        categorie=categorie,
+        piece_id=piece_id,
+        expected_sha256=expected_sha256,
+    )
+    pid = stored["piece_id"]
+    protected_url = stored["url_fichier"]
+    storage_bucket = stored["storage_bucket"]
+    storage_path = stored["storage_path"]
+    real_mime = stored["mime_type"]
+    file_size = stored["file_size"]
+    file_sha256 = stored["file_sha256"]
+    final_status = stored["storage_status"]
+    storage_cloud_ok = bool(stored["storage_cloud_ok"])
+    clean_p = _normalize_pme_phone_digits(telephone_whatsapp) or re.sub(r"\D", "", str(telephone_whatsapp or ""))
+    now_iso = datetime.utcnow().isoformat()
+    meta_dict = metadata_ocr if isinstance(metadata_ocr, dict) else {}
+
+    cloud_db_ok = False
+    sp = get_supabase()
+    if sp and storage_cloud_ok:
+        try:
+            existing_sp = sp.table("preuves_numeriques").select("id").eq("piece_id", pid).limit(1).execute()
+            if existing_sp and getattr(existing_sp, "data", None):
+                cloud_db_ok = True
+            else:
+                sp_row = {
+                    "piece_id": pid,
+                    "entreprise_id": str(entreprise_id),
+                    "type_piece": str(type_piece or "JUSTIFICATIF").upper(),
+                    "type_preuve": str(type_preuve or "PHOTO_RECU").upper(),
+                    "url_fichier": protected_url,
+                    "hash_sha256": file_sha256,
+                    "statut_verification": str(statut_verification or "VALIDE"),
+                    "metadata_ocr": meta_dict,
+                    "storage_bucket": storage_bucket,
+                    "storage_path": storage_path,
+                    "mime_type": real_mime,
+                    "file_size": file_size,
+                    "file_sha256": file_sha256,
+                    "storage_status": "PRIVATE_ACTIVE",
+                    "legacy_url_backup": "",
+                    "created_at": now_iso,
+                    "uploaded_at": now_iso,
+                }
+                if transaction_id and not str(transaction_id).startswith("loc_"):
+                    sp_row["transaction_id"] = str(transaction_id)
+                sp.table("preuves_numeriques").insert(sp_row).execute()
+                cloud_db_ok = True
+        except Exception as exc_sp:
+            print(f"[PIECE META SYNC ERR] op=preuves_numeriques.insert type={type(exc_sp).__name__}")
+            cloud_db_ok = False
+
+    if storage_cloud_ok and not cloud_db_ok:
+        try:
+            sp.storage.from_(_PIECES_BUCKET_NAME).remove([storage_path])
+        except Exception as exc_rm:
+            print(f"[STORAGE CLEANUP ERR] op=pieces-privees.remove type={type(exc_rm).__name__}")
+        raise HTTPException(status_code=503, detail="Échec d'enregistrement des métadonnées cloud.")
+
+    cloud_synced = bool(storage_cloud_ok and cloud_db_ok)
+    if not cloud_synced and final_status == "PRIVATE_ACTIVE":
+        final_status = "LOCAL_PRIVATE_FALLBACK"
+
+    sqlite_synced = False
+    from chat_grow.database import get_sqlite_conn
+    conn = None
+    try:
+        conn = get_sqlite_conn()
+        cur = conn.cursor()
+        cols = {r[1] for r in cur.execute("PRAGMA table_info(preuves_documents)").fetchall()}
+        if not cols:
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS preuves_documents (
+                    id TEXT PRIMARY KEY,
+                    entreprise_id TEXT,
+                    telephone_whatsapp TEXT,
+                    type_piece TEXT,
+                    url_fichier TEXT,
+                    hash_sha256 TEXT,
+                    statut_verification TEXT DEFAULT 'VALIDE',
+                    metadata_ocr TEXT,
+                    created_at TEXT,
+                    piece_id TEXT DEFAULT '',
+                    storage_bucket TEXT DEFAULT '',
+                    storage_path TEXT DEFAULT '',
+                    mime_type TEXT DEFAULT '',
+                    file_size INTEGER DEFAULT 0,
+                    file_sha256 TEXT DEFAULT '',
+                    storage_status TEXT DEFAULT 'LEGACY_PUBLIC',
+                    legacy_url_backup TEXT DEFAULT ''
+                )
+                """
+            )
+            cols = {r[1] for r in cur.execute("PRAGMA table_info(preuves_documents)").fetchall()}
+        if "piece_id" in cols:
+            cur.execute("SELECT id FROM preuves_documents WHERE piece_id = ? LIMIT 1", (pid,))
+            already = cur.fetchone()
+        else:
+            already = None
+        if not already:
+            candidate = {
+                "id": str(uuid.uuid4()),
+                "piece_id": pid,
+                "entreprise_id": str(entreprise_id),
+                "telephone_whatsapp": clean_p,
+                "type_piece": str(type_piece or "JUSTIFICATIF").upper(),
+                "url_fichier": protected_url,
+                "hash_sha256": file_sha256,
+                "statut_verification": str(statut_verification or "VALIDE"),
+                "metadata_ocr": json.dumps(meta_dict, ensure_ascii=False),
+                "created_at": now_iso,
+                "storage_bucket": storage_bucket,
+                "storage_path": storage_path,
+                "mime_type": real_mime,
+                "file_size": file_size,
+                "file_sha256": file_sha256,
+                "storage_status": final_status,
+                "legacy_url_backup": "",
+            }
+            insert_cols = [k for k in candidate.keys() if k in cols]
+            if insert_cols:
+                placeholders = ", ".join(["?"] * len(insert_cols))
+                col_sql = ", ".join(insert_cols)
+                cur.execute(
+                    f"INSERT INTO preuves_documents ({col_sql}) VALUES ({placeholders})",
+                    tuple(candidate[k] for k in insert_cols),
+                )
+                conn.commit()
+        sqlite_synced = True
+    except Exception as exc_sql:
+        print(f"[SQLITE META SYNC ERR] op=preuves_documents.insert type={type(exc_sql).__name__}")
+        if not cloud_synced:
+            local_fb = _safe_join_private(_PIECES_PRIVATE_DIR, *storage_path.split("/"))
+            if os.path.isfile(local_fb):
+                try:
+                    os.remove(local_fb)
+                except OSError:
+                    pass
+            raise HTTPException(status_code=500, detail="Échec de persistance locale de la pièce.")
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    return {
+        "piece_id": pid,
+        "url_fichier": protected_url,
+        "storage_bucket": storage_bucket,
+        "storage_path": storage_path,
+        "mime_type": real_mime,
+        "file_size": file_size,
+        "file_sha256": file_sha256,
+        "storage_status": final_status,
+        "cloud_synced": cloud_synced,
+        "sqlite_synced": sqlite_synced,
+    }
+
+
 @app.post("/api/upload-justificatif")
 async def api_upload_justificatif(
     request: Request
 ):
-    """Téléverse un justificatif probant (image PNG/JPG/WebP ou PDF), calcule son hash SHA-256 et le stocke."""
-    uploads_dir = os.path.join(STATIC_DIR, "uploads", "preuves")
-    os.makedirs(uploads_dir, exist_ok=True)
-
+    """Téléverse un justificatif probant (image PNG/JPG/WebP ou PDF), calcule son hash SHA-256 et le stocke en privé."""
     file_bytes = b""
     original_filename = "justificatif.jpg"
     declared_mime = ""
     req_phone_raw = ""
+    auth_phone = ""
 
     content_type = request.headers.get("content-type", "")
     if "multipart/form-data" in content_type:
         form = await request.form()
         req_phone_raw = str(form.get("phone") or form.get("telephone") or "").strip()
-        _resolve_authorized_upload_phone(request, req_phone_raw)
+        auth_phone = _resolve_authorized_upload_phone(request, req_phone_raw)
         uploaded_file = form.get("file")
         if uploaded_file and hasattr(uploaded_file, "read"):
             original_filename = os.path.basename(uploaded_file.filename or "justificatif.jpg")
@@ -5738,7 +5918,7 @@ async def api_upload_justificatif(
         except Exception:
             body = None
         req_phone_raw = str((body or {}).get("phone") or (body or {}).get("telephone") or "").strip() if isinstance(body, dict) else ""
-        _resolve_authorized_upload_phone(request, req_phone_raw)
+        auth_phone = _resolve_authorized_upload_phone(request, req_phone_raw)
         if isinstance(body, dict) and "base64" in body:
             b64_str = str(body["base64"] or "")
             if "," in b64_str:
@@ -5761,26 +5941,38 @@ async def api_upload_justificatif(
             }
 
     ext, real_mime, sha_hash = _validate_justificatif_bytes(original_filename, file_bytes, declared_mime)
-    safe_name = f"preuve_{int(time.time())}_{uuid.uuid4().hex[:12]}{ext}"
-    dest_path = _safe_join_private(uploads_dir, safe_name)
+    ent_id = ""
+    if auth_phone:
+        ent = await asyncio.to_thread(get_entreprise_by_phone_resilient, auth_phone) or {}
+        ent_id = str(ent.get("id") or "").strip() or str(_resolve_entreprise_id_for_phone(auth_phone) or "").strip()
+    if not ent_id:
+        raise HTTPException(status_code=400, detail="Entreprise introuvable pour ce téléversement.")
 
-    with open(dest_path, "wb") as f:
-        f.write(file_bytes)
-
-    public_url = f"/static/uploads/preuves/{safe_name}"
-
-    try:
-        sp = get_supabase_client()
-        if sp:
-            sp.storage.from_("preuves").upload(safe_name, file_bytes, {"content-type": real_mime})
-    except Exception:
-        pass
+    archived = await asyncio.to_thread(
+        _archive_piece_private_and_record,
+        file_bytes,
+        original_filename,
+        real_mime,
+        ent_id,
+        "justificatifs",
+        "JUSTIFICATIF",
+        "DOCUMENT_PDF" if ext == ".pdf" else "PHOTO_RECU",
+        auth_phone,
+        None,
+        "VALIDE",
+        None,
+        "",
+        sha_hash,
+    )
 
     return {
         "status": "success",
-        "url": public_url,
+        "url": archived["url_fichier"],
+        "piece_id": archived["piece_id"],
+        "storage_status": archived["storage_status"],
+        "cloud_synced": archived["cloud_synced"],
         "filename": original_filename,
-        "hash_sha256": sha_hash,
+        "hash_sha256": archived["file_sha256"],
     }
 
 
@@ -11760,22 +11952,12 @@ async def api_depenses_justificatif(request: Request):
     original_filename = os.path.basename(uploaded_file.filename or "justificatif.jpg")
     declared_mime = getattr(uploaded_file, "content_type", "") or ""
     file_bytes = await uploaded_file.read()
-    ext, mime_type, _ = _validate_justificatif_bytes(original_filename, file_bytes, declared_mime)
+    ext, mime_type, file_sha = _validate_justificatif_bytes(original_filename, file_bytes, declared_mime)
 
-    uploads_dir = os.path.join(STATIC_DIR, "uploads", "preuves")
-    os.makedirs(uploads_dir, exist_ok=True)
-    safe_name = f"preuve_dep_{int(time.time())}_{uuid.uuid4().hex[:12]}{ext}"
-    dest_path = _safe_join_private(uploads_dir, safe_name)
-    with open(dest_path, "wb") as f:
-        f.write(file_bytes)
-    public_url = f"/static/uploads/preuves/{safe_name}"
-
-    sp = get_supabase()
-    if sp:
-        try:
-            sp.storage.from_("preuves").upload(safe_name, file_bytes, {"content-type": mime_type})
-        except Exception:
-            pass
+    ent = (await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}) if phone else {}
+    ent_id = str(ent.get("id") or "").strip() or (str(_resolve_entreprise_id_for_phone(phone) or "").strip() if phone else "")
+    if not ent_id:
+        raise HTTPException(status_code=400, detail="Entreprise introuvable pour ce téléversement.")
 
     vision_res = await asyncio.to_thread(
         _analyser_justificatif_depense_vision, file_bytes, mime_type, expected_amount, expected_libelle
@@ -11783,66 +11965,84 @@ async def api_depenses_justificatif(request: Request):
     alerts = vision_res.get("alerts") or []
     new_status = "A_VERIFIER_CABINET" if alerts else "VALIDE_PME"
 
-    # Mettre à jour la transaction ciblée (ou la plus récente dépense sans justificatif)
-    if phone:
-        ent = await asyncio.to_thread(get_entreprise_by_phone_resilient, phone) or {}
-        ent_id = ent.get("id")
-        if ent_id:
-            target_id = tx_id
-            if not target_id:
-                txs = await asyncio.to_thread(get_transactions_resilient, str(ent_id)) or []
-                for t in txs:
-                    if (
-                        isinstance(t, dict)
-                        and str(t.get("type_flux") or "").upper() == "SORTIE"
-                        and str(t.get("compte_syscohada") or "").startswith(("6", "2"))
-                        and not str(t.get("justificatif_url") or "").strip()
-                    ):
-                        target_id = str(t.get("id") or "")
-                        break
-            if target_id:
-                if sp and not str(target_id).startswith("loc_"):
-                    try:
-                        await asyncio.to_thread(
-                            lambda: sp.table("transactions").update({
-                                "justificatif_url": public_url,
-                                "statut_validation": new_status,
-                            }).eq("id", target_id).eq("entreprise_id", str(ent_id)).execute()
-                        )
-                    except Exception as e_upd:
-                        print(f"[DEPENSE JUSTIF UPD ERR] {e_upd}")
-                try:
-                    def _upd_sqlite_justif():
-                        from chat_grow.database import get_sqlite_conn
-                        conn_j = get_sqlite_conn()
-                        cur_j = conn_j.cursor()
-                        cur_j.execute(
-                            """
-                            UPDATE transactions_locales
-                            SET justificatif_url = ?, statut_validation = ?
-                            WHERE (id = ? AND entreprise_id = ?)
-                               OR (
-                                   entreprise_id = ?
-                                   AND libelle = ?
-                                   AND (justificatif_url IS NULL OR justificatif_url = '')
-                               )
-                            """,
-                            (public_url, new_status, target_id, str(ent_id), str(ent_id), expected_libelle),
-                        )
-                        conn_j.commit()
-                        conn_j.close()
-                    await asyncio.to_thread(_upd_sqlite_justif)
-                except Exception:
-                    pass
-                invalidate_dashboard_cache(entreprise_id=ent_id)
+    target_id = tx_id
+    if not target_id:
+        txs = await asyncio.to_thread(get_transactions_resilient, str(ent_id)) or []
+        for t in txs:
+            if (
+                isinstance(t, dict)
+                and str(t.get("type_flux") or "").upper() == "SORTIE"
+                and str(t.get("compte_syscohada") or "").startswith(("6", "2"))
+                and not str(t.get("justificatif_url") or "").strip()
+            ):
+                target_id = str(t.get("id") or "")
+                break
+
+    archived = await asyncio.to_thread(
+        _archive_piece_private_and_record,
+        file_bytes,
+        original_filename,
+        mime_type,
+        ent_id,
+        "justificatifs",
+        "JUSTIFICATIF_DEPENSE",
+        "DOCUMENT_PDF" if ext == ".pdf" else "PHOTO_RECU",
+        phone,
+        target_id or None,
+        new_status,
+        vision_res if isinstance(vision_res, dict) else {},
+        "",
+        file_sha,
+    )
+    protected_url = archived["url_fichier"]
+
+    sp = get_supabase()
+    if target_id:
+        if sp and not str(target_id).startswith("loc_"):
             try:
-                update_onboarding_state(phone, "pending_preuve_tx", None)
-            except Exception:
-                pass
+                await asyncio.to_thread(
+                    lambda: sp.table("transactions").update({
+                        "justificatif_url": protected_url,
+                        "statut_validation": new_status,
+                    }).eq("id", target_id).eq("entreprise_id", str(ent_id)).execute()
+                )
+            except Exception as e_upd:
+                print(f"[DEPENSE JUSTIF UPD ERR] {e_upd}")
+        try:
+            def _upd_sqlite_justif():
+                from chat_grow.database import get_sqlite_conn
+                conn_j = get_sqlite_conn()
+                cur_j = conn_j.cursor()
+                cur_j.execute(
+                    """
+                    UPDATE transactions_locales
+                    SET justificatif_url = ?, statut_validation = ?
+                    WHERE (id = ? AND entreprise_id = ?)
+                       OR (
+                           entreprise_id = ?
+                           AND libelle = ?
+                           AND (justificatif_url IS NULL OR justificatif_url = '')
+                       )
+                    """,
+                    (protected_url, new_status, target_id, str(ent_id), str(ent_id), expected_libelle),
+                )
+                conn_j.commit()
+                conn_j.close()
+            await asyncio.to_thread(_upd_sqlite_justif)
+        except Exception:
+            pass
+        invalidate_dashboard_cache(entreprise_id=ent_id)
+    try:
+        update_onboarding_state(phone, "pending_preuve_tx", None)
+    except Exception:
+        pass
 
     return {
         "status": "warning" if alerts else "success",
-        "url": public_url,
+        "url": protected_url,
+        "piece_id": archived["piece_id"],
+        "storage_status": archived["storage_status"],
+        "cloud_synced": archived["cloud_synced"],
         "statut_validation": new_status,
         "alerts": alerts,
         "vision": vision_res,

@@ -386,5 +386,490 @@ class TestPhaseD22B1PrivatePieces(unittest.TestCase):
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+class TestPhaseD22B21Uploads(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.client = TestClient(m.app)
+        cls.phone_a = "221770008901"
+        cls.phone_b = "221770008902"
+        cls.ent_a = "ent-d22b21-a"
+        cls.ent_b = "ent-d22b21-b"
+        cls.pdf_ok = b"%PDF-1.4\n%D22B21_UPLOAD\n1 0 obj\n<<>>\nendobj\n%%EOF\n"
+        cls.sha_ok = hashlib.sha256(cls.pdf_ok).hexdigest()
+
+    def _resolve_ent_obj(self, phone):
+        p = m._normalize_pme_phone_digits(phone)
+        if p == self.phone_a:
+            return {"id": self.ent_a, "telephone_whatsapp": self.phone_a}
+        if p == self.phone_b:
+            return {"id": self.ent_b, "telephone_whatsapp": self.phone_b}
+        return {}
+
+    def _resolve_ent_id(self, phone):
+        return self._resolve_ent_obj(phone).get("id")
+
+    def test_05_upload_routes_private_bucket_metadata_and_no_static_preuves(self):
+        tmp_dir = tempfile.mkdtemp(prefix="growth_d22b21_")
+        tmp_db = os.path.join(tmp_dir, "b21.db")
+        tmp_priv = os.path.join(tmp_dir, "priv")
+        os.makedirs(tmp_priv, exist_ok=True)
+        static_preuves_dir = os.path.join(m.STATIC_DIR, "uploads", "preuves")
+        before_static = set(os.listdir(static_preuves_dir)) if os.path.isdir(static_preuves_dir) else set()
+
+        def _tmp_conn():
+            c = sqlite3.connect(tmp_db, timeout=10.0, check_same_thread=False)
+            c.row_factory = sqlite3.Row
+            return c
+
+        buckets_called = []
+        blobs = {}
+        sp_rows = []
+
+        class _FakeTable:
+            def __init__(self, tname):
+                self.tname = tname
+                self._eqs = {}
+                self._upd = None
+
+            def select(self, *args, **kwargs):
+                return self
+
+            def eq(self, k, v):
+                self._eqs[k] = v
+                return self
+
+            def limit(self, *args, **kwargs):
+                return self
+
+            def insert(self, row):
+                self._ins = dict(row)
+                return self
+
+            def update(self, vals):
+                self._upd = dict(vals)
+                return self
+
+            def execute(self):
+                res = MagicMock()
+                if hasattr(self, "_ins"):
+                    if self.tname == "preuves_numeriques":
+                        sp_rows.append(self._ins)
+                    res.data = [self._ins]
+                elif self._upd is not None:
+                    res.data = []
+                elif self.tname == "preuves_numeriques" and "piece_id" in self._eqs:
+                    pid_q = self._eqs["piece_id"]
+                    res.data = [r for r in sp_rows if r.get("piece_id") == pid_q]
+                elif self.tname == "entreprises" and "id" in self._eqs:
+                    eid_q = self._eqs["id"]
+                    if eid_q == TestPhaseD22B21Uploads.ent_a:
+                        res.data = [{"telephone_whatsapp": TestPhaseD22B21Uploads.phone_a}]
+                    else:
+                        res.data = []
+                else:
+                    res.data = []
+                return res
+
+        class _FakeBucket:
+            def __init__(self, bname):
+                self.bname = bname
+
+            def upload(self, path, file, file_options=None):
+                blobs[(self.bname, path)] = bytes(file)
+                return {"path": path}
+
+            def download(self, path):
+                return blobs.get((self.bname, path))
+
+        class _FakeSp:
+            def __init__(self):
+                self.storage = self
+
+            def from_(self, bname):
+                buckets_called.append(bname)
+                return _FakeBucket(bname)
+
+            def table(self, tname):
+                return _FakeTable(tname)
+
+        fake_sp = _FakeSp()
+
+        try:
+            with patch.object(cg_db, "SQLITE_DB_PATH", tmp_db), patch.object(plain_db, "SQLITE_DB_PATH", tmp_db):
+                cg_db.init_local_sqlite()
+            conn = _tmp_conn()
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS transactions_locales (
+                    id TEXT PRIMARY KEY,
+                    entreprise_id TEXT,
+                    libelle TEXT,
+                    justificatif_url TEXT,
+                    statut_validation TEXT
+                )
+                """
+            )
+            conn.execute(
+                "INSERT INTO transactions_locales (id, entreprise_id, libelle, justificatif_url, statut_validation) VALUES (?, ?, ?, ?, ?)",
+                ("tx_a_1", self.ent_a, "Achat A", "", "EN_ATTENTE"),
+            )
+            conn.execute(
+                "INSERT INTO transactions_locales (id, entreprise_id, libelle, justificatif_url, statut_validation) VALUES (?, ?, ?, ?, ?)",
+                ("tx_b_1", self.ent_b, "Achat B", "", "EN_ATTENTE"),
+            )
+            conn.commit()
+            conn.close()
+
+            with patch.object(m, "get_supabase", return_value=fake_sp), \
+                 patch.object(m, "get_supabase_client", return_value=fake_sp), \
+                 patch.object(m, "_PIECES_PRIVATE_DIR", tmp_priv), \
+                 patch.object(cg_db, "get_sqlite_conn", side_effect=_tmp_conn), \
+                 patch.object(plain_db, "get_sqlite_conn", side_effect=_tmp_conn), \
+                 patch.object(m, "_get_pme_pin_epoch", return_value="epochD22B21"), \
+                 patch.object(m, "get_entreprise_by_phone_resilient", side_effect=self._resolve_ent_obj), \
+                 patch.object(m, "_resolve_entreprise_id_for_phone", side_effect=self._resolve_ent_id), \
+                 patch.object(m, "get_transactions_resilient", return_value=[]), \
+                 patch.object(m, "update_onboarding_state", return_value=None), \
+                 patch.object(m, "_analyser_justificatif_depense_vision", return_value={"ok": True, "alerts": ["DATE_LOINTAINE"]}), \
+                 patch("chat_grow.database.charger_registre_comptables", return_value={
+                     "cab_a@test.sn": {"statut_validation": "valide", "pme_phones": [self.phone_a]},
+                 }):
+                tok_a = m._sign_pme_session_token(self.phone_a)
+                cab_a = m._sign_cabinet_session_token("cab_a@test.sn", [self.phone_a])
+
+                # 1. Refus anonyme & hors périmètre
+                self.assertEqual(
+                    self.client.post("/api/upload-justificatif", data={"phone": self.phone_a}, files={"file": ("j.pdf", self.pdf_ok, "application/pdf")}).status_code,
+                    401,
+                )
+                self.assertEqual(
+                    self.client.post("/api/upload-justificatif", headers={"X-Growth-Token": tok_a}, data={"phone": self.phone_b}, files={"file": ("j.pdf", self.pdf_ok, "application/pdf")}).status_code,
+                    403,
+                )
+                self.assertEqual(
+                    self.client.post("/api/depenses/justificatif", headers={"X-Growth-Cabinet-Token": cab_a}, data={"phone": self.phone_b}, files={"file": ("j.pdf", self.pdf_ok, "application/pdf")}).status_code,
+                    403,
+                )
+
+                # 2. Upload PME autorisé sur /api/upload-justificatif
+                r_up = self.client.post(
+                    "/api/upload-justificatif",
+                    headers={"X-Growth-Token": tok_a},
+                    data={"phone": self.phone_a},
+                    files={"file": ("facture.pdf", self.pdf_ok, "application/pdf")},
+                )
+                self.assertEqual(r_up.status_code, 200, r_up.text)
+                j_up = r_up.json()
+                self.assertEqual(j_up["status"], "success")
+                self.assertEqual(j_up["storage_status"], "PRIVATE_ACTIVE")
+                self.assertTrue(j_up["cloud_synced"])
+                self.assertEqual(j_up["hash_sha256"], self.sha_ok)
+                self.assertTrue(j_up["url"].startswith("/api/pieces/"))
+                self.assertNotIn("storage_path", j_up)
+                self.assertNotIn(tmp_priv, r_up.text)
+
+                # Téléchargement protégé fonctionnel via l'URL retournée
+                r_dl = self.client.get(j_up["url"], headers={"X-Growth-Token": tok_a})
+                self.assertEqual(r_dl.status_code, 200)
+                self.assertEqual(r_dl.content, self.pdf_ok)
+
+                # 3. Upload Cabinet autorisé sur /api/depenses/justificatif + isolation tx_b_1 + conservation OCR/Vision
+                r_dep_attack = self.client.post(
+                    "/api/depenses/justificatif",
+                    headers={"X-Growth-Cabinet-Token": cab_a},
+                    data={"phone": self.phone_a, "tx_id": "tx_b_1", "libelle": "Achat B"},
+                    files={"file": ("dep.pdf", self.pdf_ok, "application/pdf")},
+                )
+                self.assertEqual(r_dep_attack.status_code, 200, r_dep_attack.text)
+                j_dep = r_dep_attack.json()
+                self.assertEqual(j_dep["status"], "warning")
+                self.assertEqual(j_dep["statut_validation"], "A_VERIFIER_CABINET")
+                self.assertEqual(j_dep["alerts"], ["DATE_LOINTAINE"])
+                self.assertEqual(j_dep["storage_status"], "PRIVATE_ACTIVE")
+                self.assertTrue(j_dep["cloud_synced"])
+                self.assertNotIn("storage_path", j_dep)
+
+                conn = _tmp_conn()
+                row_b = conn.execute("SELECT justificatif_url, statut_validation FROM transactions_locales WHERE id = 'tx_b_1'").fetchone()
+                self.assertEqual(row_b[0], "")
+                self.assertEqual(row_b[1], "EN_ATTENTE")
+
+                # Mise à jour tx_a_1 avec URL protégée
+                r_dep_ok = self.client.post(
+                    "/api/depenses/justificatif",
+                    headers={"X-Growth-Token": tok_a},
+                    data={"phone": self.phone_a, "tx_id": "tx_a_1", "libelle": "Achat A"},
+                    files={"file": ("dep2.pdf", self.pdf_ok, "application/pdf")},
+                )
+                self.assertEqual(r_dep_ok.status_code, 200)
+                row_a = conn.execute("SELECT justificatif_url, statut_validation FROM transactions_locales WHERE id = 'tx_a_1'").fetchone()
+                self.assertEqual(row_a[0], r_dep_ok.json()["url"])
+                self.assertEqual(row_a[1], "A_VERIFIER_CABINET")
+
+                # Cohérence SQLite preuves_documents & Supabase preuves_numeriques
+                pdocs = conn.execute("SELECT piece_id, entreprise_id, storage_bucket, storage_status, file_sha256 FROM preuves_documents").fetchall()
+                conn.close()
+                self.assertEqual(len(pdocs), 3)
+                self.assertEqual(len(sp_rows), 3)
+                for row_sql in pdocs:
+                    self.assertEqual(row_sql[1], self.ent_a)
+                    self.assertEqual(row_sql[2], "pieces-privees")
+                    self.assertEqual(row_sql[3], "PRIVATE_ACTIVE")
+                    self.assertEqual(row_sql[4], self.sha_ok)
+
+                # Aucun appel au bucket public `preuves` et aucun nouveau fichier dans static/uploads/preuves/
+                self.assertNotIn("preuves", buckets_called)
+                after_static = set(os.listdir(static_preuves_dir)) if os.path.isdir(static_preuves_dir) else set()
+                self.assertEqual(before_static, after_static)
+
+                # 4. Échec complet (fichier invalide) -> rejet 400 et aucune métadonnée orpheline
+                r_bad_file = self.client.post(
+                    "/api/upload-justificatif",
+                    headers={"X-Growth-Token": tok_a},
+                    data={"phone": self.phone_a},
+                    files={"file": ("bad.pdf", b"NOT_A_PDF", "application/pdf")},
+                )
+                self.assertEqual(r_bad_file.status_code, 400)
+                conn = _tmp_conn()
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM preuves_documents").fetchone()[0], 3)
+                conn.close()
+                self.assertEqual(len(sp_rows), 3)
+
+            # 5. Panne Supabase -> fallback local privé, cloud_synced: False, LOCAL_PRIVATE_FALLBACK
+            with patch.object(m, "get_supabase", return_value=None), \
+                 patch.object(m, "get_supabase_client", return_value=None), \
+                 patch.object(m, "_PIECES_PRIVATE_DIR", tmp_priv), \
+                 patch.object(cg_db, "get_sqlite_conn", side_effect=_tmp_conn), \
+                 patch.object(plain_db, "get_sqlite_conn", side_effect=_tmp_conn), \
+                 patch.object(m, "_get_pme_pin_epoch", return_value="epochD22B21"), \
+                 patch.object(m, "get_entreprise_by_phone_resilient", side_effect=self._resolve_ent_obj), \
+                 patch.object(m, "_resolve_entreprise_id_for_phone", side_effect=self._resolve_ent_id):
+                tok_a = m._sign_pme_session_token(self.phone_a)
+                r_fb = self.client.post(
+                    "/api/upload-justificatif",
+                    headers={"X-Growth-Token": tok_a},
+                    data={"phone": self.phone_a},
+                    files={"file": ("fb.pdf", self.pdf_ok, "application/pdf")},
+                )
+                self.assertEqual(r_fb.status_code, 200)
+                j_fb = r_fb.json()
+                self.assertEqual(j_fb["storage_status"], "LOCAL_PRIVATE_FALLBACK")
+                self.assertFalse(j_fb["cloud_synced"])
+
+                r_dl_fb = self.client.get(j_fb["url"], headers={"X-Growth-Token": tok_a})
+                self.assertEqual(r_dl_fb.status_code, 200)
+                self.assertEqual(r_dl_fb.content, self.pdf_ok)
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    def test_06_upload_ok_pg_insert_failed_cleans_orphan_and_no_url(self):
+        tmp_dir = tempfile.mkdtemp(prefix="growth_d22b21_testa_")
+        tmp_db = os.path.join(tmp_dir, "testa.db")
+        tmp_priv = os.path.join(tmp_dir, "priv")
+        os.makedirs(tmp_priv, exist_ok=True)
+
+        def _tmp_conn():
+            c = sqlite3.connect(tmp_db, timeout=10.0, check_same_thread=False)
+            c.row_factory = sqlite3.Row
+            return c
+
+        blobs = {}
+        removed_paths = []
+        fail_remove = {"flag": False}
+
+        class _FakeBucket:
+            def upload(self, path, file, file_options=None):
+                blobs[path] = bytes(file)
+                return {"path": path}
+
+            def download(self, path):
+                return blobs.get(path)
+
+            def remove(self, paths):
+                removed_paths.extend(paths)
+                if fail_remove["flag"]:
+                    raise RuntimeError("cleanup failed")
+                for p in paths:
+                    blobs.pop(p, None)
+                return [{"name": p} for p in paths]
+
+        class _FakeTable:
+            def __init__(self):
+                self._op = None
+
+            def select(self, *args, **kwargs):
+                self._op = "select"
+                return self
+
+            def eq(self, *args, **kwargs):
+                return self
+
+            def limit(self, *args, **kwargs):
+                return self
+
+            def insert(self, row):
+                self._op = "insert"
+                return self
+
+            def execute(self):
+                if self._op == "insert":
+                    raise RuntimeError("PG insert failed")
+                res = MagicMock()
+                res.data = []
+                return res
+
+        class _FakeSp:
+            def __init__(self):
+                self.storage = self
+
+            def from_(self, bname):
+                return _FakeBucket()
+
+            def table(self, tname):
+                return _FakeTable()
+
+        try:
+            with patch.object(cg_db, "SQLITE_DB_PATH", tmp_db), patch.object(plain_db, "SQLITE_DB_PATH", tmp_db):
+                cg_db.init_local_sqlite()
+
+            with patch.object(m, "get_supabase", return_value=_FakeSp()), \
+                 patch.object(m, "_PIECES_PRIVATE_DIR", tmp_priv), \
+                 patch.object(cg_db, "get_sqlite_conn", side_effect=_tmp_conn), \
+                 patch.object(plain_db, "get_sqlite_conn", side_effect=_tmp_conn), \
+                 patch.object(m, "_get_pme_pin_epoch", return_value="epochD22B21"), \
+                 patch.object(m, "get_entreprise_by_phone_resilient", side_effect=self._resolve_ent_obj), \
+                 patch.object(m, "_resolve_entreprise_id_for_phone", side_effect=self._resolve_ent_id):
+                tok_a = m._sign_pme_session_token(self.phone_a)
+
+                # Cas 1 : upload OK, insert PG KO, remove() OK
+                r1 = self.client.post(
+                    "/api/upload-justificatif",
+                    headers={"X-Growth-Token": tok_a},
+                    data={"phone": self.phone_a},
+                    files={"file": ("a.pdf", self.pdf_ok, "application/pdf")},
+                )
+                self.assertEqual(r1.status_code, 503)
+                self.assertNotIn("/api/pieces/", r1.text)
+                self.assertEqual(len(removed_paths), 1)
+                self.assertEqual(len(blobs), 0)
+                conn = _tmp_conn()
+                self.assertEqual(conn.execute("SELECT COUNT(*) FROM preuves_documents").fetchone()[0], 0)
+                conn.close()
+
+                # Cas 2 : upload OK, insert PG KO, remove() échoue -> erreur initiale 503 conservée
+                fail_remove["flag"] = True
+                r2 = self.client.post(
+                    "/api/upload-justificatif",
+                    headers={"X-Growth-Token": tok_a},
+                    data={"phone": self.phone_a},
+                    files={"file": ("b.pdf", self.pdf_ok, "application/pdf")},
+                )
+                self.assertEqual(r2.status_code, 503)
+                self.assertNotIn("/api/pieces/", r2.text)
+                self.assertEqual(len(removed_paths), 2)
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    def test_07_pg_ok_sqlite_failed_keeps_private_active_and_download_works(self):
+        tmp_dir = tempfile.mkdtemp(prefix="growth_d22b21_testb_")
+        tmp_priv = os.path.join(tmp_dir, "priv")
+        os.makedirs(tmp_priv, exist_ok=True)
+        blobs = {}
+        sp_rows = []
+
+        class _FakeBucket:
+            def upload(self, path, file, file_options=None):
+                blobs[path] = bytes(file)
+                return {"path": path}
+
+            def download(self, path):
+                return blobs.get(path)
+
+        class _FakeTable:
+            def __init__(self, tname):
+                self.tname = tname
+                self._eqs = {}
+                self._ins = None
+
+            def select(self, *args, **kwargs):
+                return self
+
+            def eq(self, k, v):
+                self._eqs[k] = v
+                return self
+
+            def limit(self, *args, **kwargs):
+                return self
+
+            def insert(self, row):
+                self._ins = dict(row)
+                return self
+
+            def execute(self):
+                res = MagicMock()
+                if self._ins is not None:
+                    sp_rows.append(self._ins)
+                    res.data = [self._ins]
+                elif self.tname == "preuves_numeriques" and "piece_id" in self._eqs:
+                    pid_q = self._eqs["piece_id"]
+                    res.data = [r for r in sp_rows if r.get("piece_id") == pid_q]
+                else:
+                    res.data = []
+                return res
+
+        class _FakeSp:
+            def __init__(self):
+                self.storage = self
+
+            def from_(self, bname):
+                return _FakeBucket()
+
+            def table(self, tname):
+                return _FakeTable(tname)
+
+        def _broken_sqlite():
+            raise sqlite3.OperationalError("database is locked")
+
+        try:
+            with patch.object(m, "get_supabase", return_value=_FakeSp()), \
+                 patch.object(m, "_PIECES_PRIVATE_DIR", tmp_priv), \
+                 patch.object(cg_db, "get_sqlite_conn", side_effect=_broken_sqlite), \
+                 patch.object(plain_db, "get_sqlite_conn", side_effect=_broken_sqlite), \
+                 patch.object(m, "_get_pme_pin_epoch", return_value="epochD22B21"), \
+                 patch.object(m, "get_entreprise_by_phone_resilient", side_effect=self._resolve_ent_obj), \
+                 patch.object(m, "_resolve_entreprise_id_for_phone", side_effect=self._resolve_ent_id):
+                # 1. Vérifier le helper directement (sqlite_synced == False, cloud_synced == True, PRIVATE_ACTIVE)
+                res_helper = m._archive_piece_private_and_record(
+                    raw_bytes=self.pdf_ok,
+                    filename="direct.pdf",
+                    mime_type="application/pdf",
+                    entreprise_id=self.ent_a,
+                    categorie="justificatifs",
+                    telephone_whatsapp=self.phone_a,
+                )
+                self.assertEqual(res_helper["storage_status"], "PRIVATE_ACTIVE")
+                self.assertTrue(res_helper["cloud_synced"])
+                self.assertFalse(res_helper["sqlite_synced"])
+
+                # 2. Vérifier la route HTTP (pas de faux HTTP 500) + téléchargement B1 fonctionnel
+                tok_a = m._sign_pme_session_token(self.phone_a)
+                r_up = self.client.post(
+                    "/api/upload-justificatif",
+                    headers={"X-Growth-Token": tok_a},
+                    data={"phone": self.phone_a},
+                    files={"file": ("ok.pdf", self.pdf_ok, "application/pdf")},
+                )
+                self.assertEqual(r_up.status_code, 200, r_up.text)
+                j_up = r_up.json()
+                self.assertEqual(j_up["storage_status"], "PRIVATE_ACTIVE")
+                self.assertTrue(j_up["cloud_synced"])
+
+                r_dl = self.client.get(j_up["url"], headers={"X-Growth-Token": tok_a})
+                self.assertEqual(r_dl.status_code, 200)
+                self.assertEqual(r_dl.content, self.pdf_ok)
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
