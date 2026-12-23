@@ -423,17 +423,8 @@
             margin: 0 -14px 12px;
         }
         body.is-embedded .toolbar {
-            top: calc(50px + env(safe-area-inset-top, 0px));
+            top: 0;
             z-index: 30;
-            box-shadow: 0 -80px 0 0 #ffffff;
-        }
-        html.growth-dark body.is-embedded .toolbar {
-            box-shadow: 0 -80px 0 0 #18181b;
-        }
-        @media (min-width: 640px) {
-            body.is-embedded .toolbar {
-                top: calc(60px + env(safe-area-inset-top, 0px));
-            }
         }
         html.growth-dark .toolbar {
             background: #18181b;
