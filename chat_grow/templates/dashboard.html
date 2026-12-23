@@ -8265,16 +8265,47 @@
                 if (!r.ok) return;
                 const d = await r.json();
                 const items = d.items || [];
-                box.innerHTML = items.length ? items.map(it => {
-                    const isIn = it.direction === 'TO_PME';
-                    return `<div class="p-3 rounded-2xl border border-[#e5e7eb] ${isIn ? 'bg-[#fff7ed]' : 'bg-[#faf8f5]'} flex items-center justify-between gap-2">
-                        <div class="min-w-0">
-                            <div class="text-xs font-extrabold text-[#110f10] truncate">${isIn ? '📥 Reçu d’AUTOENGINE' : '📤 Envoyé'} • ${it.titre}</div>
-                            <div class="text-[11px] text-[#5f5b5d] truncate">${it.message || ''} (${(it.created_at || '').slice(0, 10)})</div>
+                if (!items.length) {
+                    box.innerHTML = '<div class="text-xs text-[#5f5b5d] text-center py-8">Aucun courrier ou dossier fiscal pour le moment.</div>';
+                    return;
+                }
+                const nowDay = new Date().toISOString().slice(0, 10);
+                const yDay = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+                const groups = {};
+                items.forEach(it => {
+                    const dt = (it.created_at || '').slice(0, 10) || 'Autres';
+                    const lbl = dt === nowDay ? `Aujourd’hui (${dt})` : (dt === yDay ? `Hier (${dt})` : (it.periode ? `${it.periode} (${dt})` : dt));
+                    if (!groups[lbl]) groups[lbl] = [];
+                    groups[lbl].push(it);
+                });
+                const fileIcon = (it) => {
+                    const u = (it.file_url || it.file_name || '').toLowerCase();
+                    if (u.endsWith('.pdf')) return '<i class="fa-solid fa-file-pdf text-3xl text-rose-600"></i>';
+                    if (u.endsWith('.xlsx') || u.endsWith('.xls')) return '<i class="fa-solid fa-file-excel text-3xl text-emerald-600"></i>';
+                    if (u.endsWith('.docx') || u.endsWith('.doc')) return '<i class="fa-solid fa-file-word text-3xl text-blue-600"></i>';
+                    if (u.match(/\.(png|jpg|jpeg|webp)$/)) return '<i class="fa-solid fa-file-image text-3xl text-amber-600"></i>';
+                    return '<i class="fa-solid fa-folder text-3xl text-amber-500"></i>';
+                };
+                box.innerHTML = Object.entries(groups).map(([gLabel, gItems]) => `
+                    <div class="space-y-2">
+                        <div class="flex items-center gap-1.5 text-[11px] font-black text-[#5f5b5d] border-b border-[#f1f5f9] pb-1">
+                            <i class="fa-solid fa-chevron-down text-[9px]"></i>
+                            <span>${gLabel}</span>
                         </div>
-                        ${it.file_url ? `<a href="${it.file_url}" target="_blank" class="px-3 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-bold shrink-0">Télécharger</a>` : ''}
-                    </div>`;
-                }).join('') : '<div class="text-xs text-[#5f5b5d] text-center py-6">Aucun courrier ou dossier fiscal pour le moment.</div>';
+                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                            ${gItems.map(it => {
+                                const isIn = it.direction === 'TO_PME';
+                                const hrefAttr = it.file_url ? `href="${it.file_url}" download target="_blank"` : '';
+                                const tag = it.file_url ? 'a' : 'div';
+                                return `<${tag} ${hrefAttr} class="p-3 rounded-2xl border border-[#e5e7eb] ${isIn ? 'bg-[#fff7ed]/60 hover:border-[#c2410c]' : 'bg-[#faf8f5]'} flex flex-col items-center text-center gap-1.5 transition no-underline">
+                                    ${fileIcon(it)}
+                                    <div class="text-[11px] font-extrabold text-[#110f10] line-clamp-2 leading-tight">${it.titre}</div>
+                                    <div class="text-[9.5px] text-[#5f5b5d] line-clamp-1">${isIn ? 'Reçu AUTOENGINE' : 'Envoyé'}</div>
+                                    ${it.file_url ? '<span class="px-2.5 py-0.5 rounded-full bg-[#110f10] text-white text-[9.5px] font-bold mt-0.5"><i class="fa-solid fa-download mr-1"></i>Télécharger</span>' : ''}
+                                </${tag}>`;
+                            }).join('')}
+                        </div>
+                    </div>`).join('');
             } catch (_) { }
         }
         async function envoyerCourrierDepuisPme(ev) {

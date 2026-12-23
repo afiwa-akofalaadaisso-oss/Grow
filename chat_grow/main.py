@@ -11614,10 +11614,116 @@ def _ensure_courriers_table(conn):
             message TEXT DEFAULT '',
             file_url TEXT DEFAULT '',
             file_name TEXT DEFAULT '',
+            dossier_nom TEXT DEFAULT '',
+            periode TEXT DEFAULT '',
             created_at TEXT NOT NULL
         )
         """
     )
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS courriers_dossiers_campagnes (
+            id TEXT PRIMARY KEY,
+            nom TEXT NOT NULL,
+            periode TEXT NOT NULL,
+            annee INTEGER NOT NULL,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    for col_sql in (
+        "ALTER TABLE courriers_fiscaux_pme ADD COLUMN dossier_nom TEXT DEFAULT ''",
+        "ALTER TABLE courriers_fiscaux_pme ADD COLUMN periode TEXT DEFAULT ''",
+    ):
+        try:
+            conn.execute(col_sql)
+        except Exception:
+            pass
+
+
+def _build_etats_financiers_pdf(dossier_data: Dict[str, Any], dossier_nom: str, periode: str, out_path: str) -> None:
+    """Génère un PDF officiel d'États Financiers & Synthèse DGID pour une PME."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib import colors
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+
+    def _fmt(v):
+        return f"{int(round(float(v or 0))):,} FCFA".replace(",", " ")
+
+    a = dossier_data.get("section_a_identification") or {}
+    b = dossier_data.get("section_b_cgu") or {}
+    c = dossier_data.get("section_c_smt") or {}
+    e = dossier_data.get("section_e_sen_etafi") or {}
+    cr = e.get("compte_resultat_smt") or {}
+    bil = e.get("bilan_simplifie") or {}
+    bal = e.get("balance_comptable") or []
+
+    doc = SimpleDocTemplate(out_path, pagesize=A4, leftMargin=32, rightMargin=32, topMargin=28, bottomMargin=28)
+    styles = getSampleStyleSheet()
+    story = []
+    nom_ent = a.get("nom_entreprise") or "Entreprise Growth PME"
+    story.append(Paragraph(f"<b>ÉTATS FINANCIERS &amp; SYNTHÈSE DGID — {nom_ent}</b>", styles["Title"]))
+    story.append(Paragraph(
+        f"Dossier : <b>{dossier_nom}</b> | Période : <b>{periode}</b> | Exercice : <b>{dossier_data.get('annee', '')}</b><br/>"
+        f"NINEA : {a.get('ninea') or 'Non renseigné'} | RCCM : {a.get('rccm') or '—'} | "
+        f"Régime : {a.get('regime_fiscal') or 'CGU'} | Système : {a.get('systeme_comptable') or 'SMT'}",
+        styles["Normal"],
+    ))
+    story.append(Spacer(1, 12))
+
+    def _add_table(title: str, rows: list):
+        story.append(Paragraph(f"<b>{title}</b>", styles["Heading3"]))
+        t = Table(rows, colWidths=[280, 230])
+        t.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2b1b0e")),
+            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+            ("FONTSIZE", (0, 0), (-1, -1), 9),
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d6d3d1")),
+            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#faf8f5")]),
+            ("ALIGN", (1, 1), (1, -1), "RIGHT"),
+            ("PADDING", (0, 0), (-1, -1), 6),
+        ]))
+        story.append(t)
+        story.append(Spacer(1, 10))
+
+    _add_table("1. Compte de Résultat Simplifié (SMT)", [
+        ["Rubrique", "Montant"],
+        ["Chiffre d'affaires / Encaissements (701)", _fmt(cr.get("recettes"))],
+        ["Achats de marchandises (601)", _fmt(c.get("achats_601"))],
+        ["Charges externes & exploitation (6xx)", _fmt(c.get("charges_6xx"))],
+        ["Frais marchands (631)", _fmt(c.get("frais_631"))],
+        ["Salaires & personnel (661)", _fmt(c.get("salaires_661"))],
+        ["Total Dépenses d'exploitation", _fmt(cr.get("depenses"))],
+        ["Résultat Net SMT", _fmt(cr.get("resultat_net"))],
+    ])
+
+    actif_tot = (
+        int(bil.get("actif_immobilisations") or 0)
+        + int(bil.get("actif_stocks") or 0)
+        + int(bil.get("actif_creances_411") or 0)
+        + int(bil.get("actif_tresorerie") or 0)
+    )
+    _add_table("2. Bilan Simplifié (SEN-ETAFI)", [
+        ["Poste Actif / Passif", "Valeur"],
+        ["Immobilisations brutes (2xx)", _fmt(bil.get("actif_immobilisations"))],
+        ["Inventaire des stocks", _fmt(bil.get("actif_stocks"))],
+        ["Créances clients (411)", _fmt(bil.get("actif_creances_411"))],
+        ["Trésorerie disponible (Espèces, Wave, OM, Banque)", _fmt(bil.get("actif_tresorerie"))],
+        ["Total Actif", _fmt(actif_tot)],
+        ["Dettes fournisseurs (401)", _fmt(bil.get("passif_dettes_401"))],
+        ["Ventes Espèces / Wave / OM / Banque", f"{_fmt(b.get('ventes_especes_fcfa'))} / {_fmt(b.get('ventes_wave_fcfa'))} / {_fmt(b.get('ventes_orange_money_fcfa'))} / {_fmt(b.get('ventes_banque_fcfa'))}"],
+    ])
+
+    if bal:
+        bal_rows = [["Compte SYSCOHADA", "Débit / Crédit"]] + [
+            [f"Compte {x.get('compte')}", f"D: {_fmt(x.get('debit'))}  |  C: {_fmt(x.get('credit'))}"]
+            for x in bal[:20]
+        ]
+        _add_table("3. Balance Comptable (Extrait)", bal_rows)
+
+    doc.build(story)
 
 
 async def _save_courrier_upload(file: Optional[UploadFile]) -> tuple:
@@ -11710,6 +11816,142 @@ async def api_admin_courriers_send(
     return {"status": "ok", "id": cid, "file_url": file_url}
 
 
+@app.get("/api/admin/fiscal-dossiers")
+async def api_admin_fiscal_dossiers_list(request: Request):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM courriers_dossiers_campagnes ORDER BY created_at DESC LIMIT 100")
+        dossiers = [dict(r) for r in cur.fetchall()]
+        for d in dossiers:
+            cur.execute(
+                "SELECT COUNT(*) FROM courriers_fiscaux_pme WHERE dossier_nom = ? AND direction = 'TO_PME'",
+                (d["nom"],),
+            )
+            d["sent_count"] = cur.fetchone()[0]
+        return JSONResponse({"status": "ok", "dossiers": dossiers}, headers=_NO_STORE_HEADERS)
+    finally:
+        conn.close()
+
+
+@app.post("/api/admin/fiscal-dossiers")
+async def api_admin_fiscal_dossiers_create(request: Request, payload: Dict[str, Any]):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    nom = str(payload.get("nom") or "").strip()[:120]
+    periode = str(payload.get("periode") or "").strip()[:80]
+    annee = int(payload.get("annee") or datetime.now().year)
+    if not nom or not periode:
+        raise HTTPException(status_code=400, detail="Nom du dossier et période requis.")
+    did = f"dos_{uuid.uuid4().hex[:10]}"
+    now_iso = datetime.utcnow().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        conn.execute(
+            "INSERT INTO courriers_dossiers_campagnes (id, nom, periode, annee, created_at) VALUES (?, ?, ?, ?, ?)",
+            (did, nom, periode, annee, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "ok", "dossier": {"id": did, "nom": nom, "periode": periode, "annee": annee, "created_at": now_iso, "sent_count": 0}}
+
+
+@app.post("/api/admin/fiscal-dossiers/{dossier_id}/generer-et-envoyer")
+async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payload: Dict[str, Any]):
+    """Génère (et optionnellement envoie) les États Financiers PDF personnalisés pour N PME sélectionnées (jusqu'à 1000+)."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    from chat_grow.database import get_sqlite_conn, get_all_entreprises_resilient
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM courriers_dossiers_campagnes WHERE id = ?", (dossier_id,))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Dossier introuvable.")
+        dossier = dict(row)
+    finally:
+        conn.close()
+
+    phones_req = payload.get("phones")
+    send_now = bool(payload.get("send_now", False))
+    if phones_req == "ALL" or not phones_req:
+        all_ents = await asyncio.to_thread(get_all_entreprises_resilient, True)
+        target_phones = list({re.sub(r"\D", "", str(e.get("telephone_whatsapp") or "")) for e in (all_ents or []) if e.get("telephone_whatsapp")})
+    else:
+        target_phones = [re.sub(r"\D", "", str(p)) for p in phones_req if re.sub(r"\D", "", str(p))]
+
+    c_dir = os.path.join(BASE_DIR, "static", "documents", "courriers")
+    os.makedirs(c_dir, exist_ok=True)
+    yr = int(dossier["annee"])
+    dos_nom = dossier["nom"]
+    periode = dossier["periode"]
+    results = []
+    now_iso = datetime.utcnow().isoformat()
+
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        for ph in target_phones:
+            try:
+                resp_dos = await api_admin_dossier_fiscal(request, phone=ph, annee=yr)
+                d_json = json.loads(resp_dos.body.decode("utf-8"))
+                nom_ent = (d_json.get("section_a_identification") or {}).get("nom_entreprise") or f"PME_{ph[-4:]}"
+                safe_ent = re.sub(r"[^a-zA-Z0-9_-]", "_", nom_ent)[:36]
+                fname = f"Etats_Financiers_{safe_ent}_{yr}_{uuid.uuid4().hex[:6]}.pdf"
+                out_path = os.path.join(c_dir, fname)
+                await asyncio.to_thread(_build_etats_financiers_pdf, d_json, dos_nom, periode, out_path)
+                file_url = f"/static/documents/courriers/{fname}"
+                if send_now:
+                    cid = f"cr_{uuid.uuid4().hex[:10]}"
+                    titre = f"{dos_nom} — {periode}"
+                    msg = f"États financiers {yr} générés automatiquement pour {nom_ent} ({periode})."
+                    conn.execute(
+                        "INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, file_url, file_name, dossier_nom, periode, created_at) VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?, ?, ?)",
+                        (cid, ph, titre[:160], msg[:800], file_url, fname, dos_nom, periode, now_iso),
+                    )
+                    try:
+                        from chat_grow.notifications_push import enregistrer_et_pousser_notification
+                        await enregistrer_et_pousser_notification(
+                            ph,
+                            {
+                                "category": "ACTUALISATION",
+                                "severity": "INFO",
+                                "title": f"États Financiers prêts • {periode}",
+                                "body": f"Votre dossier « {dos_nom} » est disponible dans Paramètres > Courriers.",
+                                "action": {"view": "courriers", "label": "Télécharger"},
+                            },
+                            get_onboarding_state,
+                            update_onboarding_state,
+                        )
+                    except Exception:
+                        pass
+                results.append({
+                    "phone": ph,
+                    "nom_entreprise": nom_ent,
+                    "ca_annuel": (d_json.get("section_b_cgu") or {}).get("ca_annuel_fcfa", 0),
+                    "resultat_net": ((d_json.get("section_e_sen_etafi") or {}).get("compte_resultat_smt") or {}).get("resultat_net", 0),
+                    "file_url": file_url,
+                    "sent": send_now,
+                })
+            except Exception as exc:
+                results.append({"phone": ph, "error": str(exc), "sent": False})
+        if send_now:
+            conn.commit()
+    finally:
+        conn.close()
+
+    return JSONResponse({"status": "ok", "dossier": dossier, "count": len(results), "items": results}, headers=_NO_STORE_HEADERS)
+
+
 @app.get("/api/pme/dossier-fiscal-meta")
 async def api_pme_dossier_fiscal_meta_get(phone: str = ""):
     clean_p = _normalize_pme_phone_chat(phone)
@@ -11776,6 +12018,142 @@ async def api_pme_courriers_send(
     finally:
         conn.close()
     return {"status": "ok", "id": cid, "file_url": file_url}
+
+
+@app.get("/api/admin/fiscal-dossiers")
+async def api_admin_fiscal_dossiers_list(request: Request):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM courriers_dossiers_campagnes ORDER BY created_at DESC LIMIT 100")
+        dossiers = [dict(r) for r in cur.fetchall()]
+        for d in dossiers:
+            cur.execute(
+                "SELECT COUNT(*) FROM courriers_fiscaux_pme WHERE dossier_nom = ? AND direction = 'TO_PME'",
+                (d["nom"],),
+            )
+            d["sent_count"] = cur.fetchone()[0]
+        return JSONResponse({"status": "ok", "dossiers": dossiers}, headers=_NO_STORE_HEADERS)
+    finally:
+        conn.close()
+
+
+@app.post("/api/admin/fiscal-dossiers")
+async def api_admin_fiscal_dossiers_create(request: Request, payload: Dict[str, Any]):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    nom = str(payload.get("nom") or "").strip()[:120]
+    periode = str(payload.get("periode") or "").strip()[:80]
+    annee = int(payload.get("annee") or datetime.now().year)
+    if not nom or not periode:
+        raise HTTPException(status_code=400, detail="Nom du dossier et période requis.")
+    did = f"dos_{uuid.uuid4().hex[:10]}"
+    now_iso = datetime.utcnow().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        conn.execute(
+            "INSERT INTO courriers_dossiers_campagnes (id, nom, periode, annee, created_at) VALUES (?, ?, ?, ?, ?)",
+            (did, nom, periode, annee, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "ok", "dossier": {"id": did, "nom": nom, "periode": periode, "annee": annee, "created_at": now_iso, "sent_count": 0}}
+
+
+@app.post("/api/admin/fiscal-dossiers/{dossier_id}/generer-et-envoyer")
+async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payload: Dict[str, Any]):
+    """Génère (et optionnellement envoie) les États Financiers PDF personnalisés pour N PME sélectionnées (jusqu'à 1000+)."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    from chat_grow.database import get_sqlite_conn, get_all_entreprises_resilient
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM courriers_dossiers_campagnes WHERE id = ?", (dossier_id,))
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Dossier introuvable.")
+        dossier = dict(row)
+    finally:
+        conn.close()
+
+    phones_req = payload.get("phones")
+    send_now = bool(payload.get("send_now", False))
+    if phones_req == "ALL" or not phones_req:
+        all_ents = await asyncio.to_thread(get_all_entreprises_resilient, True)
+        target_phones = list({re.sub(r"\D", "", str(e.get("telephone_whatsapp") or "")) for e in (all_ents or []) if e.get("telephone_whatsapp")})
+    else:
+        target_phones = [re.sub(r"\D", "", str(p)) for p in phones_req if re.sub(r"\D", "", str(p))]
+
+    c_dir = os.path.join(BASE_DIR, "static", "documents", "courriers")
+    os.makedirs(c_dir, exist_ok=True)
+    yr = int(dossier["annee"])
+    dos_nom = dossier["nom"]
+    periode = dossier["periode"]
+    results = []
+    now_iso = datetime.utcnow().isoformat()
+
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        for ph in target_phones:
+            try:
+                resp_dos = await api_admin_dossier_fiscal(request, phone=ph, annee=yr)
+                d_json = json.loads(resp_dos.body.decode("utf-8"))
+                nom_ent = (d_json.get("section_a_identification") or {}).get("nom_entreprise") or f"PME_{ph[-4:]}"
+                safe_ent = re.sub(r"[^a-zA-Z0-9_-]", "_", nom_ent)[:36]
+                fname = f"Etats_Financiers_{safe_ent}_{yr}_{uuid.uuid4().hex[:6]}.pdf"
+                out_path = os.path.join(c_dir, fname)
+                await asyncio.to_thread(_build_etats_financiers_pdf, d_json, dos_nom, periode, out_path)
+                file_url = f"/static/documents/courriers/{fname}"
+                if send_now:
+                    cid = f"cr_{uuid.uuid4().hex[:10]}"
+                    titre = f"{dos_nom} — {periode}"
+                    msg = f"États financiers {yr} générés automatiquement pour {nom_ent} ({periode})."
+                    conn.execute(
+                        "INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, file_url, file_name, dossier_nom, periode, created_at) VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?, ?, ?)",
+                        (cid, ph, titre[:160], msg[:800], file_url, fname, dos_nom, periode, now_iso),
+                    )
+                    try:
+                        from chat_grow.notifications_push import enregistrer_et_pousser_notification
+                        await enregistrer_et_pousser_notification(
+                            ph,
+                            {
+                                "category": "ACTUALISATION",
+                                "severity": "INFO",
+                                "title": f"États Financiers prêts • {periode}",
+                                "body": f"Votre dossier « {dos_nom} » est disponible dans Paramètres > Courriers.",
+                                "action": {"view": "courriers", "label": "Télécharger"},
+                            },
+                            get_onboarding_state,
+                            update_onboarding_state,
+                        )
+                    except Exception:
+                        pass
+                results.append({
+                    "phone": ph,
+                    "nom_entreprise": nom_ent,
+                    "ca_annuel": (d_json.get("section_b_cgu") or {}).get("ca_annuel_fcfa", 0),
+                    "resultat_net": ((d_json.get("section_e_sen_etafi") or {}).get("compte_resultat_smt") or {}).get("resultat_net", 0),
+                    "file_url": file_url,
+                    "sent": send_now,
+                })
+            except Exception as exc:
+                results.append({"phone": ph, "error": str(exc), "sent": False})
+        if send_now:
+            conn.commit()
+    finally:
+        conn.close()
+
+    return JSONResponse({"status": "ok", "dossier": dossier, "count": len(results), "items": results}, headers=_NO_STORE_HEADERS)
 
 
 @app.get("/api/pme/dossier-fiscal-meta")
