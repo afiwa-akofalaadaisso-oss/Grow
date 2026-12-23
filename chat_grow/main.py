@@ -11759,21 +11759,36 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
             "regle_appliquee": reg_t["regle"],
         })
 
-    from chat_grow.database import get_sqlite_conn
     val_row = {"statut": "PROPOSE", "valide_par": "", "commentaire": "", "updated_at": ""}
     audit_rows = []
-    conn_a = get_sqlite_conn()
-    try:
-        _ensure_courriers_table(conn_a)
-        cur_a = conn_a.cursor()
-        cur_a.execute("SELECT statut, valide_par, commentaire, updated_at FROM validations_fiscales_pme WHERE phone = ? AND annee = ?", (clean_p, yr))
-        vr = cur_a.fetchone()
-        if vr:
-            val_row = dict(vr)
-        cur_a.execute("SELECT id, utilisateur, action, entite, valeur_avant, valeur_apres, regle_code, created_at FROM audit_journal_immuable WHERE phone = ? ORDER BY created_at DESC LIMIT 50", (clean_p,))
-        audit_rows = [dict(r) for r in cur_a.fetchall()]
-    finally:
-        conn_a.close()
+    if sp:
+        try:
+            q_v = sp.table("validations_fiscales_pme").select("statut,valide_par,commentaire,updated_at").eq("annee", yr)
+            q_v = q_v.eq("entreprise_id", ent_id) if ent_id else q_v.eq("phone", clean_p)
+            vr_sp = await asyncio.to_thread(lambda: q_v.limit(1).execute().data or [])
+            if vr_sp:
+                val_row = vr_sp[0]
+            q_a = sp.table("audit_journal_immuable").select("id,utilisateur,action,entite,valeur_avant,valeur_apres,regle_code,created_at")
+            q_a = q_a.eq("entreprise_id", ent_id) if ent_id else q_a.eq("phone", clean_p)
+            audit_rows = await asyncio.to_thread(lambda: q_a.order("created_at", desc=True).limit(50).execute().data or [])
+        except Exception:
+            pass
+    if not audit_rows or val_row.get("statut") == "PROPOSE":
+        from chat_grow.database import get_sqlite_conn
+        conn_a = get_sqlite_conn()
+        try:
+            _ensure_courriers_table(conn_a)
+            cur_a = conn_a.cursor()
+            if val_row.get("statut") == "PROPOSE":
+                cur_a.execute("SELECT statut, valide_par, commentaire, updated_at FROM validations_fiscales_pme WHERE phone = ? AND annee = ?", (clean_p, yr))
+                vr = cur_a.fetchone()
+                if vr:
+                    val_row = dict(vr)
+            if not audit_rows:
+                cur_a.execute("SELECT id, utilisateur, action, entite, valeur_avant, valeur_apres, regle_code, created_at FROM audit_journal_immuable WHERE phone = ? ORDER BY created_at DESC LIMIT 50", (clean_p,))
+                audit_rows = [dict(r) for r in cur_a.fetchall()]
+        finally:
+            conn_a.close()
 
     return JSONResponse({
         "status": "ok",
@@ -11919,16 +11934,35 @@ async def api_admin_dossier_fiscal_valider(request: Request, payload: Dict[str, 
     if not clean_p:
         raise HTTPException(status_code=400, detail="Entreprise requise.")
     now_iso = datetime.utcnow().isoformat()
+    ent_id_val = _resolve_entreprise_id_for_phone(clean_p)
+    sp = get_supabase()
+    avant: Optional[str] = None
+    sp_read_failed = False
+    if sp:
+        try:
+            q_prev = sp.table("validations_fiscales_pme").select("statut").eq("annee", yr)
+            q_prev = q_prev.eq("entreprise_id", ent_id_val) if ent_id_val else q_prev.eq("phone", clean_p)
+            r_sp_prev = q_prev.limit(1).execute().data or []
+            if r_sp_prev:
+                avant = str(r_sp_prev[0].get("statut") or "")
+            else:
+                avant = "AUCUNE_VALIDATION"
+        except Exception as exc_r:
+            sp_read_failed = True
+            print(f"[SUPABASE READ ERR] op=validations_fiscales_pme.select_prev type={type(exc_r).__name__}")
+
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
-    avant = "PROPOSE"
     try:
         _ensure_courriers_table(conn)
         cur = conn.cursor()
-        cur.execute("SELECT statut FROM validations_fiscales_pme WHERE phone = ? AND annee = ?", (clean_p, yr))
-        r_prev = cur.fetchone()
-        if r_prev:
-            avant = r_prev[0]
+        if avant is None:
+            cur.execute("SELECT statut FROM validations_fiscales_pme WHERE phone = ? AND annee = ?", (clean_p, yr))
+            r_prev = cur.fetchone()
+            if r_prev:
+                avant = r_prev[0]
+            else:
+                avant = "INCONNU_ERREUR_CONNEXION" if sp_read_failed else "AUCUNE_VALIDATION"
         conn.execute(
             """
             INSERT INTO validations_fiscales_pme (phone, annee, statut, valide_par, commentaire, updated_at)
@@ -11941,8 +11975,38 @@ async def api_admin_dossier_fiscal_valider(request: Request, payload: Dict[str, 
         conn.commit()
     finally:
         conn.close()
-    _log_audit_immuable(clean_p, yr, valide_par, f"VALIDATION_{statut}", f"dossier_{yr}", avant, statut, "SYSCOHADA_AUDCIF_2017")
-    return {"status": "ok", "validation": {"statut": statut, "valide_par": valide_par, "commentaire": commentaire, "updated_at": now_iso}}
+
+    val_synced = False
+    if sp:
+        val_synced = _sync_supabase_record(
+            "validations_fiscales_pme.upsert",
+            lambda: sp.table("validations_fiscales_pme").upsert({
+                "entreprise_id": ent_id_val,
+                "phone": clean_p,
+                "annee": yr,
+                "statut": statut,
+                "valide_par": valide_par,
+                "commentaire": commentaire,
+                "updated_at": now_iso,
+            }, on_conflict="phone,annee").execute(),
+        )
+    audit_synced = _log_audit_immuable(clean_p, yr, valide_par, f"VALIDATION_{statut}", f"dossier_{yr}", avant, statut, "SYSCOHADA_AUDCIF_2017")
+    cloud_synced = bool(val_synced and audit_synced) if sp else False
+    if sp and not cloud_synced:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "error",
+                "local_saved": True,
+                "cloud_synced": False,
+                "message": "Enregistré localement, mais synchronisation Supabase échouée.",
+            },
+        )
+    return {
+        "status": "ok",
+        "cloud_synced": cloud_synced,
+        "validation": {"statut": statut, "valide_par": valide_par, "commentaire": commentaire, "updated_at": now_iso},
+    }
 
 
 @app.get("/api/admin/audit-journal")
@@ -11950,6 +12014,18 @@ async def api_admin_audit_journal(request: Request, phone: str = ""):
     if not check_creator_access(request):
         raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
     clean_p = re.sub(r"\D", "", str(phone or ""))
+    sp = get_supabase()
+    if sp:
+        try:
+            q = sp.table("audit_journal_immuable").select("*")
+            if clean_p:
+                ent_id_a = _resolve_entreprise_id_for_phone(clean_p)
+                q = q.eq("entreprise_id", ent_id_a) if ent_id_a else q.eq("phone", clean_p)
+            rows_sp = await asyncio.to_thread(lambda: q.order("created_at", desc=True).limit(100).execute().data or [])
+            if rows_sp:
+                return JSONResponse({"status": "ok", "items": rows_sp}, headers=_NO_STORE_HEADERS)
+        except Exception:
+            pass
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     try:
@@ -12026,6 +12102,31 @@ def _ensure_courriers_table(conn):
     )
 
 
+def _resolve_entreprise_id_for_phone(clean_p: str) -> Optional[str]:
+    """Résout l'UUID entreprise_id côté serveur depuis SQLite/Supabase (jamais depuis le client)."""
+    if not clean_p:
+        return None
+    try:
+        ent = get_entreprise_by_phone_resilient(clean_p, False) or get_entreprise_by_phone_resilient(clean_p, True)
+        if isinstance(ent, dict) and ent.get("id"):
+            eid = str(ent["id"]).strip()
+            if re.fullmatch(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", eid):
+                return eid
+    except Exception:
+        pass
+    return None
+
+
+def _sync_supabase_record(op_name: str, fn) -> bool:
+    """Exécute une écriture Supabase, journalise l'échec sans exposer de secret/PII et retourne cloud_synced."""
+    try:
+        fn()
+        return True
+    except Exception as exc:
+        print(f"[SUPABASE SYNC ERR] op={op_name} type={type(exc).__name__}")
+        return False
+
+
 def _log_audit_immuable(
     phone: str,
     exercice: int,
@@ -12035,8 +12136,11 @@ def _log_audit_immuable(
     valeur_avant: str,
     valeur_apres: str,
     regle_code: str = "",
-) -> None:
+) -> bool:
     from chat_grow.database import get_sqlite_conn
+    aud_id = f"aud_{uuid.uuid4().hex[:12]}"
+    now_iso = datetime.utcnow().isoformat()
+    ent_id_val = _resolve_entreprise_id_for_phone(phone)
     conn = get_sqlite_conn()
     try:
         _ensure_courriers_table(conn)
@@ -12046,7 +12150,7 @@ def _log_audit_immuable(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                f"aud_{uuid.uuid4().hex[:12]}",
+                aud_id,
                 phone,
                 int(exercice or 0),
                 utilisateur[:100],
@@ -12055,12 +12159,31 @@ def _log_audit_immuable(
                 str(valeur_avant or "")[:1500],
                 str(valeur_apres or "")[:1500],
                 regle_code[:60],
-                datetime.utcnow().isoformat(),
+                now_iso,
             ),
         )
         conn.commit()
     finally:
         conn.close()
+    sp = get_supabase()
+    if sp:
+        return _sync_supabase_record(
+            "audit_journal_immuable.insert",
+            lambda: sp.table("audit_journal_immuable").insert({
+                "id": aud_id,
+                "entreprise_id": ent_id_val,
+                "phone": phone,
+                "exercice": int(exercice or 0),
+                "utilisateur": utilisateur[:100],
+                "action": action[:80],
+                "entite": entite[:80],
+                "valeur_avant": str(valeur_avant or "")[:1500],
+                "valeur_apres": str(valeur_apres or "")[:1500],
+                "regle_code": regle_code[:60],
+                "created_at": now_iso,
+            }).execute(),
+        )
+    return False
     for col_sql in (
         "ALTER TABLE courriers_fiscaux_pme ADD COLUMN dossier_nom TEXT DEFAULT ''",
         "ALTER TABLE courriers_fiscaux_pme ADD COLUMN periode TEXT DEFAULT ''",
@@ -12174,20 +12297,36 @@ async def _save_courrier_upload(file: Optional[UploadFile]) -> tuple:
     return f"/static/documents/courriers/{saved_name}", file.filename
 
 
-def _list_courriers_for_phone(clean_p: str) -> list:
+def _list_courriers_for_phone(clean_p: str, ent_id: Optional[str] = None) -> list:
+    if not clean_p:
+        return []
+    ent_id_res = ent_id or _resolve_entreprise_id_for_phone(clean_p)
+    by_id: Dict[str, Dict[str, Any]] = {}
+    sp = get_supabase()
+    if sp:
+        try:
+            q = sp.table("courriers_fiscaux_pme").select("*")
+            q = q.eq("entreprise_id", ent_id_res) if ent_id_res else q.eq("phone", clean_p)
+            for r in (q.order("created_at", desc=True).limit(80).execute().data or []):
+                by_id[str(r["id"])] = r
+        except Exception:
+            pass
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     try:
         _ensure_courriers_table(conn)
         cur = conn.cursor()
-        tail = clean_p[-9:] if len(clean_p) >= 9 else clean_p
+        norm_p = _normalize_pme_phone_digits(clean_p)
         cur.execute(
-            "SELECT * FROM courriers_fiscaux_pme WHERE phone LIKE ? ORDER BY created_at DESC LIMIT 80",
-            (f"%{tail}%",),
+            "SELECT * FROM courriers_fiscaux_pme WHERE phone = ? OR phone = ? ORDER BY created_at DESC LIMIT 80",
+            (clean_p, norm_p),
         )
-        return [dict(r) for r in cur.fetchall()]
+        for r in cur.fetchall():
+            d = dict(r)
+            by_id.setdefault(str(d["id"]), d)
     finally:
         conn.close()
+    return sorted(by_id.values(), key=lambda x: str(x.get("created_at") or ""), reverse=True)[:80]
 
 
 @app.get("/api/admin/courriers")
@@ -12216,6 +12355,7 @@ async def api_admin_courriers_send(
     file_url, file_name = await _save_courrier_upload(file)
     cid = f"cr_{uuid.uuid4().hex[:10]}"
     now_iso = datetime.utcnow().isoformat()
+    ent_id_c = _resolve_entreprise_id_for_phone(clean_p)
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     try:
@@ -12227,6 +12367,23 @@ async def api_admin_courriers_send(
         conn.commit()
     finally:
         conn.close()
+    sp = get_supabase()
+    cloud_synced = False
+    if sp:
+        cloud_synced = _sync_supabase_record(
+            "courriers_fiscaux_pme.upsert_admin",
+            lambda: sp.table("courriers_fiscaux_pme").upsert({
+                "id": cid,
+                "entreprise_id": ent_id_c,
+                "phone": clean_p,
+                "direction": "TO_PME",
+                "titre": titre.strip()[:160],
+                "message": message.strip()[:800],
+                "file_url": file_url,
+                "file_name": file_name,
+                "created_at": now_iso,
+            }).execute(),
+        )
     try:
         from chat_grow.notifications_push import enregistrer_et_pousser_notification
         await enregistrer_et_pousser_notification(
@@ -12243,26 +12400,43 @@ async def api_admin_courriers_send(
         )
     except Exception:
         pass
-    return {"status": "ok", "id": cid, "file_url": file_url}
+    return {"status": "ok" if (cloud_synced or not sp) else "partial_local_only", "cloud_synced": cloud_synced, "id": cid, "file_url": file_url}
 
 
 @app.get("/api/admin/fiscal-dossiers")
 async def api_admin_fiscal_dossiers_list(request: Request):
     if not check_creator_access(request):
         raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    sp = get_supabase()
+    dossiers_map: Dict[str, Dict[str, Any]] = {}
+    if sp:
+        try:
+            for r in (await asyncio.to_thread(lambda: sp.table("courriers_dossiers_campagnes").select("*").order("created_at", desc=True).limit(100).execute().data or [])):
+                dossiers_map[str(r["id"])] = r
+        except Exception:
+            pass
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     try:
         _ensure_courriers_table(conn)
         cur = conn.cursor()
         cur.execute("SELECT * FROM courriers_dossiers_campagnes ORDER BY created_at DESC LIMIT 100")
-        dossiers = [dict(r) for r in cur.fetchall()]
+        for r in cur.fetchall():
+            d = dict(r)
+            dossiers_map.setdefault(str(d["id"]), d)
+        dossiers = sorted(dossiers_map.values(), key=lambda x: str(x.get("created_at") or ""), reverse=True)[:100]
         for d in dossiers:
-            cur.execute(
-                "SELECT COUNT(*) FROM courriers_fiscaux_pme WHERE dossier_nom = ? AND direction = 'TO_PME'",
-                (d["nom"],),
-            )
-            d["sent_count"] = cur.fetchone()[0]
+            sent_n = 0
+            if sp:
+                try:
+                    res_c = await asyncio.to_thread(lambda nom=d["nom"]: sp.table("courriers_fiscaux_pme").select("id", count="exact").eq("dossier_nom", nom).eq("direction", "TO_PME").execute())
+                    sent_n = int(res_c.count or 0)
+                except Exception:
+                    sent_n = 0
+            if not sent_n:
+                cur.execute("SELECT COUNT(*) FROM courriers_fiscaux_pme WHERE dossier_nom = ? AND direction = 'TO_PME'", (d["nom"],))
+                sent_n = cur.fetchone()[0]
+            d["sent_count"] = sent_n
         return JSONResponse({"status": "ok", "dossiers": dossiers}, headers=_NO_STORE_HEADERS)
     finally:
         conn.close()
@@ -12290,7 +12464,16 @@ async def api_admin_fiscal_dossiers_create(request: Request, payload: Dict[str, 
         conn.commit()
     finally:
         conn.close()
-    return {"status": "ok", "dossier": {"id": did, "nom": nom, "periode": periode, "annee": annee, "created_at": now_iso, "sent_count": 0}}
+    sp = get_supabase()
+    cloud_synced = False
+    if sp:
+        cloud_synced = _sync_supabase_record(
+            "courriers_dossiers_campagnes.upsert",
+            lambda: sp.table("courriers_dossiers_campagnes").upsert({
+                "id": did, "nom": nom, "periode": periode, "annee": annee, "created_at": now_iso,
+            }).execute(),
+        )
+    return {"status": "ok" if (cloud_synced or not sp) else "partial_local_only", "cloud_synced": cloud_synced, "dossier": {"id": did, "nom": nom, "periode": periode, "annee": annee, "created_at": now_iso, "sent_count": 0}}
 
 
 @app.post("/api/admin/fiscal-dossiers/{dossier_id}/generer-et-envoyer")
@@ -12299,17 +12482,28 @@ async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payl
     if not check_creator_access(request):
         raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
     from chat_grow.database import get_sqlite_conn, get_all_entreprises_resilient
-    conn = get_sqlite_conn()
-    try:
-        _ensure_courriers_table(conn)
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM courriers_dossiers_campagnes WHERE id = ?", (dossier_id,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Dossier introuvable.")
-        dossier = dict(row)
-    finally:
-        conn.close()
+    dossier = None
+    sp = get_supabase()
+    if sp:
+        try:
+            r_sp = await asyncio.to_thread(lambda: sp.table("courriers_dossiers_campagnes").select("*").eq("id", dossier_id).limit(1).execute().data or [])
+            if r_sp:
+                dossier = r_sp[0]
+        except Exception:
+            pass
+    if not dossier:
+        conn = get_sqlite_conn()
+        try:
+            _ensure_courriers_table(conn)
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM courriers_dossiers_campagnes WHERE id = ?", (dossier_id,))
+            row = cur.fetchone()
+            if row:
+                dossier = dict(row)
+        finally:
+            conn.close()
+    if not dossier:
+        raise HTTPException(status_code=404, detail="Dossier introuvable.")
 
     phones_req = payload.get("phones")
     send_now = bool(payload.get("send_now", False))
@@ -12326,6 +12520,7 @@ async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payl
     periode = dossier["periode"]
     results = []
     now_iso = datetime.utcnow().isoformat()
+    sp_batch_rows = []
 
     conn = get_sqlite_conn()
     try:
@@ -12344,10 +12539,17 @@ async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payl
                     cid = f"cr_{uuid.uuid4().hex[:10]}"
                     titre = f"{dos_nom} — {periode}"
                     msg = f"États financiers {yr} générés automatiquement pour {nom_ent} ({periode})."
+                    ent_id_b = _resolve_entreprise_id_for_phone(ph)
                     conn.execute(
                         "INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, file_url, file_name, dossier_nom, periode, created_at) VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?, ?, ?)",
                         (cid, ph, titre[:160], msg[:800], file_url, fname, dos_nom, periode, now_iso),
                     )
+                    sp_batch_rows.append({
+                        "id": cid, "entreprise_id": ent_id_b, "dossier_id": dossier_id,
+                        "phone": ph, "direction": "TO_PME", "titre": titre[:160],
+                        "message": msg[:800], "file_url": file_url, "file_name": fname,
+                        "dossier_nom": dos_nom, "periode": periode, "created_at": now_iso,
+                    })
                     try:
                         from chat_grow.notifications_push import enregistrer_et_pousser_notification
                         await enregistrer_et_pousser_notification(
@@ -12378,13 +12580,19 @@ async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payl
             conn.commit()
     finally:
         conn.close()
+    cloud_synced = False
+    if sp and sp_batch_rows:
+        cloud_synced = _sync_supabase_record(
+            "courriers_fiscaux_pme.upsert_batch",
+            lambda: sp.table("courriers_fiscaux_pme").upsert(sp_batch_rows).execute(),
+        )
 
-    return JSONResponse({"status": "ok", "dossier": dossier, "count": len(results), "items": results}, headers=_NO_STORE_HEADERS)
+    return JSONResponse({"status": "ok" if (cloud_synced or not send_now or not sp) else "partial_local_only", "cloud_synced": cloud_synced, "dossier": dossier, "count": len(results), "items": results}, headers=_NO_STORE_HEADERS)
 
 
 @app.get("/api/pme/dossier-fiscal-meta")
-async def api_pme_dossier_fiscal_meta_get(phone: str = ""):
-    clean_p = _normalize_pme_phone_chat(phone)
+async def api_pme_dossier_fiscal_meta_get(request: Request, phone: str = ""):
+    clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)
     if not clean_p:
         return {"status": "ok", "fiscal_meta": {}}
     ob = await asyncio.to_thread(get_onboarding_state, clean_p, False) or {}
@@ -12401,8 +12609,8 @@ async def api_pme_dossier_fiscal_meta_get(phone: str = ""):
 
 
 @app.post("/api/pme/dossier-fiscal-meta")
-async def api_pme_dossier_fiscal_meta_save(payload: Dict[str, Any]):
-    clean_p = _normalize_pme_phone_chat(payload.get("phone") or "")
+async def api_pme_dossier_fiscal_meta_save(request: Request, payload: Dict[str, Any]):
+    clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(payload.get("phone") or "")
     if not clean_p:
         raise HTTPException(status_code=400, detail="Compte requis.")
     ob = await asyncio.to_thread(get_onboarding_state, clean_p, False) or {}
@@ -12416,8 +12624,8 @@ async def api_pme_dossier_fiscal_meta_save(payload: Dict[str, Any]):
 
 
 @app.get("/api/pme/courriers")
-async def api_pme_courriers_list(phone: str = ""):
-    clean_p = _normalize_pme_phone_chat(phone)
+async def api_pme_courriers_list(request: Request, phone: str = ""):
+    clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)
     if not clean_p:
         return {"status": "ok", "items": []}
     return JSONResponse({"status": "ok", "items": _list_courriers_for_phone(clean_p)}, headers=_NO_STORE_HEADERS)
@@ -12425,17 +12633,19 @@ async def api_pme_courriers_list(phone: str = ""):
 
 @app.post("/api/pme/courriers/envoyer")
 async def api_pme_courriers_send(
-    phone: str = Form(...),
+    request: Request,
+    phone: str = Form(""),
     titre: str = Form(...),
     message: str = Form(""),
     file: Optional[UploadFile] = File(None),
 ):
-    clean_p = _normalize_pme_phone_chat(phone)
+    clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)
     if not clean_p:
         raise HTTPException(status_code=400, detail="Compte requis.")
     file_url, file_name = await _save_courrier_upload(file)
     cid = f"cr_{uuid.uuid4().hex[:10]}"
     now_iso = datetime.utcnow().isoformat()
+    ent_id_p = _resolve_entreprise_id_for_phone(clean_p)
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     try:
@@ -12447,143 +12657,24 @@ async def api_pme_courriers_send(
         conn.commit()
     finally:
         conn.close()
-    return {"status": "ok", "id": cid, "file_url": file_url}
-
-
-@app.get("/api/admin/fiscal-dossiers")
-async def api_admin_fiscal_dossiers_list(request: Request):
-    if not check_creator_access(request):
-        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
-    from chat_grow.database import get_sqlite_conn
-    conn = get_sqlite_conn()
-    try:
-        _ensure_courriers_table(conn)
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM courriers_dossiers_campagnes ORDER BY created_at DESC LIMIT 100")
-        dossiers = [dict(r) for r in cur.fetchall()]
-        for d in dossiers:
-            cur.execute(
-                "SELECT COUNT(*) FROM courriers_fiscaux_pme WHERE dossier_nom = ? AND direction = 'TO_PME'",
-                (d["nom"],),
-            )
-            d["sent_count"] = cur.fetchone()[0]
-        return JSONResponse({"status": "ok", "dossiers": dossiers}, headers=_NO_STORE_HEADERS)
-    finally:
-        conn.close()
-
-
-@app.post("/api/admin/fiscal-dossiers")
-async def api_admin_fiscal_dossiers_create(request: Request, payload: Dict[str, Any]):
-    if not check_creator_access(request):
-        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
-    nom = str(payload.get("nom") or "").strip()[:120]
-    periode = str(payload.get("periode") or "").strip()[:80]
-    annee = int(payload.get("annee") or datetime.now().year)
-    if not nom or not periode:
-        raise HTTPException(status_code=400, detail="Nom du dossier et période requis.")
-    did = f"dos_{uuid.uuid4().hex[:10]}"
-    now_iso = datetime.utcnow().isoformat()
-    from chat_grow.database import get_sqlite_conn
-    conn = get_sqlite_conn()
-    try:
-        _ensure_courriers_table(conn)
-        conn.execute(
-            "INSERT INTO courriers_dossiers_campagnes (id, nom, periode, annee, created_at) VALUES (?, ?, ?, ?, ?)",
-            (did, nom, periode, annee, now_iso),
+    sp = get_supabase()
+    cloud_synced = False
+    if sp:
+        cloud_synced = _sync_supabase_record(
+            "courriers_fiscaux_pme.upsert_pme",
+            lambda: sp.table("courriers_fiscaux_pme").upsert({
+                "id": cid,
+                "entreprise_id": ent_id_p,
+                "phone": clean_p,
+                "direction": "FROM_PME",
+                "titre": titre.strip()[:160],
+                "message": message.strip()[:800],
+                "file_url": file_url,
+                "file_name": file_name,
+                "created_at": now_iso,
+            }).execute(),
         )
-        conn.commit()
-    finally:
-        conn.close()
-    return {"status": "ok", "dossier": {"id": did, "nom": nom, "periode": periode, "annee": annee, "created_at": now_iso, "sent_count": 0}}
-
-
-@app.post("/api/admin/fiscal-dossiers/{dossier_id}/generer-et-envoyer")
-async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payload: Dict[str, Any]):
-    """Génère (et optionnellement envoie) les États Financiers PDF personnalisés pour N PME sélectionnées (jusqu'à 1000+)."""
-    if not check_creator_access(request):
-        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
-    from chat_grow.database import get_sqlite_conn, get_all_entreprises_resilient
-    conn = get_sqlite_conn()
-    try:
-        _ensure_courriers_table(conn)
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM courriers_dossiers_campagnes WHERE id = ?", (dossier_id,))
-        row = cur.fetchone()
-        if not row:
-            raise HTTPException(status_code=404, detail="Dossier introuvable.")
-        dossier = dict(row)
-    finally:
-        conn.close()
-
-    phones_req = payload.get("phones")
-    send_now = bool(payload.get("send_now", False))
-    if phones_req == "ALL" or not phones_req:
-        all_ents = await asyncio.to_thread(get_all_entreprises_resilient, True)
-        target_phones = list({re.sub(r"\D", "", str(e.get("telephone_whatsapp") or "")) for e in (all_ents or []) if e.get("telephone_whatsapp")})
-    else:
-        target_phones = [re.sub(r"\D", "", str(p)) for p in phones_req if re.sub(r"\D", "", str(p))]
-
-    c_dir = os.path.join(BASE_DIR, "static", "documents", "courriers")
-    os.makedirs(c_dir, exist_ok=True)
-    yr = int(dossier["annee"])
-    dos_nom = dossier["nom"]
-    periode = dossier["periode"]
-    results = []
-    now_iso = datetime.utcnow().isoformat()
-
-    conn = get_sqlite_conn()
-    try:
-        _ensure_courriers_table(conn)
-        for ph in target_phones:
-            try:
-                resp_dos = await api_admin_dossier_fiscal(request, phone=ph, annee=yr)
-                d_json = json.loads(resp_dos.body.decode("utf-8"))
-                nom_ent = (d_json.get("section_a_identification") or {}).get("nom_entreprise") or f"PME_{ph[-4:]}"
-                safe_ent = re.sub(r"[^a-zA-Z0-9_-]", "_", nom_ent)[:36]
-                fname = f"Etats_Financiers_{safe_ent}_{yr}_{uuid.uuid4().hex[:6]}.pdf"
-                out_path = os.path.join(c_dir, fname)
-                await asyncio.to_thread(_build_etats_financiers_pdf, d_json, dos_nom, periode, out_path)
-                file_url = f"/static/documents/courriers/{fname}"
-                if send_now:
-                    cid = f"cr_{uuid.uuid4().hex[:10]}"
-                    titre = f"{dos_nom} — {periode}"
-                    msg = f"États financiers {yr} générés automatiquement pour {nom_ent} ({periode})."
-                    conn.execute(
-                        "INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, file_url, file_name, dossier_nom, periode, created_at) VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?, ?, ?)",
-                        (cid, ph, titre[:160], msg[:800], file_url, fname, dos_nom, periode, now_iso),
-                    )
-                    try:
-                        from chat_grow.notifications_push import enregistrer_et_pousser_notification
-                        await enregistrer_et_pousser_notification(
-                            ph,
-                            {
-                                "category": "ACTUALISATION",
-                                "severity": "INFO",
-                                "title": f"États Financiers prêts • {periode}",
-                                "body": f"Votre dossier « {dos_nom} » est disponible dans Paramètres > Courriers.",
-                                "action": {"view": "courriers", "label": "Télécharger"},
-                            },
-                            get_onboarding_state,
-                            update_onboarding_state,
-                        )
-                    except Exception:
-                        pass
-                results.append({
-                    "phone": ph,
-                    "nom_entreprise": nom_ent,
-                    "ca_annuel": (d_json.get("section_b_cgu") or {}).get("ca_annuel_fcfa", 0),
-                    "resultat_net": ((d_json.get("section_e_sen_etafi") or {}).get("compte_resultat_smt") or {}).get("resultat_net", 0),
-                    "file_url": file_url,
-                    "sent": send_now,
-                })
-            except Exception as exc:
-                results.append({"phone": ph, "error": str(exc), "sent": False})
-        if send_now:
-            conn.commit()
-    finally:
-        conn.close()
-
-    return JSONResponse({"status": "ok", "dossier": dossier, "count": len(results), "items": results}, headers=_NO_STORE_HEADERS)
+    return {"status": "ok" if (cloud_synced or not sp) else "partial_local_only", "cloud_synced": cloud_synced, "id": cid, "file_url": file_url}
 
 
 @app.get("/api/pme/dossier-fiscal-meta")
