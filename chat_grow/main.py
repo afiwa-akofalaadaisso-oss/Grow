@@ -11341,6 +11341,266 @@ def check_creator_access(request: Request) -> bool:
         or key_param in VALID_CREATOR_KEYS
     )
 
+
+@app.api_route("/fiscal-interne", methods=["GET", "POST"], response_class=HTMLResponse)
+async def serve_fiscal_interne(request: Request, key: str = None):
+    """Logiciel interne privé AUTOENGINE : Préparation automatisée des dossiers fiscaux DGID (CGU, SMT, SENTAX, SEN-ETAFI)."""
+    key_received = key or request.query_params.get("key")
+    if request.method == "POST":
+        try:
+            form_data = await request.form()
+            key_received = form_data.get("key") or key_received
+        except Exception:
+            pass
+    if check_creator_access(request) or (key_received and key_received in VALID_CREATOR_KEYS):
+        html_path = os.path.join(TEMPLATES_DIR, "fiscal_interne.html")
+        if os.path.exists(html_path):
+            with open(html_path, "r", encoding="utf-8") as f:
+                resp = HTMLResponse(content=f.read(), headers=_NO_STORE_HEADERS)
+                is_https = (request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https")
+                resp.set_cookie("growth_creator_auth", CREATOR_SECURITY_KEY, max_age=86400 * 30, httponly=True, samesite="lax", secure=is_https)
+                return resp
+        return HTMLResponse("<h1>Module Fiscal Interne en cours d'initialisation</h1>", status_code=200)
+    return HTMLResponse(
+        """<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Accès Restreint • Fiscal Interne AUTOENGINE</title>
+        <style>body{font-family:system-ui,sans-serif;background:#110f10;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+        form{background:#1c1917;border:1px solid #432a14;border-radius:20px;padding:28px;max-width:360px;width:92%;text-align:center}
+        input{width:100%;padding:12px;border-radius:10px;border:1px solid #44403c;background:#0c0a09;color:#fff;margin:12px 0;box-sizing:border-box}
+        button{width:100%;padding:12px;border-radius:10px;border:none;background:#c2410c;color:#fff;font-weight:800;cursor:pointer}</style></head>
+        <body><form method="POST" action="/fiscal-interne"><h2 style="margin:0 0 6px;">Accès Réservé AUTOENGINE</h2>
+        <p style="font-size:12px;color:#a8a29e;margin:0 0 10px;">Module Fiscal Interne (SENTAX &amp; SEN-ETAFI)</p>
+        <input type="password" name="key" placeholder="Clé d'accès Créateur" required autofocus>
+        <button type="submit">Déverrouiller</button></form></body></html>""",
+        status_code=403,
+    )
+
+
+@app.get("/api/admin/dossier-fiscal")
+async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int = 0):
+    """Génère automatiquement le dossier fiscal complet (A: Ident, B: CGU, C: SMT, D: SENTAX, E: SEN-ETAFI) sans ressaisie."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    from chat_grow.stock_catalogue import charger_catalogue_stock, calculer_totaux_catalogue
+    from chat_grow.treso_antifraude import calculer_soldes_canaux_smt
+
+    yr = int(annee or datetime.now().year)
+    yr_pfx = f"{yr}-"
+    sp = get_supabase()
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+
+    if not clean_p:
+        ents_out = []
+        if sp:
+            try:
+                res_e = await asyncio.to_thread(lambda: sp.table("entreprises").select("id,telephone_whatsapp,nom_entreprise,ninea,rccm,secteur_activite").limit(100).execute())
+                for row in (res_e.data or []):
+                    ents_out.append({
+                        "phone": re.sub(r"\D", "", str(row.get("telephone_whatsapp") or "")),
+                        "nom_entreprise": row.get("nom_entreprise") or "Sans nom",
+                        "ninea": row.get("ninea") or "",
+                        "rccm": row.get("rccm") or "",
+                        "secteur": row.get("secteur_activite") or "",
+                    })
+            except Exception:
+                pass
+        return JSONResponse({"status": "ok", "entreprises": ents_out, "annee": yr}, headers=_NO_STORE_HEADERS)
+
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p, True) or {}
+    ent = await asyncio.to_thread(get_entreprise_by_phone_resilient, clean_p, True) or {}
+    ent_id = str(ent.get("id") or "")
+    txs_all = await asyncio.to_thread(get_transactions_resilient, ent_id) if ent_id else []
+    txs_yr = [t for t in (txs_all or []) if str(t.get("date_operation") or t.get("created_at") or "").startswith(yr_pfx)]
+    dcs = []
+    if sp and ent_id:
+        try:
+            dcs = await asyncio.to_thread(lambda: sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id).neq("statut", "ANNULE").execute().data or [])
+        except Exception:
+            dcs = []
+
+    arts, _, _ = charger_catalogue_stock(ob)
+    stk_totaux = calculer_totaux_catalogue(arts)
+    val_stock = int(stk_totaux.get("valeur_achat_totale_fcfa") or ob.get("valeur_stock_fcfa") or 0)
+    soldes = calculer_soldes_canaux_smt(
+        txs_all or [],
+        soldes_initiaux=ob.get("soldes_initiaux_canaux"),
+        custom_channels=ob.get("canaux_tresorerie_custom"),
+    )
+
+    recettes_701 = 0
+    achats_601 = 0
+    charges_6xx = 0
+    frais_631 = 0
+    salaires_661 = 0
+    immo_2xx = 0
+    ventes_especes = 0
+    ventes_wave = 0
+    ventes_om = 0
+    ventes_banque = 0
+    justifs_count = 0
+    par_mois = {f"{yr}-{m:02d}": {"recettes": 0, "depenses": 0} for m in range(1, 13)}
+    balance_comptes = {}
+
+    for t in txs_yr:
+        cpt = str(t.get("compte_syscohada") or "").strip()
+        flux = str(t.get("type_flux") or "").upper()
+        mnt = int(round(float(t.get("montant_fcfa") or 0)))
+        src = str(t.get("source_paiement") or "").upper()
+        dt_m = str(t.get("date_operation") or t.get("created_at") or "")[:7]
+        if t.get("justificatif_url"):
+            justifs_count += 1
+        if cpt:
+            b_rec = balance_comptes.setdefault(cpt, {"compte": cpt, "debit": 0, "credit": 0})
+            if flux == "SORTIE":
+                b_rec["debit"] += mnt
+            else:
+                b_rec["credit"] += mnt
+        if cpt == "585" or src in ("PATRIMOINE", "INVENTAIRE"):
+            continue
+        if cpt.startswith("7") or flux == "ENTREE":
+            if cpt in ("101", "104", "4191"):
+                continue
+            recettes_701 += mnt
+            if dt_m in par_mois:
+                par_mois[dt_m]["recettes"] += mnt
+            if "WAVE" in src:
+                ventes_wave += mnt
+            elif "ORANGE" in src or src == "OM":
+                ventes_om += mnt
+            elif "BANQUE" in src:
+                ventes_banque += mnt
+            else:
+                ventes_especes += mnt
+        elif flux == "SORTIE":
+            if cpt.startswith("2"):
+                immo_2xx += mnt
+            elif cpt == "601":
+                achats_601 += mnt
+                if dt_m in par_mois:
+                    par_mois[dt_m]["depenses"] += mnt
+            elif cpt == "631":
+                frais_631 += mnt
+                if dt_m in par_mois:
+                    par_mois[dt_m]["depenses"] += mnt
+            elif cpt == "661":
+                salaires_661 += mnt
+                if dt_m in par_mois:
+                    par_mois[dt_m]["depenses"] += mnt
+            elif cpt.startswith("6"):
+                charges_6xx += mnt
+                if dt_m in par_mois:
+                    par_mois[dt_m]["depenses"] += mnt
+
+    total_depenses_exploitation = achats_601 + charges_6xx + frais_631 + salaires_661
+    resultat_net_smt = recettes_701 - total_depenses_exploitation
+    creances_411 = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in dcs if str(d.get("type") or "").upper() != "DETTE_FOURNISSEUR" and str(d.get("statut") or "").upper() != "SOLDE")
+    dettes_401 = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in dcs if str(d.get("type") or "").upper() == "DETTE_FOURNISSEUR" and str(d.get("statut") or "").upper() != "SOLDE")
+    immos_reg = list(ob.get("immobilisations_registre") or [])
+    val_immo_brut = sum(int(round(float(im.get("valeur_fcfa") or 0))) for im in immos_reg if isinstance(im, dict)) or immo_2xx
+
+    f_meta = ob.get("fiscal_meta_interne") if isinstance(ob.get("fiscal_meta_interne"), dict) else {}
+    regime_fiscal = f_meta.get("regime_fiscal") or ("CGU" if recettes_701 <= 50_000_000 else "REEL_SIMPLIFIE")
+    systeme_comptable = f_meta.get("systeme_comptable") or ("SMT" if recettes_701 <= 50_000_000 else "NORMAL")
+    cgu_impot_du = int(f_meta.get("cgu_impot_du_fcfa") or 0)
+
+    return JSONResponse({
+        "status": "ok",
+        "annee": yr,
+        "section_a_identification": {
+            "ninea": ent.get("ninea") or ob.get("ninea") or "",
+            "rccm": ob.get("rccm") or "",
+            "nom_entreprise": ent.get("nom_entreprise") or ob.get("nom_entreprise") or "",
+            "regime_fiscal": regime_fiscal,
+            "systeme_comptable": systeme_comptable,
+            "centre_fiscal": f_meta.get("centre_fiscal") or "À confirmer (DGID)",
+            "activite": ent.get("secteur_activite") or ob.get("activite_principale") or "Commerce / Services",
+            "adresse_fiscale": f_meta.get("adresse_fiscale") or ob.get("adresse_siege") or "",
+            "compte_contribuable_sentax": f_meta.get("compte_contribuable_sentax") or "",
+            "obligations_fiscales": f_meta.get("obligations_fiscales") or (["CGU (Contribution Globale Unique)"] if regime_fiscal == "CGU" else ["IS / IR", "TVA", "Patente"]),
+            "historique_fiscal": f_meta.get("historique_fiscal") or "",
+            "situation_fiscale": f_meta.get("situation_fiscale") or "À jour / En préparation",
+            "ca_annuel_fcfa": recettes_701,
+            "ca_mensuel_moyen_fcfa": recettes_701 // 12,
+        },
+        "section_b_cgu": {
+            "ca_annuel_fcfa": recettes_701,
+            "ventes_especes_fcfa": ventes_especes,
+            "ventes_wave_fcfa": ventes_wave,
+            "ventes_orange_money_fcfa": ventes_om,
+            "ventes_banque_fcfa": ventes_banque,
+            "achats_et_charges_fcfa": total_depenses_exploitation,
+            "cgu_impot_du_fcfa": cgu_impot_du,
+            "acompte_15_mars_tiers": round(cgu_impot_du / 3) if cgu_impot_du > 0 else 0,
+            "acompte_15_mai_tiers": round(cgu_impot_du / 3) if cgu_impot_du > 0 else 0,
+            "par_mois": list(par_mois.items()),
+        },
+        "section_c_smt": {
+            "total_encaissements_701": recettes_701,
+            "total_decaissements_exploitation": total_depenses_exploitation,
+            "achats_601": achats_601,
+            "charges_6xx": charges_6xx,
+            "frais_631": frais_631,
+            "salaires_661": salaires_661,
+            "creances_clients_411": creances_411,
+            "dettes_fournisseurs_401": dettes_401,
+            "valeur_stock": val_stock,
+            "immobilisations_brutes": val_immo_brut,
+            "soldes_canaux": soldes,
+            "justificatifs_archives": justifs_count,
+            "nb_operations_annee": len(txs_yr),
+        },
+        "section_d_sentax": {
+            "portail": "https://sentax.dgid.sn/",
+            "identifiant_contribuable": f_meta.get("compte_contribuable_sentax") or ent.get("ninea") or ob.get("ninea") or "",
+            "mot_de_passe_jamais_demande": True,
+            "echeances_cles": [
+                {"echeance": f"15 Mars {yr}", "objet": "1er acompte CGU (1/3 de l'impôt dû, si assujetti CGU)"},
+                {"echeance": f"30 Avril {yr}", "objet": "Dépôt Liasse SEN-ETAFI / Déclaration annuelle"},
+                {"echeance": f"15 Mai {yr}", "objet": "2e acompte CGU (1/3 de l'impôt dû, si assujetti CGU)"},
+            ],
+        },
+        "section_e_sen_etafi": {
+            "portail": "https://sen-etafi.dgid.sn/",
+            "bilan_simplifie": {
+                "actif_immobilisations": val_immo_brut,
+                "actif_stocks": val_stock,
+                "actif_creances_411": creances_411,
+                "actif_tresorerie": int(soldes.get("total_tresorerie") or 0),
+                "passif_dettes_401": dettes_401,
+                "passif_resultat_net": resultat_net_smt,
+            },
+            "compte_resultat_smt": {
+                "recettes": recettes_701,
+                "depenses": total_depenses_exploitation,
+                "resultat_net": resultat_net_smt,
+            },
+            "balance_comptable": sorted(balance_comptes.values(), key=lambda x: x["compte"]),
+        },
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/admin/dossier-fiscal/meta")
+async def api_admin_dossier_fiscal_meta(request: Request, payload: Dict[str, Any]):
+    """Met à jour les métadonnées fiscales DGID d'une entreprise (jamais de mot de passe SENTAX)."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    if not clean_p:
+        return JSONResponse({"status": "error", "message": "Identifiant entreprise requis."}, status_code=400)
+    meta_clean = {
+        "regime_fiscal": str(payload.get("regime_fiscal") or "CGU").strip(),
+        "systeme_comptable": str(payload.get("systeme_comptable") or "SMT").strip(),
+        "centre_fiscal": str(payload.get("centre_fiscal") or "").strip(),
+        "adresse_fiscale": str(payload.get("adresse_fiscale") or "").strip(),
+        "compte_contribuable_sentax": str(payload.get("compte_contribuable_sentax") or "").strip(),
+        "obligations_fiscales": [str(x).strip() for x in (payload.get("obligations_fiscales") or []) if str(x).strip()],
+        "cgu_impot_du_fcfa": max(0, int(float(payload.get("cgu_impot_du_fcfa") or 0))),
+        "historique_fiscal": str(payload.get("historique_fiscal") or "").strip(),
+        "situation_fiscale": str(payload.get("situation_fiscale") or "").strip(),
+    }
+    update_onboarding_state(clean_p, "fiscal_meta_interne", meta_clean)
+    return {"status": "ok", "fiscal_meta_interne": meta_clean}
+
 @app.api_route("/cockpit", methods=["GET", "POST"], response_class=HTMLResponse)
 @app.api_route("/admin", methods=["GET", "POST"], response_class=HTMLResponse)
 @app.api_route("/createur", methods=["GET", "POST"], response_class=HTMLResponse)
