@@ -144,6 +144,30 @@
                     <div id="eSenEtafiBox" class="space-y-3 text-xs"></div>
                 </section>
             </div>
+
+            <!-- SECTION F : COURRIERS & UPLOAD VERS GROWTH PME -->
+            <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-4 no-print">
+                <div>
+                    <span class="text-[10.5px] font-black uppercase tracking-wider text-[#c2410c]">Section F • Boîte Courriers Bidirectionnelle</span>
+                    <h3 class="text-base font-black">Déposer &amp; Envoyer vers l'application Growth PME / Recevoir de la PME</h3>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 text-xs">
+                    <form onsubmit="envoyerCourrierPme(event)" class="p-4 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-3">
+                        <div class="font-extrabold text-sm text-[#110f10]">Envoyer un courrier / dossier à la PME</div>
+                        <input id="cTitre" type="text" required placeholder="Titre (ex: Avis d'imposition CGU 2026 / Liasse SEN-ETAFI)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold">
+                        <textarea id="cMsg" rows="2" placeholder="Message pour le chef d'entreprise..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-medium"></textarea>
+                        <input id="cFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">
+                        <button type="submit" id="btnSendCourrier" class="w-full py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold cursor-pointer">
+                            <i class="fa-solid fa-paper-plane mr-1"></i> Déposer &amp; Envoyer sur l'interface Growth PME
+                        </button>
+                        <div id="cSendMsg" class="hidden font-bold text-emerald-700"></div>
+                    </form>
+                    <div class="space-y-2">
+                        <div class="font-extrabold text-sm text-[#110f10]">Historique Courriers (Envoyés &amp; Reçus de la PME)</div>
+                        <div id="courriersListAdmin" class="space-y-2 max-h-64 overflow-y-auto"></div>
+                    </div>
+                </div>
+            </section>
         </div>
     </main>
 
@@ -238,6 +262,52 @@
                         </tbody>
                     </table>
                 </div>`;
+            await chargerCourriersAdmin();
+        }
+
+        async function chargerCourriersAdmin() {
+            const ph = document.getElementById('selEntreprise').value;
+            const box = document.getElementById('courriersListAdmin');
+            if (!ph || !box) return;
+            const r = await fetch(`/api/admin/courriers?phone=${encodeURIComponent(ph)}`);
+            if (!r.ok) return;
+            const d = await r.json();
+            const items = d.items || [];
+            box.innerHTML = items.length ? items.map(it => {
+                const isOut = it.direction === 'TO_PME';
+                return `<div class="p-2.5 rounded-xl border border-[#e5e7eb] ${isOut ? 'bg-white' : 'bg-[#fff7ed]'} flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="font-black text-[#110f10] truncate">${isOut ? '📤 Envoyé à la PME' : '📥 Reçu de la PME'} • ${it.titre}</div>
+                        <div class="text-[11px] text-[#5f5b5d] truncate">${it.message || ''} (${(it.created_at || '').slice(0, 10)})</div>
+                    </div>
+                    ${it.file_url ? `<a href="${it.file_url}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#110f10] text-white text-[10.5px] font-bold shrink-0">Ouvrir</a>` : ''}
+                </div>`;
+            }).join('') : '<div class="text-[#5f5b5d] py-4 text-center">Aucun courrier échangé pour le moment.</div>';
+        }
+
+        async function envoyerCourrierPme(ev) {
+            ev.preventDefault();
+            const ph = document.getElementById('selEntreprise').value;
+            if (!ph) return;
+            const btn = document.getElementById('btnSendCourrier');
+            const msg = document.getElementById('cSendMsg');
+            btn.disabled = true;
+            const fd = new FormData();
+            fd.append('phone', ph);
+            fd.append('titre', document.getElementById('cTitre').value);
+            fd.append('message', document.getElementById('cMsg').value);
+            const fEl = document.getElementById('cFile');
+            if (fEl && fEl.files && fEl.files[0]) fd.append('file', fEl.files[0]);
+            const r = await fetch('/api/admin/courriers/envoyer', { method: 'POST', body: fd });
+            btn.disabled = false;
+            if (r.ok) {
+                document.getElementById('cTitre').value = '';
+                document.getElementById('cMsg').value = '';
+                if (fEl) fEl.value = '';
+                msg.textContent = 'Courrier envoyé directement sur l’interface Growth PME !';
+                msg.classList.remove('hidden');
+                await chargerCourriersAdmin();
+            }
         }
 
         async function sauverMetaFiscale() {

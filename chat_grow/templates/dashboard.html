@@ -1546,6 +1546,18 @@
                         </div>
                         <i class="fa-solid fa-chevron-right text-[11px] text-slate-400"></i>
                     </button>
+
+                    <button type="button" onclick="ouvrirCourriersPmeModal()"
+                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-envelope-open-text text-[#c2410c] w-5 text-center"></i>
+                            <div>
+                                <div class="text-xs font-bold text-[#110f10]">Courriers &amp; Dossiers Fiscaux</div>
+                                <div class="text-[10.5px] text-[#5f5b5d]">Recevoir et envoyer vos documents DGID</div>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-[11px] text-slate-400"></i>
+                    </button>
                 </div>
             </div>
 
@@ -8198,6 +8210,63 @@
             window.location.href = '/abonnement?phone=' + encodeURIComponent(ph);
         }
 
+        async function ouvrirCourriersPmeModal() {
+            const m = document.getElementById('modalPmeCourriers');
+            if (m) m.classList.remove('hidden');
+            await chargerCourriersPme();
+        }
+        function fermerCourriersPmeModal() {
+            const m = document.getElementById('modalPmeCourriers');
+            if (m) m.classList.add('hidden');
+        }
+        async function chargerCourriersPme() {
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            const box = document.getElementById('pmeCourriersList');
+            if (!ph || !box) return;
+            try {
+                const r = await fetch(`/api/pme/courriers?phone=${encodeURIComponent(ph)}`);
+                if (!r.ok) return;
+                const d = await r.json();
+                const items = d.items || [];
+                box.innerHTML = items.length ? items.map(it => {
+                    const isIn = it.direction === 'TO_PME';
+                    return `<div class="p-3 rounded-2xl border border-[#e5e7eb] ${isIn ? 'bg-[#fff7ed]' : 'bg-[#faf8f5]'} flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-xs font-extrabold text-[#110f10] truncate">${isIn ? '📥 Reçu d’AUTOENGINE' : '📤 Envoyé'} • ${it.titre}</div>
+                            <div class="text-[11px] text-[#5f5b5d] truncate">${it.message || ''} (${(it.created_at || '').slice(0, 10)})</div>
+                        </div>
+                        ${it.file_url ? `<a href="${it.file_url}" target="_blank" class="px-3 py-1.5 rounded-xl bg-[#110f10] text-white text-[11px] font-bold shrink-0">Télécharger</a>` : ''}
+                    </div>`;
+                }).join('') : '<div class="text-xs text-[#5f5b5d] text-center py-6">Aucun courrier ou dossier fiscal pour le moment.</div>';
+            } catch (_) { }
+        }
+        async function envoyerCourrierDepuisPme(ev) {
+            ev.preventDefault();
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            if (!ph) return;
+            const btn = document.getElementById('btnPmeSendCourrier');
+            const msg = document.getElementById('pmeCourrierSendMsg');
+            if (btn) btn.disabled = true;
+            try {
+                const fd = new FormData();
+                fd.append('phone', ph);
+                fd.append('titre', document.getElementById('pmeCourrierTitre').value);
+                fd.append('message', document.getElementById('pmeCourrierMsg').value);
+                const fEl = document.getElementById('pmeCourrierFile');
+                if (fEl && fEl.files && fEl.files[0]) fd.append('file', fEl.files[0]);
+                const r = await fetch('/api/pme/courriers/envoyer', { method: 'POST', body: fd });
+                if (r.ok) {
+                    document.getElementById('pmeCourrierTitre').value = '';
+                    document.getElementById('pmeCourrierMsg').value = '';
+                    if (fEl) fEl.value = '';
+                    if (msg) { msg.textContent = 'Document envoyé avec succès !'; msg.classList.remove('hidden'); }
+                    await chargerCourriersPme();
+                }
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
         async function verifierAncienPinParam() {
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
             const oldPin = (document.getElementById('paramOldPin')?.value || '').trim();
@@ -12243,6 +12312,32 @@
                     </button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- MODALE COURRIERS & DOSSIERS FISCAUX PME (RÉCEPTION + ENVOI/UPLOAD) -->
+    <div id="modalPmeCourriers" class="hidden fixed inset-0 z-[9998] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-5 shadow-2xl border border-[#e5e7eb] space-y-4 max-h-[88vh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-[#f1f5f9] pb-3">
+                <div>
+                    <h3 class="text-base font-black text-[#110f10]">Courriers &amp; Dossiers Fiscaux</h3>
+                    <p class="text-[11px] text-[#5f5b5d]">Boîte de réception &amp; envoi de documents</p>
+                </div>
+                <button type="button" onclick="fermerCourriersPmeModal()" class="w-8 h-8 rounded-full bg-[#f5f6f8] text-[#110f10] flex items-center justify-center cursor-pointer">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            <div id="pmeCourriersList" class="space-y-2 overflow-y-auto flex-1 pr-1"></div>
+            <form onsubmit="envoyerCourrierDepuisPme(event)" class="p-3.5 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-2.5">
+                <div class="text-xs font-extrabold text-[#110f10]">Envoyer / Uploader un document</div>
+                <input id="pmeCourrierTitre" type="text" required placeholder="Titre du document (ex: Avis DGID, Quittance...)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs font-bold">
+                <input id="pmeCourrierMsg" type="text" placeholder="Message (optionnel)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
+                <input id="pmeCourrierFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">
+                <button type="submit" id="btnPmeSendCourrier" class="w-full py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
+                    <i class="fa-solid fa-upload mr-1"></i> Envoyer le document
+                </button>
+                <div id="pmeCourrierSendMsg" class="hidden text-xs font-bold text-emerald-700 text-center"></div>
+            </form>
         </div>
     </div>
 

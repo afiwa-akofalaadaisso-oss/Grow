@@ -11601,6 +11601,151 @@ async def api_admin_dossier_fiscal_meta(request: Request, payload: Dict[str, Any
     update_onboarding_state(clean_p, "fiscal_meta_interne", meta_clean)
     return {"status": "ok", "fiscal_meta_interne": meta_clean}
 
+
+_COURRIER_ALLOWED_EXT = {".pdf", ".png", ".jpg", ".jpeg", ".webp", ".xlsx", ".xls", ".docx", ".txt"}
+
+
+def _ensure_courriers_table(conn):
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS courriers_fiscaux_pme (
+            id TEXT PRIMARY KEY,
+            phone TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            titre TEXT NOT NULL,
+            message TEXT DEFAULT '',
+            file_url TEXT DEFAULT '',
+            file_name TEXT DEFAULT '',
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+
+
+async def _save_courrier_upload(file: Optional[UploadFile]) -> tuple:
+    if not file or not file.filename:
+        return "", ""
+    ext = os.path.splitext(file.filename)[1].lower()
+    if ext not in _COURRIER_ALLOWED_EXT:
+        raise HTTPException(status_code=400, detail="Format de fichier non autorisé (PDF, image, Excel ou Word uniquement).")
+    raw = await file.read()
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Fichier trop volumineux (max 10 Mo).")
+    c_dir = os.path.join(BASE_DIR, "static", "documents", "courriers")
+    os.makedirs(c_dir, exist_ok=True)
+    safe_base = re.sub(r"[^a-zA-Z0-9_\-.]", "_", os.path.basename(file.filename))[:60]
+    saved_name = f"courrier_{uuid.uuid4().hex[:8]}_{safe_base}"
+    with open(os.path.join(c_dir, saved_name), "wb") as f_out:
+        f_out.write(raw)
+    return f"/static/documents/courriers/{saved_name}", file.filename
+
+
+def _list_courriers_for_phone(clean_p: str) -> list:
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        cur = conn.cursor()
+        tail = clean_p[-9:] if len(clean_p) >= 9 else clean_p
+        cur.execute(
+            "SELECT * FROM courriers_fiscaux_pme WHERE phone LIKE ? ORDER BY created_at DESC LIMIT 80",
+            (f"%{tail}%",),
+        )
+        return [dict(r) for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+
+@app.get("/api/admin/courriers")
+async def api_admin_courriers_list(request: Request, phone: str = ""):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if not clean_p:
+        return {"status": "ok", "items": []}
+    return JSONResponse({"status": "ok", "items": _list_courriers_for_phone(clean_p)}, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/admin/courriers/envoyer")
+async def api_admin_courriers_send(
+    request: Request,
+    phone: str = Form(...),
+    titre: str = Form(...),
+    message: str = Form(""),
+    file: Optional[UploadFile] = File(None),
+):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="Entreprise requise.")
+    file_url, file_name = await _save_courrier_upload(file)
+    cid = f"cr_{uuid.uuid4().hex[:10]}"
+    now_iso = datetime.utcnow().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        conn.execute(
+            "INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, file_url, file_name, created_at) VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?)",
+            (cid, clean_p, titre.strip()[:160], message.strip()[:800], file_url, file_name, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from chat_grow.notifications_push import enregistrer_et_pousser_notification
+        await enregistrer_et_pousser_notification(
+            clean_p,
+            {
+                "category": "ACTUALISATION",
+                "severity": "INFO",
+                "title": f"Nouveau courrier fiscal • {titre.strip()[:80]}",
+                "body": message.strip()[:180] or "Votre dossier / courrier fiscal est disponible dans Paramètres > Courriers & Dossiers.",
+                "action": {"view": "courriers", "label": "Ouvrir Courriers"},
+            },
+            get_onboarding_state,
+            update_onboarding_state,
+        )
+    except Exception:
+        pass
+    return {"status": "ok", "id": cid, "file_url": file_url}
+
+
+@app.get("/api/pme/courriers")
+async def api_pme_courriers_list(phone: str = ""):
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return {"status": "ok", "items": []}
+    return JSONResponse({"status": "ok", "items": _list_courriers_for_phone(clean_p)}, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/pme/courriers/envoyer")
+async def api_pme_courriers_send(
+    phone: str = Form(...),
+    titre: str = Form(...),
+    message: str = Form(""),
+    file: Optional[UploadFile] = File(None),
+):
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="Compte requis.")
+    file_url, file_name = await _save_courrier_upload(file)
+    cid = f"cr_{uuid.uuid4().hex[:10]}"
+    now_iso = datetime.utcnow().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        conn.execute(
+            "INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, file_url, file_name, created_at) VALUES (?, ?, 'FROM_PME', ?, ?, ?, ?, ?)",
+            (cid, clean_p, titre.strip()[:160], message.strip()[:800], file_url, file_name, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "ok", "id": cid, "file_url": file_url}
+
 @app.api_route("/cockpit", methods=["GET", "POST"], response_class=HTMLResponse)
 @app.api_route("/admin", methods=["GET", "POST"], response_class=HTMLResponse)
 @app.api_route("/createur", methods=["GET", "POST"], response_class=HTMLResponse)
