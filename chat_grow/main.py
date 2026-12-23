@@ -11712,6 +11712,39 @@ async def api_admin_courriers_send(
     return {"status": "ok", "id": cid, "file_url": file_url}
 
 
+@app.get("/api/pme/dossier-fiscal-meta")
+async def api_pme_dossier_fiscal_meta_get(phone: str = ""):
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return {"status": "ok", "fiscal_meta": {}}
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p, False) or {}
+    meta = ob.get("fiscal_meta_interne") if isinstance(ob.get("fiscal_meta_interne"), dict) else {}
+    return JSONResponse({
+        "status": "ok",
+        "fiscal_meta": {
+            "regime_fiscal": meta.get("regime_fiscal") or "CGU",
+            "centre_fiscal": meta.get("centre_fiscal") or "",
+            "adresse_fiscale": meta.get("adresse_fiscale") or ob.get("adresse_siege") or "",
+            "compte_contribuable_sentax": meta.get("compte_contribuable_sentax") or "",
+        },
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/pme/dossier-fiscal-meta")
+async def api_pme_dossier_fiscal_meta_save(payload: Dict[str, Any]):
+    clean_p = _normalize_pme_phone_chat(payload.get("phone") or "")
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="Compte requis.")
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p, False) or {}
+    cur = dict(ob.get("fiscal_meta_interne")) if isinstance(ob.get("fiscal_meta_interne"), dict) else {}
+    cur["regime_fiscal"] = str(payload.get("regime_fiscal") or cur.get("regime_fiscal") or "CGU").strip()[:40]
+    cur["centre_fiscal"] = str(payload.get("centre_fiscal") or "").strip()[:120]
+    cur["adresse_fiscale"] = str(payload.get("adresse_fiscale") or "").strip()[:180]
+    cur["compte_contribuable_sentax"] = str(payload.get("compte_contribuable_sentax") or "").strip()[:80]
+    update_onboarding_state(clean_p, "fiscal_meta_interne", cur)
+    return {"status": "ok", "fiscal_meta": cur}
+
+
 @app.get("/api/pme/courriers")
 async def api_pme_courriers_list(phone: str = ""):
     clean_p = _normalize_pme_phone_chat(phone)
@@ -11745,6 +11778,39 @@ async def api_pme_courriers_send(
     finally:
         conn.close()
     return {"status": "ok", "id": cid, "file_url": file_url}
+
+
+@app.get("/api/pme/dossier-fiscal-meta")
+async def api_pme_dossier_fiscal_meta_get(phone: str = ""):
+    clean_p = _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return {"status": "ok", "fiscal_meta": {}}
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p, False) or {}
+    meta = ob.get("fiscal_meta_interne") if isinstance(ob.get("fiscal_meta_interne"), dict) else {}
+    return JSONResponse({
+        "status": "ok",
+        "fiscal_meta": {
+            "regime_fiscal": meta.get("regime_fiscal") or "CGU",
+            "centre_fiscal": meta.get("centre_fiscal") or "",
+            "adresse_fiscale": meta.get("adresse_fiscale") or ob.get("adresse_siege") or "",
+            "compte_contribuable_sentax": meta.get("compte_contribuable_sentax") or "",
+        },
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/pme/dossier-fiscal-meta")
+async def api_pme_dossier_fiscal_meta_save(payload: Dict[str, Any]):
+    clean_p = _normalize_pme_phone_chat(payload.get("phone") or "")
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="Compte requis.")
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p, False) or {}
+    cur = dict(ob.get("fiscal_meta_interne")) if isinstance(ob.get("fiscal_meta_interne"), dict) else {}
+    cur["regime_fiscal"] = str(payload.get("regime_fiscal") or cur.get("regime_fiscal") or "CGU").strip()[:40]
+    cur["centre_fiscal"] = str(payload.get("centre_fiscal") or "").strip()[:120]
+    cur["adresse_fiscale"] = str(payload.get("adresse_fiscale") or "").strip()[:180]
+    cur["compte_contribuable_sentax"] = str(payload.get("compte_contribuable_sentax") or "").strip()[:80]
+    update_onboarding_state(clean_p, "fiscal_meta_interne", cur)
+    return {"status": "ok", "fiscal_meta": cur}
 
 @app.api_route("/cockpit", methods=["GET", "POST"], response_class=HTMLResponse)
 @app.api_route("/admin", methods=["GET", "POST"], response_class=HTMLResponse)

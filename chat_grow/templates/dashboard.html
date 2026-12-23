@@ -8213,7 +8213,44 @@
         async function ouvrirCourriersPmeModal() {
             const m = document.getElementById('modalPmeCourriers');
             if (m) m.classList.remove('hidden');
-            await chargerCourriersPme();
+            await Promise.all([chargerCourriersPme(), chargerFicheFiscalePme()]);
+        }
+        async function chargerFicheFiscalePme() {
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            if (!ph) return;
+            try {
+                const r = await fetch(`/api/pme/dossier-fiscal-meta?phone=${encodeURIComponent(ph)}`);
+                if (!r.ok) return;
+                const d = await r.json();
+                const m = d.fiscal_meta || {};
+                if (document.getElementById('pmeFiscRegime')) document.getElementById('pmeFiscRegime').value = m.regime_fiscal || 'CGU';
+                if (document.getElementById('pmeFiscCentre')) document.getElementById('pmeFiscCentre').value = m.centre_fiscal || '';
+                if (document.getElementById('pmeFiscAdresse')) document.getElementById('pmeFiscAdresse').value = m.adresse_fiscale || '';
+                if (document.getElementById('pmeFiscSentax')) document.getElementById('pmeFiscSentax').value = m.compte_contribuable_sentax || '';
+            } catch (_) { }
+        }
+        async function sauverFicheFiscalePme(ev) {
+            ev.preventDefault();
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            if (!ph) return;
+            const msg = document.getElementById('pmeFiscSaveMsg');
+            try {
+                const r = await fetch('/api/pme/dossier-fiscal-meta', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        phone: ph,
+                        regime_fiscal: document.getElementById('pmeFiscRegime').value,
+                        centre_fiscal: document.getElementById('pmeFiscCentre').value,
+                        adresse_fiscale: document.getElementById('pmeFiscAdresse').value,
+                        compte_contribuable_sentax: document.getElementById('pmeFiscSentax').value,
+                    }),
+                });
+                if (r.ok && msg) {
+                    msg.textContent = 'Fiche fiscale enregistrée !';
+                    msg.classList.remove('hidden');
+                }
+            } catch (_) { }
         }
         function fermerCourriersPmeModal() {
             const m = document.getElementById('modalPmeCourriers');
@@ -12328,6 +12365,25 @@
                 </button>
             </div>
             <div id="pmeCourriersList" class="space-y-2 overflow-y-auto flex-1 pr-1"></div>
+            <details class="rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] p-3">
+                <summary class="text-xs font-extrabold text-[#110f10] cursor-pointer select-none">
+                    <i class="fa-solid fa-landmark text-[#c2410c] mr-1"></i> Compléter ma fiche fiscale DGID (facultatif)
+                </summary>
+                <form onsubmit="sauverFicheFiscalePme(event)" class="space-y-2 mt-2.5">
+                    <select id="pmeFiscRegime" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs font-bold">
+                        <option value="CGU">Régime CGU (Contribution Globale Unique)</option>
+                        <option value="REEL_SIMPLIFIE">Régime Réel Simplifié</option>
+                        <option value="REEL_NORMAL">Régime Réel Normal</option>
+                    </select>
+                    <input id="pmeFiscCentre" type="text" placeholder="Centre fiscal DGID (ex: CSF Dakar Plateau)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
+                    <input id="pmeFiscAdresse" type="text" placeholder="Adresse fiscale déclarée à la DGID" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
+                    <input id="pmeFiscSentax" type="text" placeholder="ID Contribuable SENTAX (jamais de mot de passe)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
+                    <button type="submit" class="w-full py-2 rounded-xl bg-[#110f10] text-white text-xs font-extrabold cursor-pointer">
+                        Enregistrer ma fiche fiscale
+                    </button>
+                    <div id="pmeFiscSaveMsg" class="hidden text-xs font-bold text-emerald-700 text-center"></div>
+                </form>
+            </details>
             <form onsubmit="envoyerCourrierDepuisPme(event)" class="p-3.5 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-2.5">
                 <div class="text-xs font-extrabold text-[#110f10]">Envoyer / Uploader un document</div>
                 <input id="pmeCourrierTitre" type="text" required placeholder="Titre du document (ex: Avis DGID, Quittance...)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs font-bold">
