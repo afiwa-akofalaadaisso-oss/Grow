@@ -5665,6 +5665,34 @@ def _read_piece_file_bytes(row: Dict[str, Any]) -> tuple:
     return raw_bytes, mime_type, safe_name
 
 
+def _extract_piece_id_from_ref(url_or_pid: str) -> str:
+    raw = str(url_or_pid or "").strip()
+    if not raw:
+        return ""
+    raw_no_q = raw.split("?", 1)[0].split("#", 1)[0].strip()
+    m_url = re.search(r"/api/pieces/([a-zA-Z0-9_-]{8,64})/telecharger/?$", raw_no_q)
+    if m_url:
+        return m_url.group(1)
+    if _PIECES_ID_RE.match(raw_no_q):
+        return raw_no_q
+    return ""
+
+
+def _read_private_piece_by_url_for_entreprise(url_or_pid: str, expected_entreprise_id: str) -> Tuple[bytes, str, str]:
+    """Lit une pièce privée côté serveur en vérifiant strictement l'entreprise propriétaire et son SHA-256."""
+    exp_ent = str(expected_entreprise_id or "").strip()
+    pid = _extract_piece_id_from_ref(url_or_pid)
+    if not pid or not exp_ent:
+        raise HTTPException(status_code=404, detail="Pièce introuvable.")
+    row = _fetch_piece_record_by_id(pid)
+    if not row:
+        raise HTTPException(status_code=404, detail="Pièce introuvable.")
+    doc_ent_id = str(row.get("entreprise_id") or "").strip()
+    if not doc_ent_id or doc_ent_id != exp_ent:
+        raise HTTPException(status_code=403, detail="Accès refusé à cette pièce.")
+    return _read_piece_file_bytes(row)
+
+
 @app.get("/api/pieces/{piece_id}/telecharger")
 async def api_pieces_telecharger(request: Request, piece_id: str):
     """Téléchargement protégé d'une pièce privée (PME propriétaire, Cabinet autorisé ou Admin)."""
@@ -12959,6 +12987,229 @@ async def _save_courrier_upload(
     )
 
 
+def _deposer_document_courrier_pme(
+    entreprise_id: str,
+    phone: str,
+    titre: str,
+    message: str,
+    raw_bytes: bytes,
+    filename: str,
+    mime_type: str = "application/pdf",
+    dossier_nom: str = "",
+    periode: str = "",
+    notifier: bool = True,
+    courrier_id: str = "",
+) -> Dict[str, Any]:
+    """Dépose un document privé dans la rubrique Courrier (`TO_PME`) d'une PME avec contrôle d'appartenance, anti-doublon et notification interne."""
+    ent_id = str(entreprise_id or "").strip()
+    clean_p = _normalize_pme_phone_digits(phone) or re.sub(r"\D", "", str(phone or ""))
+    if not ent_id or not clean_p:
+        raise HTTPException(status_code=400, detail="Entreprise et téléphone requis.")
+
+    resolved_ent = _resolve_entreprise_id_for_phone(clean_p)
+    if resolved_ent and str(resolved_ent).strip() != ent_id:
+        raise HTTPException(status_code=403, detail="Le téléphone ne correspond pas à l'entreprise cible.")
+    if not resolved_ent:
+        ent_obj = get_entreprise_by_phone_resilient(clean_p)
+        if ent_obj and ent_obj.get("id") and str(ent_obj.get("id")).strip() != ent_id:
+            raise HTTPException(status_code=403, detail="Le téléphone ne correspond pas à l'entreprise cible.")
+        if not ent_obj or not ent_obj.get("id"):
+            raise HTTPException(status_code=404, detail="Entreprise introuvable pour ce téléphone.")
+
+    _, valid_mime, sha256 = _validate_courrier_file_bytes(filename, raw_bytes)
+    eff_mime = valid_mime
+    if mime_type and str(mime_type).strip().lower() not in ("", "application/octet-stream"):
+        eff_mime = valid_mime
+
+    clean_titre = str(titre or "Document GROWTH").strip()[:160]
+    clean_msg = str(message or "").strip()[:800]
+    clean_dossier = str(dossier_nom or "").strip()[:120]
+    clean_periode = str(periode or "").strip()[:60]
+
+    # Contrôle anti-doublon (même entreprise/téléphone + même SHA-256 + même titre non supprimé)
+    from chat_grow.database import get_sqlite_conn
+    conn_chk = None
+    try:
+        conn_chk = get_sqlite_conn()
+        _ensure_courriers_table(conn_chk)
+        row_dup = conn_chk.execute(
+            """
+            SELECT id, file_url, file_name, file_sha256, storage_bucket
+            FROM courriers_fiscaux_pme
+            WHERE phone = ? AND direction = 'TO_PME' AND file_sha256 = ? AND titre = ?
+              AND (deleted_at IS NULL OR deleted_at = '')
+            LIMIT 1
+            """,
+            (clean_p, sha256, clean_titre),
+        ).fetchone()
+        if row_dup:
+            dup_id = str(row_dup[0])
+            return {
+                "status": "ok",
+                "duplicate": True,
+                "courrier_id": dup_id,
+                "file_url": f"/api/pme/courriers/{dup_id}/telecharger",
+                "file_name": str(row_dup[2] or os.path.basename(filename or "document.pdf")),
+                "file_sha256": str(row_dup[3] or sha256),
+                "cloud_synced": str(row_dup[4] or "") == _COURRIER_BUCKET_NAME,
+                "sqlite_synced": True,
+                "notified": False,
+            }
+    except Exception:
+        pass
+    finally:
+        if conn_chk is not None:
+            try:
+                conn_chk.close()
+            except Exception:
+                pass
+
+    sp = get_supabase()
+    if sp:
+        try:
+            sp_dup = (
+                sp.table("courriers_fiscaux_pme")
+                .select("id,file_name,file_sha256,storage_bucket,deleted_at")
+                .eq("entreprise_id", ent_id)
+                .eq("direction", "TO_PME")
+                .eq("file_sha256", sha256)
+                .eq("titre", clean_titre)
+                .limit(1)
+                .execute()
+                .data
+                or []
+            )
+            if sp_dup and not sp_dup[0].get("deleted_at"):
+                dup_id = str(sp_dup[0]["id"])
+                return {
+                    "status": "ok",
+                    "duplicate": True,
+                    "courrier_id": dup_id,
+                    "file_url": f"/api/pme/courriers/{dup_id}/telecharger",
+                    "file_name": str(sp_dup[0].get("file_name") or os.path.basename(filename or "document.pdf")),
+                    "file_sha256": str(sp_dup[0].get("file_sha256") or sha256),
+                    "cloud_synced": str(sp_dup[0].get("storage_bucket") or "") == _COURRIER_BUCKET_NAME,
+                    "sqlite_synced": False,
+                    "notified": False,
+                }
+        except Exception:
+            pass
+
+    cid = str(courrier_id or f"cr_{uuid.uuid4().hex[:10]}").strip()
+    now_iso = datetime.utcnow().isoformat()
+    up = _store_courrier_private_bytes(
+        raw_bytes,
+        filename,
+        eff_mime,
+        sha256,
+        clean_p,
+        ent_id,
+        cid,
+    )
+    file_url = f"/api/pme/courriers/{cid}/telecharger"
+    file_name = up["file_name"]
+
+    sqlite_synced = False
+    conn = None
+    try:
+        conn = get_sqlite_conn()
+        _ensure_courriers_table(conn)
+        conn.execute(
+            """INSERT INTO courriers_fiscaux_pme
+            (id, phone, direction, titre, message, file_url, file_name, dossier_nom, periode, storage_bucket, storage_path, mime_type, file_size, file_sha256, created_at)
+            VALUES (?, ?, 'TO_PME', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                cid, clean_p, clean_titre, clean_msg,
+                file_url, file_name, clean_dossier, clean_periode,
+                up["storage_bucket"], up["storage_path"],
+                up["mime_type"], up["file_size"], up["file_sha256"], now_iso,
+            ),
+        )
+        conn.commit()
+        sqlite_synced = True
+    except Exception as exc_sql:
+        print(f"[COURRIER SQLITE ERR] op=courriers_fiscaux_pme.depot type={type(exc_sql).__name__}")
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    cloud_db_ok = False
+    if sp:
+        cloud_db_ok = _sync_supabase_record(
+            "courriers_fiscaux_pme.depot_pme",
+            lambda: sp.table("courriers_fiscaux_pme").upsert({
+                "id": cid,
+                "entreprise_id": ent_id,
+                "phone": clean_p,
+                "direction": "TO_PME",
+                "titre": clean_titre,
+                "message": clean_msg,
+                "file_url": file_url,
+                "file_name": file_name,
+                "dossier_nom": clean_dossier,
+                "periode": clean_periode,
+                "storage_bucket": up["storage_bucket"],
+                "storage_path": up["storage_path"],
+                "mime_type": up["mime_type"],
+                "file_size": up["file_size"],
+                "file_sha256": up["file_sha256"],
+                "created_at": now_iso,
+            }).execute(),
+        )
+
+    if not sqlite_synced and not cloud_db_ok:
+        if sp and up.get("storage_cloud_ok") and up.get("storage_path"):
+            try:
+                sp.storage.from_(_COURRIER_BUCKET_NAME).remove([up["storage_path"]])
+            except Exception as exc_rm:
+                print(f"[STORAGE CLEANUP ERR] op=courriers-prives.remove type={type(exc_rm).__name__}")
+        local_fb = _safe_join_private(_COURRIER_PRIVATE_DIR, *str(up.get("storage_path") or "").split("/"))
+        if os.path.isfile(local_fb):
+            try:
+                os.remove(local_fb)
+            except OSError:
+                pass
+        raise HTTPException(status_code=503, detail="Échec d'enregistrement du courrier.")
+
+    cloud_synced = bool(up["storage_cloud_ok"] and cloud_db_ok)
+    notified = False
+    if notifier:
+        try:
+            from chat_grow.notifications_push import enregistrer_notification_locale
+            notif_saved = enregistrer_notification_locale(
+                clean_phone=clean_p,
+                notif={
+                    "id": f"notif_cr_{cid}",
+                    "category": "COURRIERS",
+                    "severity": "INFO",
+                    "title": f"Nouveau document : {clean_titre[:80]}",
+                    "body": clean_msg[:180] or "Un nouveau document est disponible dans votre rubrique Courriers.",
+                    "meta": {"courrier_id": cid, "file_url": file_url},
+                },
+                get_ob_fn=get_onboarding_state,
+                update_ob_fn=update_onboarding_state,
+                dedup_key=f"courrier_depot_{cid}_{sha256[:12]}",
+            )
+            notified = bool(notif_saved)
+        except Exception as exc_n:
+            print(f"[COURRIER NOTIF ERR] type={type(exc_n).__name__}")
+
+    return {
+        "status": "ok" if cloud_synced else "partial_local_only",
+        "duplicate": False,
+        "courrier_id": cid,
+        "file_url": file_url,
+        "file_name": file_name,
+        "file_sha256": up["file_sha256"],
+        "cloud_synced": cloud_synced,
+        "sqlite_synced": sqlite_synced,
+        "notified": notified,
+    }
+
+
 def _format_courrier_item_for_viewer(row: Dict[str, Any], viewer: str = "pme") -> Dict[str, Any]:
     d = dict(row)
     has_file = bool(d.get("storage_path") or d.get("file_url"))
@@ -13038,6 +13289,11 @@ def _read_courrier_file_bytes(row: Dict[str, Any]) -> tuple:
 
     if raw_bytes is None:
         raise HTTPException(status_code=404, detail="Document introuvable.")
+    expected_sha = str(row.get("file_sha256") or "").strip().lower()
+    if expected_sha:
+        actual_sha = hashlib.sha256(raw_bytes).hexdigest()
+        if actual_sha != expected_sha:
+            raise HTTPException(status_code=500, detail="Intégrité SHA-256 du courrier invalide.")
     return raw_bytes, mime_type, file_name
 
 

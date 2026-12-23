@@ -377,8 +377,19 @@ def creer_archive_annuelle_zip(entreprise_id: str, annee: Optional[int] = None) 
             lib = re.sub(r"[^\w\-_]", "_", str(tx.get("libelle") or "Piece"))[:30]
 
             piece_written = False
-            # Si c'est un fichier stocké localement
-            if j_url and "/static/uploads/preuves/" in j_url:
+            if j_url and "/api/pieces/" in j_url:
+                from chat_grow.main import _read_private_piece_by_url_for_entreprise
+                ent_export_id = str(target_ent.get("id") or "").strip()
+                p_bytes, mime_p, fname_p = _read_private_piece_by_url_for_entreprise(j_url, ent_export_id)
+                ext = os.path.splitext(fname_p)[1].lower()
+                if not ext:
+                    ext = ".pdf" if "pdf" in (mime_p or "").lower() else (".png" if "png" in (mime_p or "").lower() else (".webp" if "webp" in (mime_p or "").lower() else ".jpg"))
+                archive_path = f"02_PIECES_COMPTABLES/{date_op}/{idx:04d}_{tx_id}_{lib}{ext}"
+                zf.writestr(archive_path, p_bytes)
+                fichiers_a_sceller[archive_path] = calculer_sha256_bytes(p_bytes)
+                piece_written = True
+            # Si c'est un fichier stocké localement (LEGACY_PUBLIC)
+            elif j_url and "/static/uploads/preuves/" in j_url:
                 local_file = os.path.basename(j_url)
                 local_full_path = os.path.join(PREUVES_DIR, local_file)
                 if os.path.exists(local_full_path):

@@ -329,11 +329,21 @@ def generer_pdf_dossier_assureur(
     return out_path
 
 
-def _charger_image_bytes(url_or_path: str) -> Optional[bytes]:
-    """Charge les octets d'une image depuis le disque local (/static/...) ou via HTTP(S)."""
+def _charger_image_bytes(url_or_path: str, entreprise_id: str = "") -> Optional[bytes]:
+    """Charge les octets d'une image depuis une pièce privée, le disque local (/static/...) ou via HTTP(S)."""
     src = str(url_or_path or "").strip()
     if not src:
         return None
+    if "/api/pieces/" in src:
+        ent_id = str(entreprise_id or "").strip()
+        if not ent_id:
+            return None
+        try:
+            from chat_grow.main import _read_private_piece_by_url_for_entreprise
+            raw_b, _, _ = _read_private_piece_by_url_for_entreprise(src, ent_id)
+            return raw_b
+        except Exception:
+            return None
     base_dir = os.path.dirname(os.path.abspath(__file__))
     if "/static/" in src:
         rel = src.split("/static/", 1)[1].split("?")[0].lstrip("/\\")
@@ -498,7 +508,8 @@ td.amt {{ text-align: right; font-weight: bold; white-space: nowrap; }}
         mnt_v = int(round(float(it.get("montant_fcfa") or 0)))
         url_f = str(it.get("url_fichier") or "").strip()
         rows_rl.append([f"#{idx}", d_s, cpt, lib[:36], canal, f"{_fmt_dot(mnt_v)} F"])
-        if url_f and not url_f.lower().split("?")[0].endswith(".pdf"):
+        is_pdf_it = bool(it.get("is_pdf")) or ("pdf" in str(it.get("mime_type") or "").lower()) or ("pdf" in str(it.get("type_preuve") or "").lower()) or url_f.lower().split("?")[0].endswith(".pdf")
+        if url_f and not is_pdf_it:
             photos_rl.append((idx, it))
 
     if len(rows_rl) == 1:
@@ -522,9 +533,13 @@ td.amt {{ text-align: right; font-weight: bold; white-space: nowrap; }}
     if photos_rl:
         story.append(Spacer(1, 10))
         story.append(Paragraph("2. Annexe Visuelle des Reçus & Factures Justificatives", st_h2))
+        ent_pme_id = str(pme.get("id") or "").strip()
         for idx, item in photos_rl[:20]:
             try:
-                raw_b = _charger_image_bytes(item.get("url_fichier") or "")
+                raw_b = _charger_image_bytes(
+                    item.get("url_fichier") or "",
+                    entreprise_id=ent_pme_id or str(item.get("entreprise_id") or ""),
+                )
                 if not raw_b:
                     continue
                 rl_img = RLImage(io.BytesIO(raw_b))
