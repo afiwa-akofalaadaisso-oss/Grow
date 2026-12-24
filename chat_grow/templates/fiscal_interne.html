@@ -55,12 +55,36 @@
                 <p class="text-[11px] text-[#5f5b5d]">Collectez • Contrôlez • Préparez en toute conformité</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <select id="selEntreprise" onchange="chargerDossier()" class="px-3 py-2 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10] text-xs font-bold min-w-[230px]"></select>
-                <select id="selAnnee" onchange="chargerDossier()" class="px-3 py-2 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10] text-xs font-bold">
+                <select id="selEntreprise" onchange="chargerDossier()" class="hidden"></select>
+                <div class="relative" id="wrapEntDropdown">
+                    <button type="button" id="btnEntDropdown" onclick="toggleFiscalDropdown('menuEntDropdown')"
+                        class="px-3.5 py-2 rounded-xl bg-[#faf8f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#18181b] text-xs font-semibold min-w-[230px] flex items-center justify-between gap-2 cursor-pointer transition">
+                        <span id="lblEntDropdown" class="truncate">Choisir une entreprise</span>
+                        <span class="text-[10px] text-[#5f5b5d]">&#9662;</span>
+                    </button>
+                    <div id="menuEntDropdown" class="hidden absolute right-0 mt-1.5 w-72 bg-white rounded-xl border border-[#e5e7eb] shadow-lg z-50 p-1.5 space-y-1">
+                        <input id="searchEntDropdown" type="text" oninput="renderEntDropdownItems()" placeholder="Rechercher une PME..."
+                            class="w-full px-2.5 py-1.5 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] text-xs text-[#18181b] focus:outline-none focus:border-[#2b1b0e]">
+                        <div id="listEntDropdown" class="max-h-60 overflow-y-auto space-y-0.5 text-xs"></div>
+                    </div>
+                </div>
+                <select id="selAnnee" onchange="chargerDossier()" class="hidden">
                     <option value="2026">Exercice 2026</option>
                     <option value="2025">Exercice 2025</option>
                     <option value="2024">Exercice 2024</option>
                 </select>
+                <div class="relative" id="wrapAnneeDropdown">
+                    <button type="button" id="btnAnneeDropdown" onclick="toggleFiscalDropdown('menuAnneeDropdown')"
+                        class="px-3.5 py-2 rounded-xl bg-[#faf8f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#18181b] text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition">
+                        <span id="lblAnneeDropdown">Exercice 2026</span>
+                        <span class="text-[10px] text-[#5f5b5d]">&#9662;</span>
+                    </button>
+                    <div id="menuAnneeDropdown" class="hidden absolute right-0 mt-1.5 w-40 bg-white rounded-xl border border-[#e5e7eb] shadow-lg z-50 p-1.5 space-y-0.5 text-xs">
+                        <button type="button" onclick="selectAnneeDropdown('2026')" data-yr="2026" class="yr-opt w-full text-left px-3 py-1.5 rounded-lg bg-[#2b1b0e] text-white font-semibold cursor-pointer">Exercice 2026</button>
+                        <button type="button" onclick="selectAnneeDropdown('2025')" data-yr="2025" class="yr-opt w-full text-left px-3 py-1.5 rounded-lg text-[#18181b] hover:bg-[#f8f7f5] font-medium cursor-pointer">Exercice 2025</button>
+                        <button type="button" onclick="selectAnneeDropdown('2024')" data-yr="2024" class="yr-opt w-full text-left px-3 py-1.5 rounded-lg text-[#18181b] hover:bg-[#f8f7f5] font-medium cursor-pointer">Exercice 2024</button>
+                    </div>
+                </div>
                 <button type="button" id="btnNotifBell" onclick="ouvrirCourriersDepuisCloche()" title="Messages reçus des PME" class="relative px-3 py-2 rounded-xl bg-[#faf8f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#2b1b0e] text-xs font-bold cursor-pointer transition flex items-center gap-1.5">
                     <i class="fa-regular fa-bell text-sm"></i>
                     <span id="notifBellCount" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-[#2b1b0e] text-white text-[10px] font-black inline-flex items-center justify-center">0</span>
@@ -343,6 +367,66 @@
             if (name === 'collecte') { chargerCourriersAdmin(); }
         }
 
+        function toggleFiscalDropdown(menuId) {
+            ['menuEntDropdown', 'menuAnneeDropdown'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                if (id === menuId) el.classList.toggle('hidden');
+                else el.classList.add('hidden');
+            });
+            if (menuId === 'menuEntDropdown') {
+                const m = document.getElementById('menuEntDropdown');
+                if (m && !m.classList.contains('hidden')) {
+                    const inp = document.getElementById('searchEntDropdown');
+                    if (inp) { inp.value = ''; renderEntDropdownItems(); inp.focus(); }
+                }
+            }
+        }
+        document.addEventListener('click', (ev) => {
+            const w1 = document.getElementById('wrapEntDropdown');
+            const w2 = document.getElementById('wrapAnneeDropdown');
+            if (w1 && !w1.contains(ev.target)) document.getElementById('menuEntDropdown')?.classList.add('hidden');
+            if (w2 && !w2.contains(ev.target)) document.getElementById('menuAnneeDropdown')?.classList.add('hidden');
+        });
+        function renderEntDropdownItems() {
+            const box = document.getElementById('listEntDropdown');
+            const sel = document.getElementById('selEntreprise');
+            if (!box || !sel) return;
+            const q = String(document.getElementById('searchEntDropdown')?.value || '').trim().toLowerCase();
+            const curVal = sel.value || '';
+            const opts = [{ phone: '', label: 'Toutes les entreprises' }].concat(
+                (_allEntreprises || []).map(e => ({
+                    phone: String(e.phone || ''),
+                    label: `${e.nom_entreprise || e.phone}${e.ninea ? ' (' + e.ninea + ')' : ''}`,
+                }))
+            ).filter(o => !q || o.label.toLowerCase().includes(q));
+            box.innerHTML = opts.map(o => {
+                const active = o.phone === curVal;
+                return `<button type="button" data-ph="${escHtml(o.phone)}" data-lbl="${escHtml(o.label)}" onclick="selectEntDropdown(this.dataset.ph, this.dataset.lbl)" class="w-full text-left px-3 py-1.5 rounded-lg truncate cursor-pointer transition ${active ? 'bg-[#2b1b0e] text-white font-semibold' : 'text-[#18181b] hover:bg-[#f8f7f5] font-medium'}">${escHtml(o.label)}</button>`;
+            }).join('') || '<div class="px-3 py-2 text-[#5f5b5d]">Aucun résultat</div>';
+        }
+        function selectEntDropdown(ph, lbl) {
+            const sel = document.getElementById('selEntreprise');
+            const lEl = document.getElementById('lblEntDropdown');
+            if (sel) sel.value = ph || '';
+            if (lEl) lEl.textContent = ph ? lbl : 'Choisir une entreprise';
+            document.getElementById('menuEntDropdown')?.classList.add('hidden');
+            renderEntDropdownItems();
+            chargerDossier();
+        }
+        function selectAnneeDropdown(yr) {
+            const sel = document.getElementById('selAnnee');
+            const lEl = document.getElementById('lblAnneeDropdown');
+            if (sel) sel.value = yr;
+            if (lEl) lEl.textContent = 'Exercice ' + yr;
+            document.querySelectorAll('.yr-opt').forEach(b => {
+                const active = b.dataset.yr === String(yr);
+                b.className = 'yr-opt w-full text-left px-3 py-1.5 rounded-lg cursor-pointer ' + (active ? 'bg-[#2b1b0e] text-white font-semibold' : 'text-[#18181b] hover:bg-[#f8f7f5] font-medium');
+            });
+            document.getElementById('menuAnneeDropdown')?.classList.add('hidden');
+            chargerDossier();
+        }
+
         async function initEntreprises() {
             const yr = document.getElementById('selAnnee').value;
             const r = await fetch(`/api/admin/dossier-fiscal?annee=${yr}`);
@@ -352,6 +436,7 @@
             const sel = document.getElementById('selEntreprise');
             sel.innerHTML = '<option value="">-- Choisir une entreprise --</option>' +
                 _allEntreprises.map(e => `<option value="${escHtml(e.phone)}">${escHtml(e.nom_entreprise)} ${e.ninea ? '(' + escHtml(e.ninea) + ')' : ''}</option>`).join('');
+            renderEntDropdownItems();
             renderBatchPmes();
         }
 
@@ -646,6 +731,48 @@
             showTab('collecte');
         }
 
+        let _courrierOpenState = { unread: true, read: false };
+        let _courrierExpandedKeys = new Set();
+
+        function _courrierKey(it) {
+            return String((it && it.id) || (((it && it.phone) || '') + '|' + ((it && it.created_at) || '') + '|' + ((it && it.titre) || '')));
+        }
+        function markSingleCourrierRead(key) {
+            if (!key) return;
+            const seen = getSeenCourrierIds();
+            seen.add(key);
+            try { localStorage.setItem('ae_fiscal_seen_courrier_ids', JSON.stringify(Array.from(seen).slice(-500))); } catch (e) {}
+            rafraichirBadgeCourriers();
+        }
+        function toggleCourrierReadState(ev, key) {
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+            if (!key) return;
+            const seen = getSeenCourrierIds();
+            if (seen.has(key)) seen.delete(key);
+            else seen.add(key);
+            try { localStorage.setItem('ae_fiscal_seen_courrier_ids', JSON.stringify(Array.from(seen).slice(-500))); } catch (e) {}
+            rafraichirBadgeCourriers();
+            chargerCourriersAdmin();
+        }
+        function toggleCourrierGroup(grp) {
+            _courrierOpenState[grp] = !_courrierOpenState[grp];
+            const listEl = document.getElementById('courrierGroupList-' + grp);
+            const arrowEl = document.getElementById('courrierGroupArrow-' + grp);
+            if (listEl) listEl.classList.toggle('hidden', !_courrierOpenState[grp]);
+            if (arrowEl) arrowEl.textContent = _courrierOpenState[grp] ? '▾' : '▸';
+        }
+        function toggleCourrierDetail(idx, key, wasUnread) {
+            const det = document.getElementById('courrierDetail-' + idx);
+            if (det) det.classList.toggle('hidden');
+            if (_courrierExpandedKeys.has(key)) _courrierExpandedKeys.delete(key);
+            else _courrierExpandedKeys.add(key);
+            if (wasUnread) {
+                markSingleCourrierRead(key);
+                const badge = document.getElementById('courrierUnreadTag-' + idx);
+                if (badge) badge.textContent = 'Lu';
+            }
+        }
+
         async function chargerCourriersAdmin() {
             const ph = document.getElementById('selEntreprise').value, box = document.getElementById('courriersListAdmin');
             if (!box) return;
@@ -655,18 +782,74 @@
                 if (!r.ok) { box.innerHTML = '<div class="text-red-600 py-4 text-center">Erreur chargement courriers (' + r.status + ').</div>'; return; }
                 const d = await r.json();
                 const items = d.items || [];
-                markCourriersSeen(items);
+                const seen = getSeenCourrierIds();
                 const entByPhone = {};
                 (_allEntreprises || []).forEach(e => { if (e.phone) entByPhone[String(e.phone).replace(/\D/g, '')] = e.nom_entreprise || e.phone; });
-                box.innerHTML = items.map(it => {
+
+                const unreadItems = [];
+                const readItems = [];
+                items.forEach((it, idx) => {
+                    const key = _courrierKey(it);
+                    const isUnread = it.direction !== 'TO_PME' && key && !seen.has(key);
+                    const entry = { it, idx, key, isUnread };
+                    if (isUnread) unreadItems.push(entry);
+                    else readItems.push(entry);
+                });
+
+                const renderCard = ({ it, idx, key, isUnread }) => {
                     const isOut = it.direction === 'TO_PME';
                     const safeUrl = (it.file_url && String(it.file_url).startsWith('/')) ? escHtml(it.file_url) : '';
                     const itPh = String(it.phone || '').replace(/\D/g, '');
-                    const pmeLbl = !ph && itPh ? `<span class="inline-block px-2 py-0.5 rounded bg-[#f3f0ec] text-[#2b1b0e] text-[10px] font-bold mr-1.5">${escHtml(entByPhone[itPh] || itPh)}</span>` : '';
-                    const cardCls = isOut ? 'border-[#e5e7eb] bg-white' : 'border-[#d6d3d1] border-l-4 border-l-[#2b1b0e] bg-[#faf8f5]';
+                    const pmeName = entByPhone[itPh] || itPh;
+                    const pmeLbl = !ph && itPh ? `<span class="inline-block px-2 py-0.5 rounded bg-[#f3f0ec] text-[#2b1b0e] text-[10px] font-bold mr-1.5">${escHtml(pmeName)}</span>` : '';
+                    const cardCls = isUnread ? 'border-[#d6d3d1] border-l-4 border-l-[#2b1b0e] bg-[#faf8f5]' : 'border-[#e5e7eb] bg-white';
                     const dirLbl = isOut ? '<span class="text-[#5f5b5d] font-semibold">Envoyé à la PME</span>' : '<span class="text-[#2b1b0e] font-bold">Reçu de la PME</span>';
-                    return `<div class="p-3 rounded-xl border ${cardCls} flex items-start justify-between gap-2"><div class="min-w-0"><div class="font-bold text-[#110f10]">${pmeLbl}${dirLbl} • ${escHtml(it.titre)}</div><div class="text-[11px] text-[#5f5b5d] mt-0.5 whitespace-pre-wrap break-words">${escHtml(it.message || '')} <span class="opacity-70">(${escHtml((it.created_at || '').slice(0, 10))})</span></div></div>${safeUrl ? `<a href="${safeUrl}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[10.5px] font-bold shrink-0">Ouvrir</a>` : ''}</div>`;
-                }).join('') || '<div class="text-[#5f5b5d] py-4 text-center">Aucun courrier.</div>';
+                    const fullMsg = String(it.message || '');
+                    const preview = fullMsg.length > 90 ? fullMsg.slice(0, 90) + '...' : fullMsg;
+                    const isExpanded = _courrierExpandedKeys.has(key);
+                    const dateShort = escHtml((it.created_at || '').slice(0, 10));
+                    const dateFull = escHtml(String(it.created_at || '').slice(0, 16).replace('T', ' '));
+                    return `<div class="rounded-xl border ${cardCls} transition">
+                        <div onclick="toggleCourrierDetail(${idx}, '${escHtml(key)}', ${isUnread ? 'true' : 'false'})" class="p-3 flex items-start justify-between gap-2 cursor-pointer hover:bg-[#f8f7f5]/70 rounded-xl">
+                            <div class="min-w-0 flex-1">
+                                <div class="font-bold text-[#110f10] flex items-center flex-wrap gap-1">
+                                    <span>${pmeLbl}${dirLbl} • ${escHtml(it.titre)}</span>
+                                    ${!isOut ? `<button type="button" id="courrierUnreadTag-${idx}" onclick="toggleCourrierReadState(event, '${escHtml(key)}')" title="Cliquer pour basculer Lu / Non lu" class="text-[10px] font-semibold px-2 py-0.5 rounded cursor-pointer transition ${isUnread ? 'bg-[#2b1b0e] text-white' : 'bg-[#f3f0ec] hover:bg-[#e7e2dc] text-[#5f5b5d]'}">${isUnread ? 'Non lu' : 'Lu'}</button>` : '<span class="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#f3f0ec] text-[#5f5b5d]">Envoyé</span>'}
+                                </div>
+                                <div class="text-[11px] text-[#5f5b5d] mt-0.5 truncate">${escHtml(preview || 'Aucun message')} <span class="opacity-70">(${dateShort})</span></div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0" onclick="event.stopPropagation()">
+                                ${safeUrl ? `<a href="${safeUrl}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[10.5px] font-bold">Ouvrir</a>` : ''}
+                            </div>
+                        </div>
+                        <div id="courrierDetail-${idx}" class="${isExpanded ? '' : 'hidden'} px-3 pb-3 pt-2 border-t border-[#e5e7eb] text-[11px] text-[#18181b] space-y-1.5 bg-[#faf8f5]/50 rounded-b-xl">
+                            <div class="flex flex-wrap gap-3 text-[10.5px] text-[#5f5b5d]">
+                                <span><strong>Date :</strong> ${dateFull || '-'}</span>
+                                ${pmeName ? `<span><strong>Entreprise :</strong> ${escHtml(pmeName)}</span>` : ''}
+                                ${it.file_name ? `<span><strong>Fichier :</strong> ${escHtml(it.file_name)}</span>` : ''}
+                            </div>
+                            <div class="whitespace-pre-wrap break-words leading-relaxed">${escHtml(fullMsg || 'Aucun texte d’accompagnement.')}</div>
+                        </div>
+                    </div>`;
+                };
+
+                const renderSection = (grp, label, list) => {
+                    const isOpen = Boolean(_courrierOpenState[grp]);
+                    return `<div class="rounded-xl border border-[#e5e7eb] bg-[#faf8f5]/40 overflow-hidden">
+                        <button type="button" onclick="toggleCourrierGroup('${grp}')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-[#18181b] bg-white hover:bg-[#f8f7f5] cursor-pointer">
+                            <span><span id="courrierGroupArrow-${grp}" class="inline-block w-4 text-[#2b1b0e]">${isOpen ? '▾' : '▸'}</span> ${escHtml(label)} (${list.length})</span>
+                            <span class="text-[10.5px] font-normal text-[#5f5b5d]">Cliquer pour afficher / masquer</span>
+                        </button>
+                        <div id="courrierGroupList-${grp}" class="${isOpen ? '' : 'hidden'} p-2.5 space-y-2 border-t border-[#e5e7eb]">
+                            ${list.length ? list.map(renderCard).join('') : '<div class="text-[#5f5b5d] py-3 text-center text-[11px]">Aucun message dans cette catégorie.</div>'}
+                        </div>
+                    </div>`;
+                };
+
+                if (!unreadItems.length && _courrierOpenState.read === false) _courrierOpenState.read = true;
+                box.innerHTML = items.length
+                    ? (renderSection('unread', 'Non lus', unreadItems) + renderSection('read', 'Déjà lus', readItems))
+                    : '<div class="text-[#5f5b5d] py-4 text-center">Aucun courrier.</div>';
             } catch (e) {
                 box.innerHTML = '<div class="text-red-600 py-4 text-center">Erreur réseau lors du chargement des courriers.</div>';
             }
