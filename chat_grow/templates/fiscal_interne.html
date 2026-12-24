@@ -7,46 +7,47 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
-        body { font-family: system-ui, -apple-system, sans-serif; background: #faf8f5; color: #110f10; }
-        .espresso-side { background: linear-gradient(180deg, #2b1b0e 0%, #3d2612 60%, #432a14 100%); }
-        .espresso-head { background: #2b1b0e; }
-        .nav-item.active { background: #c2410c; color: #fff; font-weight: 800; }
+        body { font-family: system-ui, -apple-system, sans-serif; background: #f8f7f5; color: #18181b; }
+        * { scrollbar-width: none; -ms-overflow-style: none; }
+        *::-webkit-scrollbar { display: none; width: 0; height: 0; }
+        .espresso-side { background: #2b1b0e; }
+        .nav-item.active { background: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 700; }
         @media print { .no-print { display: none !important; } body { background: #fff; } }
     </style>
 </head>
-<body class="min-h-screen flex">
+<body class="h-screen overflow-hidden flex">
     <!-- BARRE LATÉRALE ESPRESSO GROWTH (9 MODULES + RÉFÉRENTIEL) -->
     <aside class="w-56 espresso-side text-white flex flex-col shrink-0 no-print">
         <div class="p-3.5 border-b border-white/10 flex items-center gap-2.5">
             <span class="w-9 h-9 rounded-xl bg-white text-[#c2410c] font-black flex items-center justify-center text-base shadow">G</span>
             <div>
-                <div class="font-black text-sm tracking-tight">GROWTH</div>
-                <div class="text-[10px] text-white/75 leading-tight">Conformité fiscale &amp; comptable</div>
+                <div class="font-bold text-sm tracking-tight">GROWTH</div>
+                <div class="text-[11px] text-white/65 mt-0.5">Espace fiscal interne</div>
             </div>
         </div>
-        <nav class="p-3 space-y-1 text-xs flex-1 overflow-y-auto">
-            <button type="button" onclick="showTab('dashboard')" data-tab="dashboard" class="nav-item active w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-house w-4"></i> Tableau de bord</button>
-            <button type="button" onclick="showTab('entreprises')" data-tab="entreprises" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-building w-4"></i> 01. Entreprises</button>
-            <button type="button" onclick="showTab('exercices')" data-tab="exercices" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-calendar-days w-4"></i> 02. Exercices</button>
-            <button type="button" onclick="showTab('collecte')" data-tab="collecte" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-cloud-arrow-up w-4"></i> 03. Collecte</button>
-            <button type="button" onclick="showTab('traitement')" data-tab="traitement" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-diagram-project w-4"></i> 04. Traitement</button>
-            <button type="button" onclick="showTab('controles')" data-tab="controles" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-shield-check w-4"></i> 05. Contrôles</button>
-            <button type="button" onclick="showTab('moteur')" data-tab="moteur" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-calculator w-4"></i> 06. Moteur fiscal</button>
-            <button type="button" onclick="showTab('validation')" data-tab="validation" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-user-check w-4"></i> 07. Validation</button>
-            <button type="button" onclick="showTab('dossiers')" data-tab="dossiers" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-folder-open w-4"></i> 08. Dossiers DGID</button>
-            <button type="button" onclick="showTab('historique')" data-tab="historique" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left hover:bg-white/10 cursor-pointer"><i class="fa-solid fa-clock-rotate-left w-4"></i> 09. Historique</button>
-            <div class="pt-2 mt-2 border-t border-white/15">
-                <button type="button" onclick="showTab('referentiel')" data-tab="referentiel" class="nav-item w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left bg-white/5 hover:bg-white/15 cursor-pointer text-amber-200"><i class="fa-solid fa-scale-balanced w-4"></i> Référentiel réglementaire</button>
+        <nav class="p-2.5 space-y-0.5 text-xs flex-1 overflow-y-auto">
+            <button type="button" onclick="showTab('dashboard')" data-tab="dashboard" class="nav-item active w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">Tableau de bord</button>
+            <button type="button" onclick="showTab('entreprises')" data-tab="entreprises" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">01. Entreprises</button>
+            <button type="button" onclick="showTab('exercices')" data-tab="exercices" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">02. Exercices</button>
+            <button type="button" onclick="showTab('collecte')" data-tab="collecte" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">03. Collecte</button>
+            <button type="button" onclick="showTab('traitement')" data-tab="traitement" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">04. Traitement</button>
+            <button type="button" onclick="showTab('controles')" data-tab="controles" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">05. Contrôles</button>
+            <button type="button" onclick="showTab('moteur')" data-tab="moteur" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">06. Moteur fiscal</button>
+            <button type="button" onclick="showTab('validation')" data-tab="validation" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">07. Validation</button>
+            <button type="button" onclick="showTab('dossiers')" data-tab="dossiers" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">08. Dossiers DGID</button>
+            <button type="button" onclick="showTab('historique')" data-tab="historique" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">09. Historique</button>
+            <div class="pt-2 mt-2 border-t border-white/10">
+                <button type="button" onclick="showTab('referentiel')" data-tab="referentiel" class="nav-item w-full px-3 py-2 rounded-lg text-left text-white/80 hover:bg-white/10 cursor-pointer">Référentiel réglementaire</button>
             </div>
         </nav>
-        <div class="p-3 m-3 rounded-2xl bg-white/10 text-[11px] text-white/90 text-center">
-            <div class="font-bold">AUTOENGINE • Growth PME</div>
-            <div class="text-[10px] text-white/70 mt-0.5">Traçable • Auditables • SYSCOHADA &amp; CGI</div>
+        <div class="p-3 m-3 rounded-lg bg-white/5 text-[10.5px] text-white/70">
+            <div class="font-semibold text-white/90">AUTOENGINE</div>
+            <div class="mt-0.5">SYSCOHADA &amp; CGI Sénégal</div>
         </div>
     </aside>
 
     <!-- CONTENU PRINCIPAL -->
-    <div class="flex-1 flex flex-col min-w-0">
+    <div class="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <!-- EN-TÊTE -->
         <header class="bg-white border-b border-[#e5e7eb] px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 no-print">
             <div>
@@ -60,80 +61,80 @@
                     <option value="2025">Exercice 2025</option>
                     <option value="2024">Exercice 2024</option>
                 </select>
+                <button type="button" id="btnNotifBell" onclick="ouvrirCourriersDepuisCloche()" title="Messages reçus des PME" class="relative px-3 py-2 rounded-xl bg-[#faf8f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#2b1b0e] text-xs font-bold cursor-pointer transition flex items-center gap-1.5">
+                    <i class="fa-regular fa-bell text-sm"></i>
+                    <span id="notifBellCount" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-[#2b1b0e] text-white text-[10px] font-black inline-flex items-center justify-center">0</span>
+                </button>
             </div>
         </header>
 
         <main class="p-4 space-y-3.5 flex-1 overflow-y-auto">
             <!-- TAB 0: TABLEAU DE BORD COMPACT -->
-            <div id="tab-dashboard" class="tab-pane space-y-3.5">
-                <!-- Parcours fiscal CGU sur 1 ligne fine -->
-                <section class="bg-white rounded-xl border border-[#e5e7eb] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <span class="font-black text-[#110f10]"><i class="fa-solid fa-bolt text-[#c2410c] mr-1"></i> Parcours CGU :</span>
-                    <div class="flex flex-wrap items-center gap-1.5 font-semibold text-[#5f5b5d]">
-                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">1. Entreprise</span> &rarr;
-                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">2. Collecte</span> &rarr;
-                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">3. Contrôles</span> &rarr;
-                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">4. Calculs</span> &rarr;
-                        <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[#110f10]">5. Validation</span> &rarr;
-                        <span class="px-2 py-0.5 rounded bg-[#c2410c] text-white font-bold">6. Dossier DGID</span>
+            <div id="tab-dashboard" class="tab-pane space-y-4">
+                <section class="bg-white rounded-xl border border-[#e5e7eb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span class="font-semibold text-[#5f5b5d]">Parcours fiscal</span>
+                    <div class="flex flex-wrap items-center gap-2 text-[11px] text-[#5f5b5d]">
+                        <span>1. Entreprise</span> &rsaquo;
+                        <span>2. Collecte</span> &rsaquo;
+                        <span>3. Contrôles</span> &rsaquo;
+                        <span>4. Calculs</span> &rsaquo;
+                        <span>5. Validation</span> &rsaquo;
+                        <span class="font-semibold text-[#18181b]">6. Dossier DGID</span>
                     </div>
                 </section>
 
-                <!-- 3 Cartes centrales compactes -->
-                <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-                    <section class="bg-white rounded-xl border border-[#e5e7eb] overflow-hidden">
-                        <div class="espresso-head text-white px-3.5 py-2 text-[11.5px] font-extrabold flex items-center justify-between">
-                            <span><i class="fa-solid fa-building mr-1.5"></i> Entreprise</span>
-                            <span id="dashValBadge" class="px-2 py-0.5 rounded-full bg-white/15 text-[10px]">PROPOSÉ</span>
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <section class="bg-white rounded-xl border border-[#e5e7eb] p-4 flex flex-col justify-between gap-2">
+                        <div class="flex items-center justify-between border-b border-[#f1f5f9] pb-2">
+                            <span class="text-xs font-semibold text-[#5f5b5d]">Entreprise</span>
+                            <span id="dashValBadge" class="text-[11px] font-semibold text-[#2b1b0e]">PROPOSÉ</span>
                         </div>
-                        <div class="p-3.5 text-xs space-y-1">
-                            <div class="text-sm font-black text-[#110f10]" id="dashEntNom">Sélectionnez une PME</div>
-                            <div class="text-[11px]"><strong>NINEA :</strong> <span id="dashNinea">—</span> • <strong>RCCM :</strong> <span id="dashRccm">—</span></div>
-                            <div class="text-[11px]"><strong>Régime :</strong> <span id="dashRegime" class="px-1.5 py-0.5 rounded bg-[#fff7ed] text-[#c2410c] font-bold">—</span></div>
-                            <div class="text-[11px]"><strong>Centre :</strong> <span id="dashCentre">—</span></div>
-                            <div class="text-[11px] truncate"><strong>Activité :</strong> <span id="dashActivite">—</span></div>
-                        </div>
-                    </section>
-
-                    <section class="bg-white rounded-xl border border-[#e5e7eb] overflow-hidden">
-                        <div class="espresso-head text-white px-3.5 py-2 text-[11.5px] font-extrabold">
-                            <i class="fa-solid fa-calendar-days mr-1.5"></i> Exercice (CGI art. 143)
-                        </div>
-                        <div class="p-3.5 text-xs space-y-2">
-                            <div class="p-2.5 rounded-lg bg-[#faf8f5] border border-[#e5e7eb]">
-                                <div class="text-[10px] font-bold text-[#5f5b5d] uppercase">Exercice comptable (CA)</div>
-                                <div class="font-black text-xs mt-0.5" id="dashExRef">2026 (01/01/2026 – 31/12/2026)</div>
-                            </div>
-                            <div class="p-2.5 rounded-lg bg-[#fff7ed] border border-[#fed7aa]">
-                                <div class="text-[10px] font-bold text-[#c2410c] uppercase">Année d'imposition (CGU)</div>
-                                <div class="font-black text-xs text-[#9a3412] mt-0.5" id="dashAnneeImp">2027 (Préparation Jan–Fév)</div>
-                            </div>
+                        <div class="text-xs space-y-1.5 pt-1">
+                            <div class="text-sm font-bold text-[#18181b]" id="dashEntNom">Sélectionnez une PME</div>
+                            <div class="text-[11.5px] text-[#5f5b5d]">NINEA : <span class="text-[#18181b] font-medium" id="dashNinea">—</span> • RCCM : <span class="text-[#18181b] font-medium" id="dashRccm">—</span></div>
+                            <div class="text-[11.5px] text-[#5f5b5d]">Régime : <span id="dashRegime" class="text-[#18181b] font-semibold">—</span></div>
+                            <div class="text-[11.5px] text-[#5f5b5d]">Centre : <span class="text-[#18181b]" id="dashCentre">—</span></div>
+                            <div class="text-[11.5px] text-[#5f5b5d] truncate">Activité : <span class="text-[#18181b]" id="dashActivite">—</span></div>
                         </div>
                     </section>
 
-                    <section class="bg-white rounded-xl border border-[#e5e7eb] p-3.5 flex flex-col justify-between gap-2.5">
+                    <section class="bg-white rounded-xl border border-[#e5e7eb] p-4 space-y-2.5">
+                        <div class="border-b border-[#f1f5f9] pb-2 text-xs font-semibold text-[#5f5b5d]">
+                            Exercice (CGI art. 143)
+                        </div>
+                        <div class="space-y-2 text-xs">
+                            <div class="p-2.5 rounded-lg bg-[#f8f7f5] border border-[#e5e7eb]">
+                                <div class="text-[10.5px] text-[#5f5b5d]">Exercice comptable (CA)</div>
+                                <div class="font-semibold text-xs text-[#18181b] mt-0.5" id="dashExRef">2026 (01/01/2026 – 31/12/2026)</div>
+                            </div>
+                            <div class="p-2.5 rounded-lg bg-[#f8f7f5] border border-[#e5e7eb]">
+                                <div class="text-[10.5px] text-[#5f5b5d]">Année d'imposition (CGU)</div>
+                                <div class="font-semibold text-xs text-[#18181b] mt-0.5" id="dashAnneeImp">2027 (Préparation Jan–Fév)</div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="bg-white rounded-xl border border-[#e5e7eb] p-4 flex flex-col justify-between gap-3">
                         <div>
-                            <div class="flex items-center gap-1.5 text-emerald-700 font-black text-sm">
-                                <i class="fa-solid fa-circle-check"></i> <span id="dashStatutTxt">Préparation en cours</span>
-                            </div>
+                            <div class="border-b border-[#f1f5f9] pb-2 text-xs font-semibold text-[#5f5b5d]">Statut du dossier</div>
+                            <div class="font-bold text-sm text-[#18181b] mt-2.5" id="dashStatutTxt">Préparation en cours</div>
                             <div class="text-[11px] text-[#5f5b5d] mt-0.5">Interne — non transmis à la DGID</div>
-                            <div class="mt-2 text-xs font-bold">Échéance : <span id="dashEcheance" class="text-[#c2410c] font-black">28 Février 2027</span></div>
+                            <div class="mt-2.5 text-xs text-[#5f5b5d]">Échéance : <span id="dashEcheance" class="text-[#18181b] font-semibold">28 Février 2027</span></div>
                         </div>
-                        <button type="button" onclick="showTab('dossiers')" class="w-full py-2 rounded-lg bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
-                            <i class="fa-solid fa-folder-open mr-1"></i> Dossiers DGID &amp; Envoi PME
+                        <button type="button" onclick="showTab('dossiers')" class="w-full py-2.5 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-xs font-semibold cursor-pointer">
+                            Dossiers DGID &amp; Envoi PME
                         </button>
                     </section>
                 </div>
 
-                <!-- Pied compact : Transmission DGID + Traçabilité sur 1 ligne -->
-                <section class="bg-white rounded-xl border border-[#e5e7eb] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <section class="bg-white rounded-xl border border-[#e5e7eb] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                     <div class="text-[#5f5b5d]">
-                        <strong class="text-[#110f10]">Portails DGID :</strong> Dépôt &amp; paiement sous responsabilité du contribuable
+                        <span class="font-semibold text-[#18181b]">Portails DGID :</span> dépôt et paiement sous responsabilité du contribuable
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <a href="https://sentax.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] font-bold hover:border-[#c2410c]">SENTAX &nearr;</a>
-                        <a href="https://sen-etafi.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] font-bold hover:border-[#c2410c]">SEN-ETAFI &nearr;</a>
-                        <span id="dashConformiteBadge" class="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">Traçabilité active</span>
+                        <a href="https://sentax.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#f8f7f5] border border-[#e5e7eb] font-semibold text-[#18181b] hover:border-[#2b1b0e]">SENTAX &nearr;</a>
+                        <a href="https://sen-etafi.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#f8f7f5] border border-[#e5e7eb] font-semibold text-[#18181b] hover:border-[#2b1b0e]">SEN-ETAFI &nearr;</a>
+                        <span id="dashConformiteBadge" class="text-[#5f5b5d] font-medium pl-1">Traçabilité active</span>
                     </div>
                 </section>
             </div>
@@ -143,15 +144,15 @@
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#f1f5f9] pb-3">
                         <div>
-                            <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 01 • Identification fiscale (CGU vs SMT séparés)</span>
+                            <span class="text-[10.5px] font-bold uppercase text-[#5f5b5d]">Module 01 • Identification fiscale (CGU vs SMT séparés)</span>
                             <h2 class="text-lg font-black">Fiche Entreprise &amp; Paramètres DGID</h2>
                         </div>
-                        <button type="button" onclick="sauverMetaFiscale()" class="px-4 py-2 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer">
-                            <i class="fa-solid fa-floppy-disk mr-1"></i> Enregistrer fiche fiscale
+                        <button type="button" onclick="sauverMetaFiscale()" class="px-4 py-2 rounded-xl bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-xs font-semibold cursor-pointer">
+                            Enregistrer fiche fiscale
                         </button>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">Entreprise &amp; NINEA</div><div class="font-black text-sm mt-0.5" id="aNom">-</div><div class="text-[11px] font-bold text-[#c2410c]" id="aNinea">-</div></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">Entreprise &amp; NINEA</div><div class="font-black text-sm mt-0.5" id="aNom">-</div><div class="text-[11px] font-bold text-[#5f5b5d]" id="aNinea">-</div></div>
                         <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Régime Fiscal</label><select id="fRegime" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"><option value="CGU">CGU (Contribution Globale Unique)</option><option value="REEL_SIMPLIFIE">Régime Réel Simplifié</option><option value="REEL_NORMAL">Régime Réel Normal</option></select></div>
                         <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Système Comptable</label><select id="fSysteme" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"><option value="SMT">SMT (AUDCIF art. 13/28)</option><option value="NORMAL">Système Normal SYSCOHADA</option></select></div>
                         <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><label class="text-[10px] font-bold text-[#5f5b5d] uppercase block">Centre Fiscal DGID</label><input id="fCentre" type="text" placeholder="Ex: CSF Dakar Plateau" class="mt-1 w-full bg-white border border-[#e5e7eb] rounded-lg px-2 py-1.5 font-bold"></div>
@@ -167,7 +168,7 @@
             <!-- TAB 2: EXERCICES -->
             <div id="tab-exercices" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
-                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 02 • Exercices &amp; Calendrier CGI</span>
+                    <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 02 • Exercices &amp; Calendrier CGI</span>
                     <h2 class="text-lg font-black">Échéances officielles (Exercice N &rarr; Imposition N+1)</h2>
                     <div id="dSentaxBox" class="space-y-2"></div>
                 </section>
@@ -175,28 +176,27 @@
 
             <!-- TAB 3: COLLECTE -->
             <div id="tab-collecte" class="tab-pane hidden space-y-4">
-                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
-                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 03 • Collecte &amp; Boîte Courriers PME</span>
-                    <h2 class="text-lg font-black">Pièces reçues de la PME &amp; Envoi direct</h2>
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-4 text-xs">
+                    <span class="text-[10.5px] font-bold uppercase tracking-wide text-[#5f5b5d]">Module 03 • Collecte &amp; Boîte Courriers PME</span>
+                    <h2 class="text-lg font-black text-[#110f10]">Pièces reçues de la PME &amp; Envoi direct</h2>
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         <form onsubmit="envoyerCourrierPme(event)" class="p-4 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-3">
                             <div class="font-extrabold text-sm text-[#110f10]">Envoyer un courrier / dossier à la PME</div>
-                            <input id="cTitre" type="text" required placeholder="Titre du document (ex: Avis CGU 2026, Quittance...)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 font-bold focus:outline-none focus:border-[#c2410c]">
-                            <textarea id="cMsg" rows="2" placeholder="Message d'accompagnement pour le dirigeant..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-[#c2410c]"></textarea>
-                            <label for="cFile" class="flex flex-col items-center justify-center gap-1.5 p-4 rounded-xl border-2 border-dashed border-[#d6d3d1] hover:border-[#c2410c] bg-white cursor-pointer transition text-center">
-                                <i class="fa-solid fa-cloud-arrow-up text-xl text-[#c2410c]"></i>
+                            <input id="cTitre" type="text" required placeholder="Titre du document (ex: Avis CGU 2026, Quittance...)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 font-semibold text-[#110f10] focus:outline-none focus:border-[#2b1b0e]">
+                            <textarea id="cMsg" rows="2" placeholder="Message d'accompagnement pour le dirigeant..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-[#110f10] focus:outline-none focus:border-[#2b1b0e]"></textarea>
+                            <label for="cFile" class="flex flex-col items-center justify-center gap-1 p-4 rounded-xl border border-dashed border-[#d6d3d1] hover:border-[#2b1b0e] bg-white cursor-pointer transition text-center">
                                 <span id="cFileLabel" class="text-xs font-bold text-[#110f10]">Cliquez pour joindre un fichier (PDF, Excel, Word, Image)</span>
                                 <span class="text-[10.5px] text-[#5f5b5d]">Taille maximale : 10 Mo</span>
-                                <input id="cFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="hidden" onchange="const f=this.files&&this.files[0]; document.getElementById('cFileLabel').textContent = f ? ('📎 ' + f.name + ' (' + Math.max(1, Math.round(f.size/1024)) + ' Ko)') : 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)';">
+                                <input id="cFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="hidden" onchange="const f=this.files&&this.files[0]; document.getElementById('cFileLabel').textContent = f ? (f.name + ' (' + Math.max(1, Math.round(f.size/1024)) + ' Ko)') : 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)';">
                             </label>
-                            <button type="submit" id="btnSendCourrier" class="w-full py-2.5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white font-extrabold cursor-pointer transition shadow-xs">
-                                <i class="fa-solid fa-paper-plane mr-1.5"></i> Envoyer sur Growth PME
+                            <button type="submit" id="btnSendCourrier" class="w-full py-2.5 rounded-xl bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-extrabold cursor-pointer transition">
+                                Envoyer sur Growth PME
                             </button>
                             <div id="cSendMsg" class="hidden font-bold text-emerald-700 text-center"></div>
                         </form>
                         <div class="space-y-2">
                             <div class="font-extrabold text-sm text-[#110f10]">Documents échangés avec la PME</div>
-                            <div id="courriersListAdmin" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+                            <div id="courriersListAdmin" class="space-y-2"></div>
                         </div>
                     </div>
                 </section>
@@ -205,7 +205,7 @@
             <!-- TAB 4: TRAITEMENT & TRAÇABILITÉ -->
             <div id="tab-traitement" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
-                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 04 • Traçabilité Opération par Opération</span>
+                    <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 04 • Traçabilité Opération par Opération</span>
                     <h2 class="text-lg font-black">Source &rarr; Pièce &rarr; Classification SYSCOHADA &rarr; Règle</h2>
                     <div class="overflow-x-auto border border-[#e5e7eb] rounded-xl max-h-[420px]">
                         <table class="w-full text-left text-[11px]">
@@ -219,7 +219,7 @@
             <!-- TAB 5: CONTRÔLES -->
             <div id="tab-controles" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
-                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 05 • Contrôles Déterministes &amp; Seuils AUDCIF art. 13</span>
+                    <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 05 • Contrôles Déterministes &amp; Seuils AUDCIF art. 13</span>
                     <h2 class="text-lg font-black">Éligibilité SMT, Doublons &amp; Pièces manquantes</h2>
                     <div id="controlesBox" class="space-y-2.5"></div>
                 </section>
@@ -229,11 +229,11 @@
             <div id="tab-moteur" class="tab-pane hidden space-y-4">
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3">
-                        <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 06A • Moteur CGU (CGI art. 143–145)</span>
+                        <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 06A • Moteur CGU (CGI art. 143–145)</span>
                         <div id="bCguGrid" class="grid grid-cols-2 gap-2.5 text-xs"></div>
                     </section>
                     <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3">
-                        <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 06B • Synthèse SMT &amp; SEN-ETAFI</span>
+                        <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 06B • Synthèse SMT &amp; SEN-ETAFI</span>
                         <div id="cSmtGrid" class="grid grid-cols-2 gap-2.5 text-xs"></div>
                     </section>
                 </div>
@@ -246,7 +246,7 @@
             <!-- TAB 7: VALIDATION HUMAINE -->
             <div id="tab-validation" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-4 text-xs max-w-2xl">
-                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 07 • Contrôle Humain &amp; Approbation</span>
+                    <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 07 • Contrôle Humain &amp; Approbation</span>
                     <h2 class="text-lg font-black">Statut de validation du dossier fiscal</h2>
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]" id="valCurrentInfo">Statut actuel : PROPOSÉ</div>
                     <form onsubmit="soumettreValidationDossier(event)" class="space-y-3">
@@ -257,7 +257,7 @@
                         </select>
                         <input id="valParInput" type="text" required placeholder="Nom du responsable / comptable" value="Responsable AUTOENGINE" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold">
                         <textarea id="valCommentInput" rows="2" placeholder="Observations de revue..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2"></textarea>
-                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#c2410c] text-white font-extrabold cursor-pointer">Enregistrer la validation (Journal immuable)</button>
+                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-semibold cursor-pointer">Enregistrer la validation (Journal immuable)</button>
                         <div id="valMsg" class="hidden font-bold text-emerald-700"></div>
                     </form>
                 </section>
@@ -268,14 +268,14 @@
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 shadow-xs space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#f1f5f9] pb-3">
                         <div>
-                            <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 08 • Dossiers DGID &amp; Envoi Groupé (1 à 1000+ PME)</span>
+                            <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 08 • Dossiers DGID &amp; Envoi Groupé (1 à 1000+ PME)</span>
                             <h2 class="text-lg font-black">Créer un dossier &amp; Générer / Envoyer les États Financiers PDF</h2>
                         </div>
                         <form onsubmit="creerDossierCampagne(event)" class="flex flex-wrap items-center gap-2 text-xs">
                             <input id="newDosNom" type="text" required placeholder="Nom du dossier (ex: Dossier fiscal CGU — Exercice 2026)" class="bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold min-w-[230px]">
                             <input id="newDosPeriode" type="text" required placeholder="Période (ex: 01/01/2026 - 31/12/2026)" class="bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold min-w-[180px]">
                             <input id="newDosAnnee" type="number" value="2026" min="2020" max="2035" class="bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-2.5 py-2 font-bold w-20">
-                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#2b1b0e] text-white font-extrabold cursor-pointer"><i class="fa-solid fa-folder-plus mr-1"></i> Créer un dossier</button>
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-semibold cursor-pointer">Créer un dossier</button>
                         </form>
                     </div>
                     <div id="dossiersExplorerGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs"></div>
@@ -286,13 +286,13 @@
                                 <input id="batchSearchPme" type="text" oninput="filtrerBatchPmes()" placeholder="Filtrer PME..." class="bg-white border border-[#e5e7eb] rounded-xl px-3 py-1.5 font-semibold">
                                 <button type="button" onclick="toggleSelectAllBatch(true)" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] font-bold cursor-pointer">Tout sélectionner</button>
                                 <button type="button" onclick="toggleSelectAllBatch(false)" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] font-bold cursor-pointer">Tout décocher</button>
-                                <span id="batchCountLbl" class="font-black text-[#c2410c]">0 sélectionnée(s)</span>
+                                <span id="batchCountLbl" class="font-black text-[#5f5b5d]">0 sélectionnée(s)</span>
                             </div>
                         </div>
                         <div id="batchPmeCheckGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1"></div>
                         <div class="flex flex-wrap items-center gap-3 pt-1">
                             <button type="button" id="btnBatchGen" onclick="executerBatchDossier(false)" class="px-4 py-3 rounded-xl bg-[#2b1b0e] text-white text-xs font-extrabold cursor-pointer">1. Générer les PDF (Aperçu)</button>
-                            <button type="button" id="btnBatchSend" onclick="executerBatchDossier(true)" class="flex-1 py-3 px-5 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-sm font-black cursor-pointer shadow-md">2. ENVOYER À CHAQUE PME RESPECTIVE SUR GROWTH</button>
+                            <button type="button" id="btnBatchSend" onclick="executerBatchDossier(true)" class="flex-1 py-3 px-5 rounded-xl bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-sm font-bold cursor-pointer">2. ENVOYER À CHAQUE PME RESPECTIVE SUR GROWTH</button>
                         </div>
                         <div id="batchResultBox" class="hidden space-y-1.5 max-h-52 overflow-y-auto text-xs pt-2"></div>
                     </div>
@@ -302,7 +302,7 @@
             <!-- TAB 9: HISTORIQUE / JOURNAL D'AUDIT IMMUABLE -->
             <div id="tab-historique" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
-                    <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Module 09 • Journal d'Audit Immuable (Loi transactions élec. art. 37)</span>
+                    <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 09 • Journal d'Audit Immuable (Loi transactions élec. art. 37)</span>
                     <h2 class="text-lg font-black">Traçabilité complète (Utilisateur • Date • Action • Avant / Après • Règle)</h2>
                     <div id="auditJournalList" class="space-y-2 max-h-[460px] overflow-y-auto"></div>
                 </section>
@@ -313,7 +313,7 @@
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
                     <div class="flex items-center justify-between">
                         <div>
-                            <span class="text-[10.5px] font-black uppercase text-[#c2410c]">Menu Transversal • Sources officielles &amp; Versions</span>
+                            <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Menu Transversal • Sources officielles &amp; Versions</span>
                             <h2 class="text-lg font-black">Référentiel Réglementaire GROWTH</h2>
                         </div>
                         <span id="refVerBadge" class="px-3 py-1 rounded-full bg-[#2b1b0e] text-white font-bold">v2026.1</span>
@@ -365,7 +365,7 @@
                 return `
                 <div class="p-3.5 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-1.5">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="font-black text-[#c2410c]">${escHtml(t.domaine)}</span>
+                        <span class="font-black text-[#5f5b5d]">${escHtml(t.domaine)}</span>
                         <span class="px-2 py-0.5 rounded bg-white border border-[#e5e7eb] text-[10px] font-bold">${escHtml(t.version)}</span>
                     </div>
                     <div class="font-extrabold text-[#110f10]">${escHtml(t.reference)}</div>
@@ -444,7 +444,7 @@
 
             // Module 06
             document.getElementById('bCguGrid').innerHTML = [
-                kvCard('CA Annuel (Exercice ' + b.exercice_comptable + ')', fmtF(b.ca_annuel_fcfa), 'text-[#c2410c]'),
+                kvCard('CA Annuel (Exercice ' + b.exercice_comptable + ')', fmtF(b.ca_annuel_fcfa), 'text-[#5f5b5d]'),
                 kvCard('Modalité CGI', b.modalite_paiement || '—'),
                 kvCard('Ventes Espèces', fmtF(b.ventes_especes_fcfa)),
                 kvCard('Ventes Wave', fmtF(b.ventes_wave_fcfa)),
@@ -477,7 +477,7 @@
             // Module 09 Audit
             document.getElementById('auditJournalList').innerHTML = (d.audit_journal || []).map(j => `
                 <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]">
-                    <div class="font-black">${escHtml(j.action)} • <span class="text-[#c2410c]">${escHtml(j.regle_code || 'SYSCOHADA')}</span></div>
+                    <div class="font-black">${escHtml(j.action)} • <span class="text-[#5f5b5d]">${escHtml(j.regle_code || 'SYSCOHADA')}</span></div>
                     <div class="text-[11px] text-[#5f5b5d]">Par ${escHtml(j.utilisateur)} le ${escHtml((j.created_at || '').slice(0, 19).replace('T', ' '))}</div>
                     <div class="text-[11px] mt-1"><strong>Avant :</strong> ${escHtml(j.valeur_avant || '—')} &rarr; <strong>Après :</strong> ${escHtml(j.valeur_apres || '—')}</div>
                 </div>`).join('') || '<div class="text-[#5f5b5d]">Aucune trace enregistrée pour ce dossier.</div>';
@@ -518,8 +518,8 @@
             _allDossiers = d.dossiers || [];
             grid.innerHTML = _allDossiers.length ? _allDossiers.map((dos, idx) => `
                 <button type="button" data-dos-idx="${idx}"
-                    class="dos-folder-btn p-3 rounded-2xl border border-[#e5e7eb] bg-[#faf8f5] hover:border-[#c2410c] text-left cursor-pointer transition flex flex-col items-center text-center gap-1.5">
-                    <i class="fa-solid fa-folder text-3xl text-amber-500"></i>
+                    class="dos-folder-btn p-3 rounded-2xl border border-[#e5e7eb] bg-[#faf8f5] hover:border-[#2b1b0e] text-left cursor-pointer transition flex flex-col items-center text-center gap-1.5">
+                    <div class="text-[10.5px] font-bold uppercase tracking-wide text-[#5f5b5d]">Dossier</div>
                     <div class="font-black text-[#110f10] truncate w-full">${escHtml(dos.nom)}</div>
                     <div class="text-[10.5px] text-[#5f5b5d] truncate w-full">${escHtml(dos.periode)} (${escHtml(dos.annee)})</div>
                     <span class="px-2 py-0.5 rounded-full bg-white border border-[#e5e7eb] text-[10px] font-bold">${Number(dos.sent_count || 0)} envoyés</span>
@@ -555,7 +555,7 @@
         function ouvrirDossierBatch(dos) {
             _activeBatchDossier = dos;
             document.getElementById('dossierBatchPanel').classList.remove('hidden');
-            document.getElementById('batchDosTitle').textContent = `📁 ${dos.nom}`;
+            document.getElementById('batchDosTitle').textContent = dos.nom;
             document.getElementById('batchDosSub').textContent = `Exercice ${dos.annee} • Période : ${dos.periode}`;
             document.getElementById('batchResultBox').classList.add('hidden');
             renderBatchPmes();
@@ -608,6 +608,44 @@
             } finally { btnG.disabled = false; btnS.disabled = false; }
         }
 
+        function getSeenCourrierIds() {
+            try { return new Set(JSON.parse(localStorage.getItem('ae_fiscal_seen_courrier_ids') || '[]')); }
+            catch (e) { return new Set(); }
+        }
+        function markCourriersSeen(items) {
+            const seen = getSeenCourrierIds();
+            (items || []).forEach(it => {
+                if (it && it.direction !== 'TO_PME') {
+                    const key = String(it.id || ((it.phone || '') + '|' + (it.created_at || '') + '|' + (it.titre || '')));
+                    if (key) seen.add(key);
+                }
+            });
+            try { localStorage.setItem('ae_fiscal_seen_courrier_ids', JSON.stringify(Array.from(seen).slice(-500))); } catch (e) {}
+            const badge = document.getElementById('notifBellCount');
+            if (badge) { badge.textContent = '0'; badge.classList.add('hidden'); }
+        }
+        async function rafraichirBadgeCourriers() {
+            try {
+                const r = await fetch('/api/admin/courriers');
+                if (!r.ok) return;
+                const d = await r.json();
+                const seen = getSeenCourrierIds();
+                const unread = (d.items || []).filter(it => {
+                    if (!it || it.direction === 'TO_PME') return false;
+                    const key = String(it.id || ((it.phone || '') + '|' + (it.created_at || '') + '|' + (it.titre || '')));
+                    return key && !seen.has(key);
+                }).length;
+                const badge = document.getElementById('notifBellCount');
+                if (badge) {
+                    badge.textContent = String(unread);
+                    badge.classList.toggle('hidden', unread <= 0);
+                }
+            } catch (e) {}
+        }
+        function ouvrirCourriersDepuisCloche() {
+            showTab('collecte');
+        }
+
         async function chargerCourriersAdmin() {
             const ph = document.getElementById('selEntreprise').value, box = document.getElementById('courriersListAdmin');
             if (!box) return;
@@ -616,14 +654,18 @@
                 const r = await fetch(url);
                 if (!r.ok) { box.innerHTML = '<div class="text-red-600 py-4 text-center">Erreur chargement courriers (' + r.status + ').</div>'; return; }
                 const d = await r.json();
+                const items = d.items || [];
+                markCourriersSeen(items);
                 const entByPhone = {};
                 (_allEntreprises || []).forEach(e => { if (e.phone) entByPhone[String(e.phone).replace(/\D/g, '')] = e.nom_entreprise || e.phone; });
-                box.innerHTML = (d.items || []).map(it => {
+                box.innerHTML = items.map(it => {
                     const isOut = it.direction === 'TO_PME';
                     const safeUrl = (it.file_url && String(it.file_url).startsWith('/')) ? escHtml(it.file_url) : '';
                     const itPh = String(it.phone || '').replace(/\D/g, '');
-                    const pmeLbl = !ph && itPh ? `<span class="text-[10px] font-bold text-[#c2410c] mr-1">[${escHtml(entByPhone[itPh] || itPh)}]</span>` : '';
-                    return `<div class="p-3 rounded-xl border ${isOut ? 'border-[#e5e7eb] bg-white' : 'border-[#fed7aa] bg-[#fff7ed]'} flex items-start justify-between gap-2"><div class="min-w-0"><div class="font-black text-[#110f10]">${pmeLbl}${isOut ? '📤 Envoyé à la PME' : '📥 Reçu de la PME'} • ${escHtml(it.titre)}</div><div class="text-[11px] text-[#5f5b5d] mt-0.5 whitespace-pre-wrap break-words">${escHtml(it.message || '')} <span class="opacity-70">(${escHtml((it.created_at || '').slice(0, 10))})</span></div></div>${safeUrl ? `<a href="${safeUrl}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white text-[10.5px] font-bold shrink-0">Ouvrir</a>` : ''}</div>`;
+                    const pmeLbl = !ph && itPh ? `<span class="inline-block px-2 py-0.5 rounded bg-[#f3f0ec] text-[#2b1b0e] text-[10px] font-bold mr-1.5">${escHtml(entByPhone[itPh] || itPh)}</span>` : '';
+                    const cardCls = isOut ? 'border-[#e5e7eb] bg-white' : 'border-[#d6d3d1] border-l-4 border-l-[#2b1b0e] bg-[#faf8f5]';
+                    const dirLbl = isOut ? '<span class="text-[#5f5b5d] font-semibold">Envoyé à la PME</span>' : '<span class="text-[#2b1b0e] font-bold">Reçu de la PME</span>';
+                    return `<div class="p-3 rounded-xl border ${cardCls} flex items-start justify-between gap-2"><div class="min-w-0"><div class="font-bold text-[#110f10]">${pmeLbl}${dirLbl} • ${escHtml(it.titre)}</div><div class="text-[11px] text-[#5f5b5d] mt-0.5 whitespace-pre-wrap break-words">${escHtml(it.message || '')} <span class="opacity-70">(${escHtml((it.created_at || '').slice(0, 10))})</span></div></div>${safeUrl ? `<a href="${safeUrl}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[10.5px] font-bold shrink-0">Ouvrir</a>` : ''}</div>`;
                 }).join('') || '<div class="text-[#5f5b5d] py-4 text-center">Aucun courrier.</div>';
             } catch (e) {
                 box.innerHTML = '<div class="text-red-600 py-4 text-center">Erreur réseau lors du chargement des courriers.</div>';
@@ -660,6 +702,8 @@
         initEntreprises();
         chargerDossiersCampagne();
         chargerReferentiel();
+        rafraichirBadgeCourriers();
+        setInterval(rafraichirBadgeCourriers, 30000);
     </script>
 </body>
 </html>

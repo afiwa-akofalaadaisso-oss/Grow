@@ -1432,15 +1432,25 @@
                 <!-- Résumé Dossier PME compact (masqué sur mobile) -->
                 <div id="pmeDossierStrip" class="hidden"></div>
 
-                <!-- Droite : Bouton Notifications -->
-                <button type="button" id="btnOpenPmeNotifs"
-                    onclick="switchPmeTopView(window._activePmeTopView === 'notifications' ? (window._activeNonChatView || 'stock') : 'notifications')"
-                    class="relative w-9 h-9 rounded-full bg-white/85 backdrop-blur-md border border-white/40 hover:bg-white text-[#110f10] flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
-                    title="Notifications (Stock, Dettes, Échéances &amp; Points Flash)" aria-label="Notifications">
-                    <i class="fa-solid fa-bell text-base"></i>
-                    <span id="pmeNotifBadge"
-                        class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#110f10] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
-                </button>
+                <!-- Droite : Cloche Courriers & Notifications -->
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" id="btnOpenPmeCourrierBell"
+                        onclick="ouvrirCourriersPmeModal()"
+                        class="relative w-9 h-9 rounded-full bg-white/85 backdrop-blur-md border border-white/40 hover:bg-white text-[#2b1b0e] flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
+                        title="Courriers reçus" aria-label="Courriers reçus">
+                        <i class="fa-regular fa-bell text-base"></i>
+                        <span id="pmeCourrierBellBadge"
+                            class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#2b1b0e] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
+                    </button>
+                    <button type="button" id="btnOpenPmeNotifs"
+                        onclick="switchPmeTopView(window._activePmeTopView === 'notifications' ? (window._activeNonChatView || 'stock') : 'notifications')"
+                        class="relative w-9 h-9 rounded-full bg-white/85 backdrop-blur-md border border-white/40 hover:bg-white text-[#110f10] flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
+                        title="Notifications (Stock, Dettes, Échéances &amp; Points Flash)" aria-label="Notifications">
+                        <i class="fa-solid fa-bell text-base"></i>
+                        <span id="pmeNotifBadge"
+                            class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#110f10] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
+                    </button>
+                </div>
 
             </div>
         </div>
@@ -8264,11 +8274,48 @@
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
         }
+        function _getSeenPmeCourriers() {
+            try { return new Set(JSON.parse(localStorage.getItem('growth_pme_seen_courriers') || '[]')); }
+            catch (e) { return new Set(); }
+        }
+        function _markPmeCourriersSeen(items) {
+            const seen = _getSeenPmeCourriers();
+            (items || []).forEach(it => {
+                if (it && String(it.direction || '').toUpperCase() === 'TO_PME') {
+                    const k = String(it.id || ((it.created_at || '') + '|' + (it.titre || '')));
+                    if (k) seen.add(k);
+                }
+            });
+            try { localStorage.setItem('growth_pme_seen_courriers', JSON.stringify(Array.from(seen).slice(-500))); } catch (e) {}
+            const b = document.getElementById('pmeCourrierBellBadge');
+            if (b) { b.textContent = '0'; b.classList.add('hidden'); }
+        }
+        async function rafraichirBadgeCourriersPme() {
+            const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
+            const b = document.getElementById('pmeCourrierBellBadge');
+            if (!ph || !b) return;
+            try {
+                const r = await fetch(`/api/pme/courriers?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { credentials: 'include', cache: 'no-store' });
+                if (!r.ok) return;
+                const d = await r.json().catch(() => ({}));
+                const seen = _getSeenPmeCourriers();
+                const unread = (Array.isArray(d.items) ? d.items : []).filter(it => {
+                    if (!it || String(it.direction || '').toUpperCase() !== 'TO_PME') return false;
+                    const k = String(it.id || ((it.created_at || '') + '|' + (it.titre || '')));
+                    return k && !seen.has(k);
+                }).length;
+                b.textContent = unread > 99 ? '99+' : String(unread);
+                b.classList.toggle('hidden', unread <= 0);
+            } catch (e) {}
+        }
+        setTimeout(rafraichirBadgeCourriersPme, 1500);
+        setInterval(rafraichirBadgeCourriersPme, 30000);
+
         async function chargerCourriersPme() {
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
             const box = document.getElementById('pmeCourriersList');
             if (!ph || !box) return;
-            box.innerHTML = '<div class="text-xs text-[#5f5b5d] text-center py-6"><i class="fa-solid fa-spinner fa-spin mr-1"></i>Chargement des courriers...</div>';
+            box.innerHTML = '<div class="text-xs text-[#5f5b5d] text-center py-6">Chargement des courriers...</div>';
             try {
                 const r = await fetch(`/api/pme/courriers?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, {
                     credentials: 'include',
@@ -8286,6 +8333,7 @@
                     return;
                 }
                 const items = Array.isArray(d.items) ? d.items : [];
+                _markPmeCourriersSeen(items);
                 if (!items.length) {
                     box.innerHTML = '<div class="text-xs text-[#5f5b5d] text-center py-8">Aucun courrier ou dossier fiscal pour le moment.</div>';
                     return;
@@ -8299,19 +8347,10 @@
                     if (!groups[lbl]) groups[lbl] = [];
                     groups[lbl].push(it);
                 });
-                const fileIcon = (it) => {
-                    const u = String(it.file_name || it.file_url || '').toLowerCase();
-                    if (u.endsWith('.pdf')) return '<i class="fa-solid fa-file-pdf text-lg text-rose-600"></i>';
-                    if (u.endsWith('.xlsx') || u.endsWith('.xls')) return '<i class="fa-solid fa-file-excel text-lg text-emerald-600"></i>';
-                    if (u.endsWith('.docx') || u.endsWith('.doc')) return '<i class="fa-solid fa-file-word text-lg text-blue-600"></i>';
-                    if (u.match(/\.(png|jpg|jpeg|webp)$/)) return '<i class="fa-solid fa-file-image text-lg text-amber-600"></i>';
-                    return '<i class="fa-solid fa-envelope-open-text text-lg text-[#c2410c]"></i>';
-                };
                 box.innerHTML = Object.entries(groups).map(([gLabel, gItems]) => `
                     <div class="space-y-2">
-                        <div class="flex items-center gap-1.5 text-[11px] font-black text-[#5f5b5d] border-b border-[#f1f5f9] pb-1">
-                            <i class="fa-solid fa-chevron-down text-[9px]"></i>
-                            <span>${_escHtmlPmeCourrier(gLabel)}</span>
+                        <div class="text-[11px] font-bold text-[#5f5b5d] border-b border-[#e5e7eb] pb-1">
+                            ${_escHtmlPmeCourrier(gLabel)}
                         </div>
                         <div class="space-y-2">
                             ${gItems.map(it => {
@@ -8325,29 +8364,27 @@
                                 const periodeEsc = _escHtmlPmeCourrier(it.periode || '');
                                 const senderEsc = _escHtmlPmeCourrier(it.sender_label || (isIn ? 'Cabinet / Administration' : 'Votre entreprise'));
                                 const dateEsc = _escHtmlPmeCourrier(String(it.created_at || '').slice(0, 16).replace('T', ' '));
-                                const badgeClass = isIn ? 'bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900';
-                                const cardClass = isIn ? 'bg-[#fff7ed]/70 border-amber-200' : 'bg-[#faf8f5] border-[#e5e7eb]';
-                                const dirLabel = isIn ? 'Reçu' : 'Envoyé';
-                                return `<div class="p-3 rounded-2xl border ${cardClass} space-y-1.5">
+                                const cardClass = isIn ? 'bg-[#faf8f5] border-[#d6d3d1] border-l-4 border-l-[#2b1b0e]' : 'bg-white border-[#e5e7eb]';
+                                const dirLabel = isIn
+                                    ? `<span class="text-[11px] font-bold text-[#2b1b0e]">Reçu &bull; ${senderEsc}</span>`
+                                    : `<span class="text-[11px] font-semibold text-[#5f5b5d]">Envoyé &bull; ${senderEsc}</span>`;
+                                return `<div class="p-3.5 rounded-xl border ${cardClass} space-y-1.5">
                                     <div class="flex items-center justify-between gap-2 flex-wrap">
-                                        <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${badgeClass}">${dirLabel} &bull; ${senderEsc}</span>
-                                        <span class="text-[10px] text-[#5f5b5d] font-semibold">${dateEsc}</span>
+                                        ${dirLabel}
+                                        <span class="text-[10.5px] text-[#5f5b5d]">${dateEsc}</span>
                                     </div>
-                                    <div class="flex items-start gap-2">
-                                        <div class="mt-0.5 shrink-0">${fileIcon(it)}</div>
-                                        <div class="min-w-0 flex-1 space-y-1">
-                                            <div class="text-xs font-extrabold text-[#110f10] break-words">${titreEsc}</div>
-                                            ${(dossierEsc || periodeEsc) ? `<div class="flex flex-wrap gap-1.5">
-                                                ${dossierEsc ? `<span class="px-2 py-0.5 rounded-md bg-white border border-[#e5e7eb] text-[10px] font-semibold text-[#334155]">Dossier : ${dossierEsc}</span>` : ''}
-                                                ${periodeEsc ? `<span class="px-2 py-0.5 rounded-md bg-white border border-[#e5e7eb] text-[10px] font-semibold text-[#334155]">Période : ${periodeEsc}</span>` : ''}
-                                            </div>` : ''}
-                                            ${msgEsc ? `<div class="text-[11.5px] text-[#334155] leading-relaxed break-words">${msgEsc}</div>` : ''}
-                                        </div>
+                                    <div class="space-y-1">
+                                        <div class="text-xs font-bold text-[#18181b] break-words">${titreEsc}</div>
+                                        ${(dossierEsc || periodeEsc) ? `<div class="flex flex-wrap gap-1.5 text-[10.5px] text-[#5f5b5d]">
+                                            ${dossierEsc ? `<span class="px-2 py-0.5 rounded bg-white border border-[#e5e7eb]">Dossier : ${dossierEsc}</span>` : ''}
+                                            ${periodeEsc ? `<span class="px-2 py-0.5 rounded bg-white border border-[#e5e7eb]">Période : ${periodeEsc}</span>` : ''}
+                                        </div>` : ''}
+                                        ${msgEsc ? `<div class="text-[11.5px] text-[#334155] leading-relaxed break-words">${msgEsc}</div>` : ''}
                                     </div>
-                                    ${hasFile ? `<div class="pt-1.5 border-t border-black/5 flex items-center justify-between gap-2">
-                                        <span class="text-[10.5px] text-[#5f5b5d] font-semibold truncate"><i class="fa-solid fa-paperclip mr-1"></i>${safeFname}</span>
-                                        <button type="button" data-dl-url="${_escHtmlPmeCourrier(dlUrl)}" data-dl-name="${safeFname}" onclick="telechargerCourrierPme(event, this.getAttribute('data-dl-url'), this.getAttribute('data-dl-name'))" class="px-2.5 py-1 rounded-full bg-[#110f10] text-white text-[10px] font-bold cursor-pointer shrink-0">
-                                            <i class="fa-solid fa-download mr-1"></i>Télécharger
+                                    ${hasFile ? `<div class="pt-2 border-t border-[#e5e7eb] flex items-center justify-between gap-2">
+                                        <span class="text-[11px] text-[#5f5b5d] truncate">${safeFname}</span>
+                                        <button type="button" data-dl-url="${_escHtmlPmeCourrier(dlUrl)}" data-dl-name="${safeFname}" onclick="telechargerCourrierPme(event, this.getAttribute('data-dl-url'), this.getAttribute('data-dl-name'))" class="px-3 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[11px] font-semibold cursor-pointer shrink-0">
+                                            Télécharger
                                         </button>
                                     </div>` : ''}
                                 </div>`;
@@ -12507,33 +12544,33 @@
                     <p class="text-xs text-[#5f5b5d]">Échanges directs avec votre service fiscal (messages simples, avis DGID et bilans)</p>
                 </div>
             </div>
-            <button type="button" onclick="fermerCourriersPmeModal()" class="px-3.5 py-2 rounded-xl bg-[#f5f6f8] hover:bg-[#e5e7eb] text-xs font-extrabold text-[#110f10] flex items-center gap-2 cursor-pointer">
-                <i class="fa-solid fa-arrow-left"></i> Retour
+            <button type="button" onclick="fermerCourriersPmeModal()" class="px-3.5 py-2 rounded-xl bg-[#f5f6f8] hover:bg-[#e5e7eb] text-xs font-bold text-[#110f10] cursor-pointer">
+                Retour
             </button>
         </header>
         <div class="flex-1 overflow-y-auto p-4 sm:p-8 max-w-6xl w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <section class="lg:col-span-7 bg-white rounded-3xl border border-[#e5e7eb] p-5 flex flex-col min-h-[360px]">
-                <div class="text-xs font-black uppercase tracking-wider text-[#5f5b5d] mb-3">Historique des courriers reçus et envoyés</div>
+            <section class="lg:col-span-7 bg-white rounded-2xl border border-[#e5e7eb] p-5 flex flex-col min-h-[360px]">
+                <div class="text-xs font-bold uppercase tracking-wider text-[#5f5b5d] mb-3">Historique des courriers reçus et envoyés</div>
                 <div id="pmeCourriersList" class="space-y-3 overflow-y-auto flex-1 pr-1"></div>
             </section>
             <aside class="lg:col-span-5 space-y-4">
-                <form onsubmit="envoyerCourrierDepuisPme(event)" class="p-5 rounded-3xl bg-white border border-[#e5e7eb] space-y-3 shadow-xs">
-                    <div class="text-sm font-black text-[#110f10]">Nouveau message ou document</div>
+                <form onsubmit="envoyerCourrierDepuisPme(event)" class="p-5 rounded-2xl bg-white border border-[#e5e7eb] space-y-3">
+                    <div class="text-sm font-bold text-[#18181b]">Nouveau message ou document</div>
                     <p class="text-[11px] text-[#5f5b5d]">Envoyez un simple message (ex. accusé de réception, question) ou joignez un document si besoin.</p>
-                    <input id="pmeCourrierTitre" type="text" required placeholder="Objet (ex: Accusé de réception, Question CGU, Quittance...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs font-bold focus:outline-none focus:border-[#c2410c]">
-                    <textarea id="pmeCourrierMsg" rows="4" placeholder="Votre message (ex: Merci, document bien reçu...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#c2410c]"></textarea>
+                    <input id="pmeCourrierTitre" type="text" required placeholder="Objet (ex: Accusé de réception, Question CGU, Quittance...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#2b1b0e]">
+                    <textarea id="pmeCourrierMsg" rows="4" placeholder="Votre message (ex: Merci, document bien reçu...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2b1b0e]"></textarea>
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-dashed border-[#d6d3d1] space-y-1">
-                        <div class="text-[11px] font-bold text-[#110f10]">Pièce jointe (facultatif)</div>
+                        <div class="text-[11px] font-bold text-[#18181b]">Pièce jointe (facultatif)</div>
                         <input id="pmeCourrierFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">
                     </div>
-                    <button type="submit" id="btnPmeSendCourrier" class="w-full py-3 rounded-xl bg-[#c2410c] hover:bg-[#9a3412] text-white text-xs font-extrabold cursor-pointer transition">
-                        <i class="fa-solid fa-paper-plane mr-1.5"></i> Envoyer
+                    <button type="submit" id="btnPmeSendCourrier" class="w-full py-3 rounded-xl bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-xs font-bold cursor-pointer transition">
+                        Envoyer
                     </button>
                     <div id="pmeCourrierSendMsg" class="hidden text-xs font-bold text-emerald-700 text-center"></div>
                 </form>
                 <details class="rounded-2xl bg-white border border-[#e5e7eb] p-4">
-                    <summary class="text-xs font-extrabold text-[#110f10] cursor-pointer select-none">
-                        <i class="fa-solid fa-landmark text-[#c2410c] mr-1"></i> Compléter ma fiche fiscale DGID (facultatif)
+                    <summary class="text-xs font-bold text-[#18181b] cursor-pointer select-none">
+                        Compléter ma fiche fiscale DGID (facultatif)
                     </summary>
                     <form onsubmit="sauverFicheFiscalePme(event)" class="space-y-2 mt-3">
                         <select id="pmeFiscRegime" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs font-bold">
