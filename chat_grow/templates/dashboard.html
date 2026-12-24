@@ -8327,21 +8327,22 @@
                     box.innerHTML = '<div class="text-xs text-[#5f5b5d] text-center py-8">Aucun courrier ou dossier fiscal pour le moment.</div>';
                     return;
                 }
+                const sortedItems = items.slice().sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
                 const nowDay = new Date().toISOString().slice(0, 10);
                 const yDay = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
                 const groups = {};
-                items.forEach(it => {
+                sortedItems.forEach(it => {
                     const dt = String(it.created_at || '').slice(0, 10) || 'Autres';
                     const lbl = dt === nowDay ? `Aujourd’hui (${dt})` : (dt === yDay ? `Hier (${dt})` : (it.periode ? `${it.periode} (${dt})` : dt));
                     if (!groups[lbl]) groups[lbl] = [];
                     groups[lbl].push(it);
                 });
                 box.innerHTML = Object.entries(groups).map(([gLabel, gItems]) => `
-                    <div class="space-y-2">
-                        <div class="text-[11px] font-bold text-[#5f5b5d] border-b border-[#e5e7eb] pb-1">
-                            ${_escHtmlPmeCourrier(gLabel)}
+                    <div class="space-y-2.5">
+                        <div class="flex justify-center">
+                            <span class="px-3 py-0.5 rounded-full bg-[#f3f0ec] text-[10.5px] font-semibold text-[#5f5b5d]">${_escHtmlPmeCourrier(gLabel)}</span>
                         </div>
-                        <div class="space-y-2">
+                        <div class="space-y-2.5">
                             ${gItems.map(it => {
                                 const isIn = String(it.direction || '').toUpperCase() === 'TO_PME';
                                 const hasFile = Boolean((it.file_url || it.storage_path) && it.id);
@@ -8352,34 +8353,40 @@
                                 const dossierEsc = _escHtmlPmeCourrier(it.dossier_nom || '');
                                 const periodeEsc = _escHtmlPmeCourrier(it.periode || '');
                                 const senderEsc = _escHtmlPmeCourrier(it.sender_label || (isIn ? 'Cabinet / Administration' : 'Votre entreprise'));
-                                const dateEsc = _escHtmlPmeCourrier(String(it.created_at || '').slice(0, 16).replace('T', ' '));
-                                const cardClass = isIn ? 'bg-[#faf8f5] border-[#d6d3d1] border-l-4 border-l-[#2b1b0e]' : 'bg-white border-[#e5e7eb]';
-                                const dirLabel = isIn
-                                    ? `<span class="text-[11px] font-bold text-[#2b1b0e]">Reçu &bull; ${senderEsc}</span>`
-                                    : `<span class="text-[11px] font-semibold text-[#5f5b5d]">Envoyé &bull; ${senderEsc}</span>`;
-                                return `<div class="p-3.5 rounded-xl border ${cardClass} space-y-1.5">
-                                    <div class="flex items-center justify-between gap-2 flex-wrap">
-                                        ${dirLabel}
-                                        <span class="text-[10.5px] text-[#5f5b5d]">${dateEsc}</span>
-                                    </div>
-                                    <div class="space-y-1">
-                                        <div class="text-xs font-bold text-[#18181b] break-words">${titreEsc}</div>
-                                        ${(dossierEsc || periodeEsc) ? `<div class="flex flex-wrap gap-1.5 text-[10.5px] text-[#5f5b5d]">
-                                            ${dossierEsc ? `<span class="px-2 py-0.5 rounded bg-white border border-[#e5e7eb]">Dossier : ${dossierEsc}</span>` : ''}
-                                            ${periodeEsc ? `<span class="px-2 py-0.5 rounded bg-white border border-[#e5e7eb]">Période : ${periodeEsc}</span>` : ''}
+                                const timeEsc = _escHtmlPmeCourrier(String(it.created_at || '').slice(11, 16) || String(it.created_at || '').slice(0, 10));
+                                const wrapCls = isIn ? 'flex justify-start' : 'flex justify-end';
+                                const bubbleCls = isIn
+                                    ? 'max-w-[85%] rounded-2xl rounded-bl-sm bg-[#f3f0ec] border border-[#e5e7eb] text-[#18181b] px-4 py-2.5 space-y-1.5'
+                                    : 'max-w-[85%] rounded-2xl rounded-br-sm bg-[#2b1b0e] text-white px-4 py-2.5 space-y-1.5';
+                                const subCls = isIn ? 'text-[#5f5b5d]' : 'text-white/75';
+                                const bodyCls = isIn ? 'text-[#18181b]' : 'text-white/95';
+                                const dlBtnCls = isIn
+                                    ? 'px-3 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[11px] font-semibold cursor-pointer shrink-0'
+                                    : 'px-3 py-1 rounded-lg bg-white text-[#2b1b0e] hover:bg-[#f3f0ec] text-[11px] font-semibold cursor-pointer shrink-0';
+                                return `<div class="${wrapCls}">
+                                    <div class="${bubbleCls}">
+                                        <div class="flex items-center justify-between gap-3 text-[10.5px] ${subCls}">
+                                            <span class="font-semibold">${senderEsc}</span>
+                                            <span>${timeEsc}</span>
+                                        </div>
+                                        <div class="text-xs font-bold break-words">${titreEsc}</div>
+                                        ${(dossierEsc || periodeEsc) ? `<div class="flex flex-wrap gap-1.5 text-[10px] ${subCls}">
+                                            ${dossierEsc ? `<span class="px-2 py-0.5 rounded bg-black/5">Dossier : ${dossierEsc}</span>` : ''}
+                                            ${periodeEsc ? `<span class="px-2 py-0.5 rounded bg-black/5">Période : ${periodeEsc}</span>` : ''}
                                         </div>` : ''}
-                                        ${msgEsc ? `<div class="text-[11.5px] text-[#334155] leading-relaxed break-words">${msgEsc}</div>` : ''}
+                                        ${msgEsc ? `<div class="text-[12px] ${bodyCls} leading-relaxed break-words">${msgEsc}</div>` : ''}
+                                        ${hasFile ? `<div class="pt-2 border-t ${isIn ? 'border-[#e5e7eb]' : 'border-white/15'} flex items-center justify-between gap-2">
+                                            <span class="text-[11px] ${subCls} truncate">${safeFname}</span>
+                                            <button type="button" data-dl-url="${_escHtmlPmeCourrier(dlUrl)}" data-dl-name="${safeFname}" onclick="telechargerCourrierPme(event, this.getAttribute('data-dl-url'), this.getAttribute('data-dl-name'))" class="${dlBtnCls}">
+                                                Télécharger
+                                            </button>
+                                        </div>` : ''}
                                     </div>
-                                    ${hasFile ? `<div class="pt-2 border-t border-[#e5e7eb] flex items-center justify-between gap-2">
-                                        <span class="text-[11px] text-[#5f5b5d] truncate">${safeFname}</span>
-                                        <button type="button" data-dl-url="${_escHtmlPmeCourrier(dlUrl)}" data-dl-name="${safeFname}" onclick="telechargerCourrierPme(event, this.getAttribute('data-dl-url'), this.getAttribute('data-dl-name'))" class="px-3 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[11px] font-semibold cursor-pointer shrink-0">
-                                            Télécharger
-                                        </button>
-                                    </div>` : ''}
                                 </div>`;
                             }).join('')}
                         </div>
                     </div>`).join('');
+                box.scrollTop = box.scrollHeight;
             } catch (_) {
                 box.innerHTML = '<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800 text-center">Erreur réseau : impossible de charger vos courriers.</div>';
             }
@@ -12626,7 +12633,7 @@
                     <div class="text-sm font-bold text-[#18181b]">Nouveau message ou document</div>
                     <p class="text-[11px] text-[#5f5b5d]">Envoyez un simple message (ex. accusé de réception, question) ou joignez un document si besoin.</p>
                     <input id="pmeCourrierTitre" type="text" required placeholder="Objet (ex: Accusé de réception, Question CGU, Quittance...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#2b1b0e]">
-                    <textarea id="pmeCourrierMsg" rows="4" placeholder="Votre message (ex: Merci, document bien reçu...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2b1b0e]"></textarea>
+                    <textarea id="pmeCourrierMsg" rows="3" oninput="this.style.height='auto';this.style.height=Math.min(260,this.scrollHeight)+'px';this.style.overflowY=this.scrollHeight>260?'auto':'hidden';" placeholder="Votre message (ex: Merci, document bien reçu...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2b1b0e] resize-none overflow-hidden"></textarea>
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-dashed border-[#d6d3d1] space-y-1">
                         <div class="text-[11px] font-bold text-[#18181b]">Pièce jointe (facultatif)</div>
                         <input id="pmeCourrierFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">

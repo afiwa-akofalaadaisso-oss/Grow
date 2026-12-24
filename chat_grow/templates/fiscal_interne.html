@@ -207,7 +207,7 @@
                         <form onsubmit="envoyerCourrierPme(event)" class="p-4 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] space-y-3">
                             <div class="font-extrabold text-sm text-[#110f10]">Envoyer un courrier / dossier à la PME</div>
                             <input id="cTitre" type="text" required placeholder="Titre du document (ex: Avis CGU 2026, Quittance...)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 font-semibold text-[#110f10] focus:outline-none focus:border-[#2b1b0e]">
-                            <textarea id="cMsg" rows="2" placeholder="Message d'accompagnement pour le dirigeant..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-[#110f10] focus:outline-none focus:border-[#2b1b0e]"></textarea>
+                            <textarea id="cMsg" rows="2" oninput="autoGrowFiscalMsg(this)" placeholder="Message d'accompagnement pour le dirigeant..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-[#110f10] focus:outline-none focus:border-[#2b1b0e] resize-none overflow-hidden"></textarea>
                             <label for="cFile" class="flex flex-col items-center justify-center gap-1 p-4 rounded-xl border border-dashed border-[#d6d3d1] hover:border-[#2b1b0e] bg-white cursor-pointer transition text-center">
                                 <span id="cFileLabel" class="text-xs font-bold text-[#110f10]">Cliquez pour joindre un fichier (PDF, Excel, Word, Image)</span>
                                 <span class="text-[10.5px] text-[#5f5b5d]">Taille maximale : 10 Mo</span>
@@ -731,7 +731,7 @@
             showTab('collecte');
         }
 
-        let _courrierOpenState = { unread: true, read: false };
+        let _courrierOpenState = { unread: true, read: false, sent: false };
         let _courrierExpandedKeys = new Set();
 
         function _courrierKey(it) {
@@ -788,11 +788,14 @@
 
                 const unreadItems = [];
                 const readItems = [];
+                const sentItems = [];
                 items.forEach((it, idx) => {
                     const key = _courrierKey(it);
-                    const isUnread = it.direction !== 'TO_PME' && key && !seen.has(key);
+                    const isOut = it.direction === 'TO_PME';
+                    const isUnread = !isOut && key && !seen.has(key);
                     const entry = { it, idx, key, isUnread };
-                    if (isUnread) unreadItems.push(entry);
+                    if (isOut) sentItems.push(entry);
+                    else if (isUnread) unreadItems.push(entry);
                     else readItems.push(entry);
                 });
 
@@ -848,22 +851,41 @@
 
                 if (!unreadItems.length && _courrierOpenState.read === false) _courrierOpenState.read = true;
                 box.innerHTML = items.length
-                    ? (renderSection('unread', 'Non lus', unreadItems) + renderSection('read', 'Déjà lus', readItems))
+                    ? (renderSection('unread', 'Non lus', unreadItems) + renderSection('read', 'Déjà lus', readItems) + renderSection('sent', 'Messages envoyés', sentItems))
                     : '<div class="text-[#5f5b5d] py-4 text-center">Aucun courrier.</div>';
             } catch (e) {
                 box.innerHTML = '<div class="text-red-600 py-4 text-center">Erreur réseau lors du chargement des courriers.</div>';
             }
         }
 
+        function autoGrowFiscalMsg(el) {
+            if (!el) return;
+            el.style.height = 'auto';
+            el.style.height = Math.min(260, el.scrollHeight) + 'px';
+            el.style.overflowY = el.scrollHeight > 260 ? 'auto' : 'hidden';
+        }
         async function envoyerCourrierPme(ev) {
             ev.preventDefault();
             const ph = document.getElementById('selEntreprise').value;
-            if (!ph) return;
+            const msgBox = document.getElementById('cSendMsg');
+            if (!ph) {
+                if (msgBox) { msgBox.textContent = "Sélectionnez d'abord une entreprise en haut."; msgBox.className = 'font-bold text-rose-700 text-center'; msgBox.classList.remove('hidden'); }
+                return;
+            }
             const fd = new FormData();
             fd.append('phone', ph); fd.append('titre', document.getElementById('cTitre').value); fd.append('message', document.getElementById('cMsg').value);
             const fEl = document.getElementById('cFile'); if (fEl?.files?.[0]) fd.append('file', fEl.files[0]);
             const r = await fetch('/api/admin/courriers/envoyer', { method: 'POST', body: fd });
-            if (r.ok) { document.getElementById('cTitre').value = ''; document.getElementById('cMsg').value = ''; if (fEl) fEl.value = ''; const lbl = document.getElementById('cFileLabel'); if (lbl) lbl.textContent = 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)'; document.getElementById('cSendMsg').textContent = 'Courrier envoyé !'; document.getElementById('cSendMsg').classList.remove('hidden'); await chargerCourriersAdmin(); }
+            if (r.ok) {
+                document.getElementById('cTitre').value = '';
+                const cMsgEl = document.getElementById('cMsg');
+                if (cMsgEl) { cMsgEl.value = ''; cMsgEl.style.height = 'auto'; }
+                if (fEl) fEl.value = '';
+                const lbl = document.getElementById('cFileLabel');
+                if (lbl) lbl.textContent = 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)';
+                if (msgBox) { msgBox.textContent = 'Courrier envoyé !'; msgBox.className = 'font-bold text-emerald-700 text-center'; msgBox.classList.remove('hidden'); }
+                await chargerCourriersAdmin();
+            }
         }
 
         async function sauverMetaFiscale() {
