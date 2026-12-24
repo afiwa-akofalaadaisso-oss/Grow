@@ -13827,7 +13827,7 @@
                 <span id="gvlQuotaBadge"
                     class="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[10px] sm:text-[11px] font-semibold text-[#5f5b5d] whitespace-nowrap">
                     <i class="fa-solid fa-wave-square text-[9px] sm:text-[10px] text-[#e85d04] shrink-0"></i>
-                    <span id="gvlQuotaText">1 500 / 1 500 vocaux</span>
+                    <span id="gvlQuotaText">15 min</span>
                 </span>
                 <button type="button" id="gvlPointFlashBtn"
                     onclick="window._gvlOpenPointFlash && window._gvlOpenPointFlash()"
@@ -14941,9 +14941,9 @@
                     }
                 } else if (msg.type === 'quota') {
                     const el = document.getElementById('gvlQuotaText');
-                    if (el && typeof msg.remaining === 'number' && typeof msg.quota_total === 'number') {
-                        const baseTxt = `${msg.remaining.toLocaleString('fr-FR')} / ${msg.quota_total.toLocaleString('fr-FR')} vocaux`;
-                        el.textContent = baseTxt;
+                    if (el && typeof msg.voice_remaining_sec === 'number') {
+                        const remMin = Math.max(0, Math.ceil(Number(msg.voice_remaining_sec) / 60));
+                        el.textContent = `${remMin} min`;
                         if (Number(msg.deducted || 0) > 0) {
                             const badge = document.getElementById('gvlQuotaBadge');
                             if (badge) {
