@@ -9524,6 +9524,30 @@
                 } catch (e) { return false; }
             }
 
+            window.ecouterReponseChatApp = async function (idx, btnEl) {
+                const m = _currentAppChatList[idx];
+                const txt = String((m && (m.text || m.message_text)) || '').trim();
+                if (!txt) return;
+                const player = _getSharedTtsAudio();
+                if (!player.paused && _chatMsgAudioIdx === idx) {
+                    player.pause();
+                    try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) { }
+                    if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
+                    return;
+                }
+                try { player.pause(); } catch (e) { }
+                try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) { }
+                document.querySelectorAll('[id^="btnSpeakMsg-"]').forEach(b => {
+                    b.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
+                });
+
+                try {
+                    player.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+                    const pUnlock = player.play();
+                    if (pUnlock && typeof pUnlock.catch === 'function') pUnlock.catch(() => { });
+                } catch (e) { }
+
+                let url = m && m.audio_url ? String(m.audio_url) : '';
                 if (url && /\.ogg(\?|$)/i.test(url)) url = null; // iOS Safari ne lit pas OGG Opus
                 if (!url) {
                     if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-[13px] text-[#c2410c]"></i>';
@@ -9552,6 +9576,12 @@
                     _chatMsgAudioIdx = idx;
                     if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-stop text-[13px] text-[#c2410c]"></i>';
                     player.onended = () => {
+                        _chatMsgAudioIdx = null;
+                        if (btnEl) btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
+                    };
+                    player.src = url;
+                    await player.play();
+                } catch (e) {
                     if (!_speakWebFallback(txt, btnEl) && btnEl) {
                         btnEl.innerHTML = '<i class="fa-solid fa-volume-high text-[13px]"></i>';
                     }
@@ -9612,6 +9642,11 @@
                     box.innerHTML = `<div class="text-center text-xs text-slate-400 py-8">Aucune conversation trouvée.</div>`;
                     return;
                 }
+                const renderRow = (s) => {
+                    const isActive = String(s.id || '') === String(_activeAppChatSessionId || '');
+                    const rowBg = isActive ? 'bg-[#f3f0ec]' : 'hover:bg-[#faf8f5]';
+                    const cleanTitle = String(s.title || s.preview || 'Discussion').trim() || 'Discussion';
+                    return `
                     <div onclick="selectionnerSessionChatApp('${_escChat(s.id)}')"
                         class="rounded-xl ${rowBg} px-3 py-2.5 cursor-pointer transition">
                         <div class="text-[14px] ${isActive ? 'font-bold text-[#110f10]' : 'font-medium text-[#110f10]'} truncate">${_escChat(cleanTitle)}</div>
