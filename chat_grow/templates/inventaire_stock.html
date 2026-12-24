@@ -442,13 +442,13 @@
                 <button type="button" id="btnToggleStockKpis" onclick="toggleStockKpisRow()"
                     class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f5f6f8] hover:bg-[#e5e7eb] border border-[#e5e7eb] text-[10.5px] font-bold text-[#5f5b5d] hover:text-[#110f10] transition cursor-pointer shrink-0"
                     title="Afficher ou masquer la ligne des indicateurs">
-                    <span id="stockKpisToggleLbl">Masquer</span>
-                    <i id="stockKpisChevron" class="fa-solid fa-chevron-up text-[10px]"></i>
+                    <span id="stockKpisToggleLbl">Afficher les indicateurs</span>
+                    <i id="stockKpisChevron" class="fa-solid fa-chevron-down text-[10px]"></i>
                 </button>
             </section>
 
-            <!-- KPIs SYNTHÈSE (carrousel empilé circulaire sur mobile, 5 colonnes sur PC) -->
-            <section id="kpiCarousel" class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-1 md:pb-1">
+            <!-- KPIs SYNTHÈSE (masqués par défaut à l'entrée, affichables via le bouton) -->
+            <section id="kpiCarousel" data-collapsed="1" style="display: none !important;" class="md:grid md:grid-cols-5 md:gap-3.5 md:mx-0 mb-1 md:pb-1">
                 <div onclick="handleKpiCardTap(0)"
                     class="growth-kpi-card kpi-card-refs p-2.5 sm:p-4 md:min-h-[136px] flex flex-col justify-between">
                     <svg class="kpi-card-art" viewBox="0 0 200 220" preserveAspectRatio="none">
@@ -2739,11 +2739,7 @@
         if (window.self !== window.top || location.search.indexOf('embed=1') !== -1) {
             document.body.classList.add('is-embedded');
         }
-        try {
-            if (localStorage.getItem('growth_stock_kpis_collapsed') !== '0') {
-                _applyStockKpisCollapsed(true);
-            }
-        } catch (_) { _applyStockKpisCollapsed(true); }
+        _applyStockKpisCollapsed(true);
 
         loadCatalogue();
 

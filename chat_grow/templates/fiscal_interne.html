@@ -763,13 +763,16 @@
         }
         function toggleCourrierDetail(idx, key, wasUnread) {
             const det = document.getElementById('courrierDetail-' + idx);
+            const wasExpanded = _courrierExpandedKeys.has(key);
             if (det) det.classList.toggle('hidden');
-            if (_courrierExpandedKeys.has(key)) _courrierExpandedKeys.delete(key);
-            else _courrierExpandedKeys.add(key);
-            if (wasUnread) {
-                markSingleCourrierRead(key);
-                const badge = document.getElementById('courrierUnreadTag-' + idx);
-                if (badge) badge.textContent = 'Lu';
+            if (wasExpanded) {
+                _courrierExpandedKeys.delete(key);
+                if (wasUnread) {
+                    markSingleCourrierRead(key);
+                    chargerCourriersAdmin();
+                }
+            } else {
+                _courrierExpandedKeys.add(key);
             }
         }
 
