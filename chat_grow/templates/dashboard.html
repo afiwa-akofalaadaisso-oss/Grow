@@ -15174,6 +15174,7 @@
             function _gvlConnectWs(ph, sid) {
                 _gvlConnPhone = ph;
                 _gvlConnSid = sid;
+                window._gvlQuotaStop = false;
                 clearTimeout(_gvlReconnectTimer);
                 clearInterval(window._gvlPingTimer);
                 // Fermer proprement toute ancienne instance WebSocket avant d'en ouvrir une nouvelle (évite les boucles)
@@ -15227,11 +15228,16 @@
                     }
                     try {
                         const msg = JSON.parse(ev.data);
+                        if (msg && msg.type === 'error' && msg.code === 'quota_exhausted') {
+                            window._gvlQuotaStop = true;
+                            _gvlSetUi('Essai terminé', msg.message || 'Vos 15 minutes gratuites sont épuisées. Réabonnez-vous pour continuer.', false);
+                            return;
+                        }
                         _gvlHandleServerJson(msg);
                     } catch (_) { }
                 };
                 ws.onerror = (err) => {
-                    if (_gvlWs !== ws) return;
+                    if (_gvlWs !== ws || window._gvlQuotaStop) return;
                     console.warn('[GROWTH LIVE WS ERROR]', err);
                     if (_gvlActive) {
                         _gvlSetConnStatus('reconnecting');
@@ -15245,6 +15251,10 @@
                     const reason = (ev && ev.reason) ? ev.reason : '';
                     console.warn(`[GROWTH LIVE WS CLOSED] code=${code} reason=${reason || '(none)'}`);
                     if (!_gvlActive) return;
+                    if (code === 4002 || window._gvlQuotaStop) {
+                        _gvlSetUi('Essai terminé', 'Vos 15 minutes gratuites sont épuisées. Réabonnez-vous pour continuer.', false);
+                        return;
+                    }
                     if (code === 4003 || code === 4001) {
                         _gvlSetUi('Session expirée', `Code ${code} : reconnectez votre code PIN puis relancez le Live.`, false);
                         return;
