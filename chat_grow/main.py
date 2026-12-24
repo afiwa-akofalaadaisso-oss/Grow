@@ -13856,7 +13856,7 @@ async def api_admin_fiscal_dossier_batch(request: Request, dossier_id: str, payl
                     file_url = f"/api/admin/courriers/{cid}/telecharger"
                     pme_file_url = up["file_url"]
                     titre = f"{dos_nom} — {periode}"
-                    msg = f"États financiers {yr} générés automatiquement pour {nom_ent} ({periode})."
+                    msg = f"États financiers {yr} pour {nom_ent} ({periode})."
                     conn.execute(
                         """INSERT INTO courriers_fiscaux_pme
                         (id, phone, direction, titre, message, file_url, file_name, dossier_nom, periode, storage_bucket, storage_path, mime_type, file_size, file_sha256, created_at)

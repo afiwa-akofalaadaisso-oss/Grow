@@ -8456,8 +8456,11 @@
                     return;
                 }
                 document.getElementById('pmeCourrierTitre').value = '';
-                document.getElementById('pmeCourrierMsg').value = '';
+                const pmeMsgEl = document.getElementById('pmeCourrierMsg');
+                if (pmeMsgEl) { pmeMsgEl.value = ''; pmeMsgEl.style.height = 'auto'; }
                 if (fEl) fEl.value = '';
+                const fLbl = document.getElementById('pmeCourrierFileLabel');
+                if (fLbl) fLbl.textContent = 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)';
                 if (msg) {
                     if (data.status === 'partial_local_only') {
                         msg.className = 'text-xs font-bold text-amber-700 text-center';
@@ -12634,10 +12637,11 @@
                     <p class="text-[11px] text-[#5f5b5d]">Envoyez un simple message (ex. accusé de réception, question) ou joignez un document si besoin.</p>
                     <input id="pmeCourrierTitre" type="text" required placeholder="Objet (ex: Accusé de réception, Question CGU, Quittance...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none focus:border-[#2b1b0e]">
                     <textarea id="pmeCourrierMsg" rows="3" oninput="this.style.height='auto';this.style.height=Math.min(260,this.scrollHeight)+'px';this.style.overflowY=this.scrollHeight>260?'auto':'hidden';" placeholder="Votre message (ex: Merci, document bien reçu...)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#2b1b0e] resize-none overflow-hidden"></textarea>
-                    <div class="p-3 rounded-xl bg-[#faf8f5] border border-dashed border-[#d6d3d1] space-y-1">
-                        <div class="text-[11px] font-bold text-[#18181b]">Pièce jointe (facultatif)</div>
-                        <input id="pmeCourrierFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="w-full text-xs">
-                    </div>
+                    <label for="pmeCourrierFile" class="flex flex-col items-center justify-center gap-1 p-3.5 rounded-xl border border-dashed border-[#d6d3d1] hover:border-[#2b1b0e] bg-[#faf8f5] cursor-pointer transition text-center">
+                        <span id="pmeCourrierFileLabel" class="text-xs font-semibold text-[#18181b]">Cliquez pour joindre un fichier (PDF, Excel, Word, Image)</span>
+                        <span class="text-[10.5px] text-[#5f5b5d]">Facultatif • Taille maximale : 10 Mo</span>
+                        <input id="pmeCourrierFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="hidden" onchange="const f=this.files&&this.files[0]; document.getElementById('pmeCourrierFileLabel').textContent = f ? (f.name + ' (' + Math.max(1, Math.round(f.size/1024)) + ' Ko)') : 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)';">
+                    </label>
                     <button type="submit" id="btnPmeSendCourrier" class="w-full py-3 rounded-xl bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-xs font-bold cursor-pointer transition">
                         Envoyer
                     </button>
@@ -12656,7 +12660,7 @@
                         <input id="pmeFiscCentre" type="text" placeholder="Centre fiscal DGID (ex: CSF Dakar Plateau)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
                         <input id="pmeFiscAdresse" type="text" placeholder="Adresse fiscale déclarée à la DGID" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
                         <input id="pmeFiscSentax" type="text" placeholder="ID Contribuable SENTAX (jamais de mot de passe)" class="w-full bg-[#faf8f5] border border-[#e5e7eb] rounded-xl px-3 py-2 text-xs">
-                        <button type="submit" class="w-full py-2 rounded-xl bg-[#110f10] text-white text-xs font-extrabold cursor-pointer">
+                        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-xs font-bold cursor-pointer transition">
                             Enregistrer ma fiche fiscale
                         </button>
                         <div id="pmeFiscSaveMsg" class="hidden text-xs font-bold text-emerald-700 text-center"></div>
