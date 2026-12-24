@@ -1432,25 +1432,15 @@
                 <!-- Résumé Dossier PME compact (masqué sur mobile) -->
                 <div id="pmeDossierStrip" class="hidden"></div>
 
-                <!-- Droite : Cloche Courriers & Notifications -->
-                <div class="flex items-center gap-2 shrink-0">
-                    <button type="button" id="btnOpenPmeCourrierBell"
-                        onclick="ouvrirCourriersPmeModal()"
-                        class="relative w-9 h-9 rounded-full bg-white/85 backdrop-blur-md border border-white/40 hover:bg-white text-[#2b1b0e] flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
-                        title="Courriers reçus" aria-label="Courriers reçus">
-                        <i class="fa-regular fa-bell text-base"></i>
-                        <span id="pmeCourrierBellBadge"
-                            class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#2b1b0e] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
-                    </button>
-                    <button type="button" id="btnOpenPmeNotifs"
-                        onclick="switchPmeTopView(window._activePmeTopView === 'notifications' ? (window._activeNonChatView || 'stock') : 'notifications')"
-                        class="relative w-9 h-9 rounded-full bg-white/85 backdrop-blur-md border border-white/40 hover:bg-white text-[#110f10] flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
-                        title="Notifications (Stock, Dettes, Échéances &amp; Points Flash)" aria-label="Notifications">
-                        <i class="fa-solid fa-bell text-base"></i>
-                        <span id="pmeNotifBadge"
-                            class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#110f10] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
-                    </button>
-                </div>
+                <!-- Droite : Bouton Notifications unique -->
+                <button type="button" id="btnOpenPmeNotifs"
+                    onclick="switchPmeTopView(window._activePmeTopView === 'notifications' ? (window._activeNonChatView || 'stock') : 'notifications')"
+                    class="relative w-9 h-9 rounded-full bg-white/85 backdrop-blur-md border border-white/40 hover:bg-white text-[#110f10] flex items-center justify-center transition shadow-xs cursor-pointer shrink-0"
+                    title="Notifications (Stock, Dettes, Échéances &amp; Courriers)" aria-label="Notifications">
+                    <i class="fa-solid fa-bell text-base"></i>
+                    <span id="pmeNotifBadge"
+                        class="hidden absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-[#110f10] text-white border border-white text-[9px] font-black leading-[14px] text-center">0</span>
+                </button>
 
             </div>
         </div>
@@ -8287,13 +8277,12 @@
                 }
             });
             try { localStorage.setItem('growth_pme_seen_courriers', JSON.stringify(Array.from(seen).slice(-500))); } catch (e) {}
-            const b = document.getElementById('pmeCourrierBellBadge');
-            if (b) { b.textContent = '0'; b.classList.add('hidden'); }
+            window._pmeUnreadCourrierCount = 0;
+            if (typeof window._refreshCombinedNotifBadge === 'function') window._refreshCombinedNotifBadge();
         }
         async function rafraichirBadgeCourriersPme() {
             const ph = (document.getElementById('pmeHeaderTel')?.textContent || localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, '');
-            const b = document.getElementById('pmeCourrierBellBadge');
-            if (!ph || !b) return;
+            if (!ph) return;
             try {
                 const r = await fetch(`/api/pme/courriers?phone=${encodeURIComponent(ph)}&_t=${Date.now()}`, { credentials: 'include', cache: 'no-store' });
                 if (!r.ok) return;
@@ -8304,8 +8293,8 @@
                     const k = String(it.id || ((it.created_at || '') + '|' + (it.titre || '')));
                     return k && !seen.has(k);
                 }).length;
-                b.textContent = unread > 99 ? '99+' : String(unread);
-                b.classList.toggle('hidden', unread <= 0);
+                window._pmeUnreadCourrierCount = unread;
+                if (typeof window._refreshCombinedNotifBadge === 'function') window._refreshCombinedNotifBadge();
             } catch (e) {}
         }
         setTimeout(rafraichirBadgeCourriersPme, 1500);
@@ -9268,6 +9257,48 @@
                         return `
                         <div class="flex justify-end mt-3">
                             <div class="max-w-[84%] rounded-[22px] px-4 py-2.5 border text-[#110f10] text-[15px] font-normal leading-snug"
+                                style="background: rgba(194, 65, 12, 0.11); border-color: rgba(194, 65, 12, 0.22); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);">
+                                ${userHtml}${uAttHtml}
+                            </div>
+                        </div>`;
+                    }
+                    const txtHtml = rawTxt ? _formatChatReplyHtml(rawTxt) : '';
+                    const gAttHtml = _renderChatAttachmentCards(attList, false);
+                    const fbState = String(m._fb || '');
+                    const upCls = fbState === 'UP' ? 'text-[#c2410c]' : 'text-slate-400 hover:text-[#110f10]';
+                    const upIco = fbState === 'UP' ? 'fa-solid fa-thumbs-up' : 'fa-regular fa-thumbs-up';
+                    const dnCls = fbState === 'DOWN' ? 'text-rose-500' : 'text-slate-400 hover:text-[#110f10]';
+                    const dnIco = fbState === 'DOWN' ? 'fa-solid fa-thumbs-down' : 'fa-regular fa-thumbs-down';
+                    return `
+                    <div class="w-full">
+                        <div class="w-full min-w-0">
+                            <div class="text-[#110f10] text-[15px] font-normal leading-[1.6]">
+                                ${txtHtml}${gAttHtml}
+                            </div>
+                            <div class="flex items-center gap-4 mt-2 text-slate-400">
+                                <button type="button" onclick="copierReponseChatApp(${idx}, this)"
+                                    class="p-1 -ml-1 text-slate-400 hover:text-[#110f10] cursor-pointer transition" title="Copier">
+                                    <i class="fa-regular fa-copy text-[13px]"></i>
+                                </button>
+                                <button type="button" id="btnFbUp-${idx}" onclick="noterReponseChatApp(${idx}, 'UP')"
+                                    class="p-1 ${upCls} cursor-pointer transition" title="Bonne réponse">
+                                    <i class="${upIco} text-[13px]"></i>
+                                </button>
+                                <button type="button" id="btnFbDown-${idx}" onclick="noterReponseChatApp(${idx}, 'DOWN')"
+                                    class="p-1 ${dnCls} cursor-pointer transition" title="Corriger / Signaler">
+                                    <i class="${dnIco} text-[13px]"></i>
+                                </button>
+                                <button type="button" id="btnSpeakMsg-${idx}" onclick="ecouterReponseChatApp(${idx}, this)"
+                                    class="p-1 text-slate-400 hover:text-[#c2410c] cursor-pointer transition" title="Écouter en audio">
+                                    <i class="fa-solid fa-volume-high text-[13px]"></i>
+                                </button>
+                                <button type="button" onclick="partagerReponseChatApp(${idx}, this)"
+                                    class="p-1 text-slate-400 hover:text-[#110f10] cursor-pointer transition" title="Partager">
+                                    <i class="fa-solid fa-arrow-up-from-bracket text-[13px]"></i>
+                                </button>
+                            </div>
+                            <div id="appChatCorrBox-${idx}" class="hidden mt-2 p-3 rounded-2xl bg-white border border-[#e5e7eb] shadow-[0_2px_12px_rgba(17,15,16,0.06)] space-y-2.5">
+                                <div class="text-xs font-bold text-[#110f10]">Dites à Growth comment corriger cette réponse :</div>
                                 <input type="text" id="appChatCorrInput-${idx}" placeholder="Ex : Je voulais mes stocks, pas la caisse..."
                                     class="w-full rounded-full bg-white border border-[#e5e7eb] px-3.5 py-2 text-[16px] sm:text-xs font-medium text-[#110f10] focus:outline-none focus:border-[#110f10]">
                                 <div class="flex items-center justify-end gap-2">
@@ -11852,7 +11883,8 @@
             };
 
             function _updateNotifBadge(count) {
-                const n = Number(count || 0);
+                window._pmeBaseNotifCount = Number(count || 0);
+                const n = window._pmeBaseNotifCount + Number(window._pmeUnreadCourrierCount || 0);
                 const lbl = n > 99 ? '99+' : String(n);
                 ['pmeNotifBadge', 'pmeNotifTitleCount'].forEach(elId => {
                     const b = document.getElementById(elId);
@@ -11865,6 +11897,7 @@
                     }
                 });
             }
+            window._refreshCombinedNotifBadge = function () { _updateNotifBadge(window._pmeBaseNotifCount || 0); };
 
             function _getNotifTimeGroup(it) {
                 const nowMs = Date.now();
