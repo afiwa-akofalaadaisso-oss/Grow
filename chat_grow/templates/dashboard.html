@@ -1540,8 +1540,8 @@
                         <div class="flex items-center gap-3">
                             <i class="fa-solid fa-crown text-[#c2410c] w-5 text-center"></i>
                             <div>
-                                <div class="text-xs font-bold text-[#110f10]">Abonnement • 3 500 F / mois</div>
-                                <div id="paramAboVoiceSub" class="text-[10.5px] text-[#5f5b5d]">300 min vocales / mois • Tout inclus</div>
+                                <div class="text-xs font-bold text-[#110f10]">Abonnement • Dès 2 500 F / mois</div>
+                                <div id="paramAboVoiceSub" class="text-[10.5px] text-[#5f5b5d]">Forfaits 100 à 1 000 min vocales • Tout inclus</div>
                             </div>
                         </div>
                         <i class="fa-solid fa-chevron-right text-[11px] text-slate-400"></i>
@@ -13511,7 +13511,7 @@
                     const subEl = document.getElementById('paramAboVoiceSub');
                     if (subEl && typeof d.voice_remaining_min === 'number') {
                         subEl.textContent = d.quota_exhausted
-                            ? 'Quota épuisé • Cliquez pour renouveler (3 500 F)'
+                            ? 'Quota épuisé • Cliquez pour renouveler (dès 2 500 F)'
                             : `${d.voice_remaining_min} min vocales restantes • Tout inclus`;
                     }
                     // Modale d'abonnement automatique désactivée à la demande de l'utilisatrice

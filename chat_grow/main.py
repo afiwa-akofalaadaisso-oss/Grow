@@ -1075,10 +1075,32 @@ def activer_ou_renouveler_abonnement(phone: str, montant: float = 3000.0, operat
 
 VOICE_TRIAL_SECONDS = 900  # 15 minutes gratuites par premier téléchargement / appareil
 
+GROWTH_SUBSCRIPTION_PACKS = {
+    "100min": {"id": "100min", "label": "Essentiel 100 min", "minutes": 100, "seconds": 100 * 60, "price": 2500},
+    "250min": {"id": "250min", "label": "Boutiquier 250 min", "minutes": 250, "seconds": 250 * 60, "price": 5000},
+    "500min": {"id": "500min", "label": "PME Active 500 min", "minutes": 500, "seconds": 500 * 60, "price": 10000},
+    "1000min": {"id": "1000min", "label": "Grossiste 1 000 min", "minutes": 1000, "seconds": 1000 * 60, "price": 18000},
+}
+
+
+def _resolve_subscription_pack(pack_id: str = "", montant: float = 0.0) -> Dict[str, Any]:
+    """Résout le forfait Growth (100/250/500/1000 min) selon pack_id ou le montant payé."""
+    pid = str(pack_id or "").strip().lower()
+    if pid in GROWTH_SUBSCRIPTION_PACKS:
+        return GROWTH_SUBSCRIPTION_PACKS[pid]
+    m = float(montant or 0.0)
+    if m >= 18000 or "1000" in pid:
+        return GROWTH_SUBSCRIPTION_PACKS["1000min"]
+    if m >= 10000 or "500" in pid:
+        return GROWTH_SUBSCRIPTION_PACKS["500min"]
+    if m >= 5000 or "250" in pid:
+        return GROWTH_SUBSCRIPTION_PACKS["250min"]
+    return GROWTH_SUBSCRIPTION_PACKS["100min"]
+
 
 def _plan_voice_seconds(plan: str = "", montant: float = 0.0) -> int:
-    """Retourne le quota vocal mensuel en secondes (Formule unique 3 500 FCFA = 300 min = 18 000 s)."""
-    return 300 * 60
+    """Retourne le quota vocal mensuel en secondes selon le forfait choisi ou le montant payé."""
+    return int(_resolve_subscription_pack(plan, montant)["seconds"])
 
 
 def _is_device_trial_used(device_id: str, current_phone: str) -> bool:
@@ -15230,9 +15252,11 @@ async def api_pme_abonnement_statut(request: Request, phone: str = "", device_id
 
 @app.post("/api/pme/abonnement/wave-checkout")
 async def api_create_wave_checkout_abo(payload: Dict[str, Any]):
-    """Crée une session Checkout verrouillée à 3 500 FCFA (PayTech Wave+OM prioritaire, sinon Wave API, sinon lien Wave)."""
+    """Crée une session Checkout pour le forfait choisi (100/250/500/1000 min)."""
     clean_p = _normalize_pme_phone_chat(str(payload.get("phone") or ""))
-    fallback_url = "https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a=3500"
+    pack = _resolve_subscription_pack(str(payload.get("pack_id") or "250min"))
+    pack_price = int(pack["price"])
+    fallback_url = f"https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a={pack_price}"
     base_url = get_public_base_url().rstrip("/")
 
     pt_key = (os.getenv("PAYTECH_API_KEY") or "").strip()
@@ -15245,34 +15269,34 @@ async def api_create_wave_checkout_abo(payload: Dict[str, Any]):
                     "https://paytech.sn/api/payment/request-payment",
                     headers={"Content-Type": "application/json", "API_KEY": pt_key, "API_SECRET": pt_sec},
                     json={
-                        "item_name": "Abonnement Mensuel Growth Intégral (+300 min)",
-                        "item_price": 3500,
+                        "item_name": f"Abonnement Growth {pack['label']} (+{pack['minutes']} min)",
+                        "item_price": pack_price,
                         "currency": "XOF",
                         "ref_command": ref_cmd,
-                        "command_name": f"Growth By AUTOENGINE - {clean_p}",
+                        "command_name": f"Growth By AUTOENGINE - {clean_p} ({pack['id']})",
                         "env": (os.getenv("PAYTECH_ENV") or "prod").strip(),
                         "ipn_url": f"{base_url}/webhook/paytech-abonnement",
                         "success_url": f"{base_url}/dashboard?phone={clean_p}&abo_ok=1",
                         "cancel_url": f"{base_url}/abonnement?phone={clean_p}&abo_err=1",
-                        "custom_field": json.dumps({"phone": clean_p}),
+                        "custom_field": json.dumps({"phone": clean_p, "pack_id": pack["id"]}),
                     },
                 )
                 d_pt = r_pt.json() if r_pt.status_code < 400 else {}
                 if d_pt.get("success") == 1 and d_pt.get("redirect_url"):
-                    return {"status": "ok", "provider": "paytech", "url": d_pt["redirect_url"], "ref": ref_cmd}
+                    return {"status": "ok", "provider": "paytech", "url": d_pt["redirect_url"], "ref": ref_cmd, "pack": pack}
         except Exception as e_pt:
             print(f"[PAYTECH CHECKOUT ERR] {e_pt}")
 
     wave_key = (os.getenv("WAVE_API_KEY") or "").strip()
     if not wave_key or not clean_p:
-        return {"status": "fallback_link", "url": fallback_url}
+        return {"status": "fallback_link", "url": fallback_url, "pack": pack}
     try:
         async with httpx.AsyncClient(timeout=12.0) as client:
             r = await client.post(
                 "https://api.wave.com/v1/checkout/sessions",
                 headers={"Authorization": f"Bearer {wave_key}", "Content-Type": "application/json"},
                 json={
-                    "amount": "3500",
+                    "amount": str(pack_price),
                     "currency": "XOF",
                     "client_reference": clean_p,
                     "success_url": f"{base_url}/dashboard?phone={clean_p}&abo_ok=1",
@@ -15329,7 +15353,7 @@ async def webhook_paytech_abonnement(request: Request):
         if len(parts) >= 2:
             clean_p = re.sub(r"\D", "", parts[1])
 
-    if mnt >= 3500 and clean_p and ref_cmd:
+    if mnt >= 2500 and clean_p and ref_cmd:
         from chat_grow.database import get_sqlite_conn
         conn = get_sqlite_conn()
         try:
@@ -15342,8 +15366,9 @@ async def webhook_paytech_abonnement(request: Request):
             conn.commit()
         finally:
             conn.close()
-        activer_ou_renouveler_abonnement(clean_p, float(mnt), pay_meth, ref_cmd, "Growth Intégral")
-        return {"status": "activated", "phone": clean_p, "montant": mnt, "provider": "paytech"}
+        pack_paid = _resolve_subscription_pack("", float(mnt))
+        activer_ou_renouveler_abonnement(clean_p, float(mnt), pay_meth, ref_cmd, pack_paid["label"])
+        return {"status": "activated", "phone": clean_p, "montant": mnt, "minutes": pack_paid["minutes"], "provider": "paytech"}
     return {"status": "ignored"}
 
 
@@ -15372,9 +15397,10 @@ async def webhook_wave_abonnement(request: Request):
     mnt = int(float(data.get("amount") or 0))
     clean_p = re.sub(r"\D", "", str(data.get("client_reference") or ""))
     tx_ref = str(data.get("transaction_id") or data.get("id") or "").strip()
-    if mnt >= 3500 and clean_p:
-        activer_ou_renouveler_abonnement(clean_p, float(mnt), "WAVE", tx_ref, "Growth Intégral")
-        return {"status": "activated", "phone": clean_p, "montant": mnt}
+    if mnt >= 2500 and clean_p:
+        pack_paid = _resolve_subscription_pack("", float(mnt))
+        activer_ou_renouveler_abonnement(clean_p, float(mnt), "WAVE", tx_ref, pack_paid["label"])
+        return {"status": "activated", "phone": clean_p, "montant": mnt, "minutes": pack_paid["minutes"]}
     return {"status": "ignored"}
 
 
