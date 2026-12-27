@@ -687,7 +687,7 @@
                     return `
                     <div class="p-2.5 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-between gap-2">
                         <div class="min-w-0"><span class="font-black">${escHtml(it.nom_entreprise || it.phone)}</span> <span class="text-[#5f5b5d] ml-2">CA : ${fmtF(it.ca_annuel)} • Résultat : ${fmtF(it.resultat_net)}</span></div>
-                        <div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${safeFileUrl ? `<a href="${safeFileUrl}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white font-bold text-[10.5px]">PDF</a>` : ''}</div>
+                        <div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${safeFileUrl ? `<button type="button" data-url="${safeFileUrl}" data-name="${escHtml(it.file_name || ('Etats_Financiers_' + (it.nom_entreprise || 'PME') + '.pdf'))}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-bold text-[10.5px] cursor-pointer">PDF</button>` : ''}</div>
                     </div>`;
                 }).join('');
                 if (sendNow) await chargerDossiersCampagne();
@@ -826,7 +826,7 @@
                                 <div class="text-[11px] text-[#5f5b5d] mt-0.5 truncate">${escHtml(preview || 'Aucun message')} <span class="opacity-70">(${dateShort})</span></div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0" onclick="event.stopPropagation()">
-                                ${safeUrl ? `<a href="${safeUrl}" target="_blank" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[10.5px] font-bold">Ouvrir</a>` : ''}
+                                ${safeUrl ? `<button type="button" data-url="${safeUrl}" data-name="${escHtml(it.file_name || 'document.pdf')}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[10.5px] font-bold cursor-pointer">Ouvrir</button>` : ''}
                             </div>
                         </div>
                         <div id="courrierDetail-${idx}" class="${isExpanded ? '' : 'hidden'} px-3 pb-3 pt-2 border-t border-[#e5e7eb] text-[11px] text-[#18181b] space-y-1.5 bg-[#faf8f5]/50 rounded-b-xl">
@@ -889,6 +889,79 @@
                 if (lbl) lbl.textContent = 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)';
                 if (msgBox) { msgBox.textContent = 'Courrier envoyé !'; msgBox.className = 'font-bold text-emerald-700 text-center'; msgBox.classList.remove('hidden'); }
                 await chargerCourriersAdmin();
+            }
+        }
+
+        let _fiscalDocBlobUrl = '';
+        function fermerApercuDocFiscal() {
+            const modal = document.getElementById('fiscalDocModal');
+            const body = document.getElementById('fiscalDocModalBody');
+            if (modal) modal.classList.add('hidden');
+            if (body) body.innerHTML = '';
+            if (_fiscalDocBlobUrl) {
+                try { URL.revokeObjectURL(_fiscalDocBlobUrl); } catch (e) {}
+                _fiscalDocBlobUrl = '';
+            }
+        }
+        async function ouvrirDocumentFiscal(ev, url, filename) {
+            if (ev) ev.preventDefault();
+            if (!url) return;
+            try {
+                const r = await fetch(url, { credentials: 'include' });
+                if (!r.ok) {
+                    alert(`Impossible d'ouvrir ce document (${r.status}).`);
+                    return;
+                }
+                const blob = await r.blob();
+                if (_fiscalDocBlobUrl) {
+                    try { URL.revokeObjectURL(_fiscalDocBlobUrl); } catch (e) {}
+                }
+                _fiscalDocBlobUrl = URL.createObjectURL(blob);
+                const fname = String(filename || 'document.pdf');
+                const ctype = String(blob.type || '').toLowerCase();
+                const isPdf = ctype.includes('pdf') || fname.toLowerCase().endsWith('.pdf');
+                const isImg = ctype.startsWith('image/') || /\.(png|jpe?g|webp)$/i.test(fname);
+
+                let modal = document.getElementById('fiscalDocModal');
+                if (!modal) {
+                    modal = document.createElement('div');
+                    modal.id = 'fiscalDocModal';
+                    modal.className = 'fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 no-print';
+                    modal.innerHTML = `
+                        <div class="bg-white rounded-2xl border border-[#e5e7eb] shadow-xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden">
+                            <div class="px-4 py-3 border-b border-[#e5e7eb] flex items-center justify-between gap-3">
+                                <span id="fiscalDocModalTitle" class="text-xs font-bold text-[#18181b] truncate">Document</span>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <a id="fiscalDocModalDl" href="#" download="document.pdf" class="px-3 py-1.5 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-xs font-semibold">Télécharger</a>
+                                    <button type="button" onclick="fermerApercuDocFiscal()" class="px-3 py-1.5 rounded-lg bg-[#f3f0ec] hover:bg-[#e7e2dc] text-[#18181b] text-xs font-semibold cursor-pointer">Fermer</button>
+                                </div>
+                            </div>
+                            <div id="fiscalDocModalBody" class="flex-1 bg-[#f8f7f5] overflow-hidden flex items-center justify-center"></div>
+                        </div>`;
+                    document.body.appendChild(modal);
+                }
+                const titleEl = document.getElementById('fiscalDocModalTitle');
+                const dlEl = document.getElementById('fiscalDocModalDl');
+                const bodyEl = document.getElementById('fiscalDocModalBody');
+                if (titleEl) titleEl.textContent = fname;
+                if (dlEl) { dlEl.href = _fiscalDocBlobUrl; dlEl.download = fname; }
+
+                if (isPdf) {
+                    bodyEl.innerHTML = `<iframe src="${_fiscalDocBlobUrl}" class="w-full h-full border-0"></iframe>`;
+                    modal.classList.remove('hidden');
+                } else if (isImg) {
+                    bodyEl.innerHTML = `<img src="${_fiscalDocBlobUrl}" alt="${escHtml(fname)}" class="max-w-full max-h-full object-contain p-4">`;
+                    modal.classList.remove('hidden');
+                } else {
+                    const a = document.createElement('a');
+                    a.href = _fiscalDocBlobUrl;
+                    a.download = fname;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                }
+            } catch (e) {
+                alert('Erreur réseau lors de l’ouverture du document.');
             }
         }
 
