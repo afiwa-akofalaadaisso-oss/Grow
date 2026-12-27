@@ -352,6 +352,13 @@ def _find_free_port(preferred: int = 18765) -> int:
         return s.getsockname()[1]
 
 
+def _webview_storage_path() -> str:
+    appdata = os.environ.get("APPDATA") or os.path.expanduser("~")
+    cache_dir = os.path.join(appdata, "AUTOENGINE_Fiscal", "webview_cache")
+    os.makedirs(cache_dir, exist_ok=True)
+    return cache_dir
+
+
 def main():
     port = _find_free_port()
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), _FiscalProxyHandler)
@@ -364,7 +371,7 @@ def main():
         height=840,
         min_size=(960, 640),
     )
-    webview.start(debug=False)
+    webview.start(debug=False, private_mode=False, storage_path=_webview_storage_path())
 
 
 if __name__ == "__main__":

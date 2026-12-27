@@ -12812,6 +12812,15 @@ def _ensure_courriers_table(conn):
             conn.execute(f"ALTER TABLE courriers_fiscaux_pme ADD COLUMN {col_name} {col_def}")
     conn.execute(
         """
+        CREATE TABLE IF NOT EXISTS courriers_lu_admin_state (
+            courrier_id TEXT PRIMARY KEY,
+            lu_admin INTEGER NOT NULL DEFAULT 0,
+            updated_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.execute(
+        """
         CREATE TABLE IF NOT EXISTS courriers_dossiers_campagnes (
             id TEXT PRIMARY KEY,
             nom TEXT NOT NULL,
@@ -13597,6 +13606,13 @@ def _list_courriers_for_phone(clean_p: str, ent_id: Optional[str] = None, viewer
             d = dict(r)
             if not d.get("deleted_at"):
                 by_id.setdefault(str(d["id"]), d)
+        lu_map = {
+            str(r[0]): int(r[1])
+            for r in cur.execute("SELECT courrier_id, lu_admin FROM courriers_lu_admin_state").fetchall()
+        }
+        for cid_k, item_v in by_id.items():
+            if item_v.get("lu_admin") is None and cid_k in lu_map:
+                item_v["lu_admin"] = lu_map[cid_k]
     finally:
         conn.close()
     items = sorted(by_id.values(), key=lambda x: str(x.get("created_at") or ""), reverse=True)[:80]
@@ -13625,6 +13641,13 @@ def _list_all_recent_courriers_admin(limit: int = 50) -> list:
             d = dict(r)
             if not d.get("deleted_at"):
                 by_id.setdefault(str(d["id"]), d)
+        lu_map = {
+            str(r[0]): int(r[1])
+            for r in cur.execute("SELECT courrier_id, lu_admin FROM courriers_lu_admin_state").fetchall()
+        }
+        for cid_k, item_v in by_id.items():
+            if item_v.get("lu_admin") is None and cid_k in lu_map:
+                item_v["lu_admin"] = lu_map[cid_k]
     finally:
         conn.close()
     items = sorted(by_id.values(), key=lambda x: str(x.get("created_at") or ""), reverse=True)[:limit]
@@ -13656,6 +13679,11 @@ async def api_admin_courrier_mark_lu(request: Request, courrier_id: str, payload
     try:
         _ensure_courriers_table(conn)
         conn.execute("UPDATE courriers_fiscaux_pme SET lu_admin = ? WHERE id = ?", (lu_val, courrier_id))
+        conn.execute(
+            "INSERT INTO courriers_lu_admin_state (courrier_id, lu_admin, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(courrier_id) DO UPDATE SET lu_admin = excluded.lu_admin, updated_at = excluded.updated_at",
+            (courrier_id, lu_val, datetime.now().isoformat()),
+        )
         conn.commit()
     finally:
         conn.close()
