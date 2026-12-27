@@ -332,7 +332,7 @@ class _FiscalProxyHandler(http.server.BaseHTTPRequestHandler):
         if self.headers.get("Content-Type"):
             fwd_headers["Content-Type"] = self.headers["Content-Type"]
         try:
-            r = httpx.request(method, target, content=body, headers=fwd_headers, timeout=30.0, follow_redirects=False)
+            r = httpx.request(method, target, content=body, headers=fwd_headers, timeout=90.0, follow_redirects=False)
             ctype = r.headers.get("content-type", "application/octet-stream")
             self._send_bytes(r.status_code, r.content, ctype)
         except Exception as exc:

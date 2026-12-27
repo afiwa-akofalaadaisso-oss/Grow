@@ -672,17 +672,28 @@
             const btnG = document.getElementById('btnBatchGen'), btnS = document.getElementById('btnBatchSend'), box = document.getElementById('batchResultBox');
             btnG.disabled = true; btnS.disabled = true;
             box.classList.remove('hidden');
-            box.innerHTML = `<div class="p-3 rounded-xl bg-white border border-[#e5e7eb] font-bold">⏳ Traitement de ${phones.length} PME...</div>`;
+            const CHUNK = 3;
+            const allItems = [];
             try {
-                const r = await fetch(`/api/admin/fiscal-dossiers/${encodeURIComponent(_activeBatchDossier.id)}/generer-et-envoyer`, {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phones, send_now: sendNow }),
-                });
-                if (!r.ok) {
-                    box.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-bold">Erreur serveur (${r.status}).</div>`;
-                    return;
+                for (let i = 0; i < phones.length; i += CHUNK) {
+                    const chunkPhones = phones.slice(i, i + CHUNK);
+                    const doneCnt = Math.min(i + chunkPhones.length, phones.length);
+                    box.innerHTML = `<div class="p-3 rounded-xl bg-white border border-[#e5e7eb] font-bold">Traitement en cours : ${doneCnt} / ${phones.length} PME...</div>` +
+                        allItems.map(it => {
+                            const safeFileUrl = (it.file_url && String(it.file_url).startsWith('/')) ? escHtml(it.file_url) : '';
+                            return `<div class="p-2.5 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-black">${escHtml(it.nom_entreprise || it.phone)}</span> <span class="text-[#5f5b5d] ml-2">CA : ${fmtF(it.ca_annuel)} • Résultat : ${fmtF(it.resultat_net)}</span></div><div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${safeFileUrl ? `<button type="button" data-url="${safeFileUrl}" data-name="${escHtml(it.file_name || ('Etats_Financiers_' + (it.nom_entreprise || 'PME') + '.pdf'))}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-bold text-[10.5px] cursor-pointer">PDF</button>` : ''}</div></div>`;
+                        }).join('');
+                    const r = await fetch(`/api/admin/fiscal-dossiers/${encodeURIComponent(_activeBatchDossier.id)}/generer-et-envoyer`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phones: chunkPhones, send_now: sendNow }),
+                    });
+                    if (!r.ok) {
+                        box.innerHTML = `<div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 font-bold">Erreur serveur (${r.status}) au lot ${i + 1}–${doneCnt}.</div>` + box.innerHTML;
+                        return;
+                    }
+                    const d = await r.json();
+                    if (Array.isArray(d.items)) allItems.push(...d.items);
                 }
-                const d = await r.json();
-                box.innerHTML = (d.items || []).map(it => {
+                box.innerHTML = allItems.map(it => {
                     const safeFileUrl = (it.file_url && String(it.file_url).startsWith('/')) ? escHtml(it.file_url) : '';
                     return `
                     <div class="p-2.5 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-between gap-2">
