@@ -12263,8 +12263,34 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
     clean_p = re.sub(r"\D", "", str(phone or ""))
 
     if not clean_p:
-        from chat_grow.database import get_all_entreprises_resilient
+        from chat_grow.database import get_all_entreprises_resilient, get_sqlite_conn
+        from chat_grow.referentiel_reglementaire import controler_eligibilite_smt
         all_ents = await asyncio.to_thread(get_all_entreprises_resilient, True)
+        ca_by_ent: Dict[str, int] = {}
+        try:
+            conn_ca = get_sqlite_conn()
+            try:
+                cur_ca = conn_ca.cursor()
+                cur_ca.execute(
+                    """SELECT entreprise_id, compte_syscohada, type_flux, source_paiement, montant_fcfa, date_operation, created_at
+                    FROM transactions
+                    WHERE COALESCE(date_operation, '') LIKE ? OR COALESCE(created_at, '') LIKE ?""",
+                    (f"{yr_pfx}%", f"{yr_pfx}%"),
+                )
+                for tx_r in cur_ca.fetchall():
+                    eid = str(tx_r[0] or "")
+                    cpt = str(tx_r[1] or "").strip()
+                    flux = str(tx_r[2] or "").upper()
+                    src = str(tx_r[3] or "").upper()
+                    mnt = int(round(float(tx_r[4] or 0)))
+                    if not eid or cpt == "585" or src in ("PATRIMOINE", "INVENTAIRE"):
+                        continue
+                    if (cpt.startswith("7") or flux == "ENTREE") and cpt not in ("101", "104", "4191"):
+                        ca_by_ent[eid] = ca_by_ent.get(eid, 0) + mnt
+            finally:
+                conn_ca.close()
+        except Exception:
+            pass
         seen_phones = set()
         ents_out = []
         for row in (all_ents or []):
@@ -12273,13 +12299,34 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
                 continue
             seen_phones.add(ph_row)
             ob_r = row.get("donnees_onboarding") if isinstance(row.get("donnees_onboarding"), dict) else {}
+            f_meta_r = ob_r.get("fiscal_meta_interne") if isinstance(ob_r.get("fiscal_meta_interne"), dict) else {}
             nom_r = str(row.get("nom_entreprise") or ob_r.get("nom_entreprise") or f"Entreprise {ph_row[-4:]}").strip()
+            sect_r = str(row.get("secteur_activite") or ob_r.get("activite_principale") or ob_r.get("secteur_activite") or "Commerce / Services").strip()
+            ca_r = int(ca_by_ent.get(str(row.get("id") or ""), 0))
+            elig_r = controler_eligibilite_smt(sect_r, ca_r)
+            regime_r = str(f_meta_r.get("regime_fiscal") or ("CGU" if ca_r <= 50_000_000 else "REEL_NORMAL")).upper()
+            sys_r = str(f_meta_r.get("systeme_comptable") or elig_r["systeme_recommande"]).upper()
+            dep_cgu = ca_r > 50_000_000
+            dep_smt = not bool(elig_r.get("eligible_smt", True))
+            seuil_min = min(50_000_000 if regime_r == "CGU" else int(elig_r["seuil_smt_fcfa"]), int(elig_r["seuil_smt_fcfa"]))
+            proche_seuil = (not dep_cgu and not dep_smt) and seuil_min > 0 and ca_r >= int(seuil_min * 0.80)
+            alerte_reel = bool(dep_cgu or dep_smt or regime_r == "REEL_NORMAL")
             ents_out.append({
                 "phone": ph_row,
                 "nom_entreprise": nom_r,
                 "ninea": str(row.get("ninea") or ob_r.get("ninea") or "").strip(),
                 "rccm": str(row.get("rccm") or ob_r.get("rccm") or "").strip(),
-                "secteur": str(row.get("secteur_activite") or ob_r.get("secteur_activite") or "").strip(),
+                "secteur": sect_r,
+                "regime_fiscal": regime_r,
+                "systeme_comptable": sys_r,
+                "ca_annuel_fcfa": ca_r,
+                "seuil_cgu_fcfa": 50_000_000,
+                "seuil_smt_fcfa": int(elig_r["seuil_smt_fcfa"]),
+                "depassement_cgu": dep_cgu,
+                "depassement_smt": dep_smt,
+                "proche_seuil": proche_seuil,
+                "alerte_passage_reel": alerte_reel,
+                "eligibilite_msg": elig_r.get("message") or "",
             })
         ents_out.sort(key=lambda x: (x["nom_entreprise"] or "").lower())
         return JSONResponse({"status": "ok", "entreprises": ents_out, "annee": yr}, headers=_NO_STORE_HEADERS)

@@ -26,20 +26,13 @@
                 <div class="text-[11px] text-white/65 mt-0.5">Espace fiscal interne</div>
             </div>
         </div>
-        <nav class="p-2.5 space-y-0.5 text-xs flex-1 overflow-y-auto">
-            <button type="button" onclick="showTab('dashboard')" data-tab="dashboard" class="nav-item active w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">Tableau de bord</button>
-            <button type="button" onclick="showTab('entreprises')" data-tab="entreprises" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">01. Entreprises</button>
-            <button type="button" onclick="showTab('exercices')" data-tab="exercices" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">02. Exercices</button>
-            <button type="button" onclick="showTab('collecte')" data-tab="collecte" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">03. Collecte</button>
-            <button type="button" onclick="showTab('traitement')" data-tab="traitement" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">04. Traitement</button>
-            <button type="button" onclick="showTab('controles')" data-tab="controles" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">05. Contrôles</button>
-            <button type="button" onclick="showTab('moteur')" data-tab="moteur" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">06. Moteur fiscal</button>
-            <button type="button" onclick="showTab('validation')" data-tab="validation" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">07. Validation</button>
-            <button type="button" onclick="showTab('dossiers')" data-tab="dossiers" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">08. Dossiers DGID</button>
-            <button type="button" onclick="showTab('historique')" data-tab="historique" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer">09. Historique</button>
-            <div class="pt-2 mt-2 border-t border-white/10">
-                <button type="button" onclick="showTab('referentiel')" data-tab="referentiel" class="nav-item w-full px-3 py-2 rounded-lg text-left text-white/80 hover:bg-white/10 cursor-pointer">Référentiel réglementaire</button>
-            </div>
+        <nav class="p-2.5 space-y-1 text-xs flex-1 overflow-y-auto">
+            <button type="button" onclick="showTab('dashboard')" data-tab="dashboard" class="nav-item active w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Tableau de bord</button>
+            <button type="button" onclick="showTab('collecte')" data-tab="collecte" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Collecte &amp; Courrier</button>
+            <button type="button" onclick="showTab('dossiers')" data-tab="dossiers" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Dossiers DGID</button>
+            <button type="button" onclick="showTab('controles')" data-tab="controles" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2"><span>Contrôles &amp; Seuils</span><span id="navSeuilAlertCount" class="hidden px-1.5 py-0.5 rounded-full bg-white text-[#2b1b0e] text-[10px] font-bold">0</span></button>
+            <button type="button" onclick="showTab('traitement')" data-tab="traitement" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Traitement &amp; Moteur</button>
+            <button type="button" onclick="showTab('historique')" data-tab="historique" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Historique &amp; Lois</button>
         </nav>
         <div class="p-3 m-3 rounded-lg bg-white/5 text-[10.5px] text-white/70">
             <div class="font-semibold text-white/90">AUTOENGINE</div>
@@ -121,6 +114,9 @@
                             <div class="text-[11.5px] text-[#5f5b5d]">Centre : <span class="text-[#18181b]" id="dashCentre">—</span></div>
                             <div class="text-[11.5px] text-[#5f5b5d] truncate">Activité : <span class="text-[#18181b]" id="dashActivite">—</span></div>
                         </div>
+                        <button type="button" onclick="showTab('entreprises')" class="mt-2 w-full py-1.5 rounded-lg bg-[#f8f7f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#18181b] text-[11px] font-semibold cursor-pointer">
+                            Modifier fiche fiscale
+                        </button>
                     </section>
 
                     <section class="bg-white rounded-xl border border-[#e5e7eb] p-4 space-y-2.5">
@@ -146,9 +142,14 @@
                             <div class="text-[11px] text-[#5f5b5d] mt-0.5">Interne — non transmis à la DGID</div>
                             <div class="mt-2.5 text-xs text-[#5f5b5d]">Échéance : <span id="dashEcheance" class="text-[#18181b] font-semibold">28 Février 2027</span></div>
                         </div>
-                        <button type="button" onclick="showTab('dossiers')" class="w-full py-2.5 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-xs font-semibold cursor-pointer">
-                            Dossiers DGID &amp; Envoi PME
-                        </button>
+                        <div class="space-y-2">
+                            <button type="button" onclick="showTab('validation')" class="w-full py-2 rounded-lg bg-[#f8f7f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#18181b] text-xs font-semibold cursor-pointer">
+                                Valider ce dossier
+                            </button>
+                            <button type="button" onclick="showTab('dossiers')" class="w-full py-2.5 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-xs font-semibold cursor-pointer">
+                                Dossiers DGID &amp; Envoi PME
+                            </button>
+                        </div>
                     </section>
                 </div>
 
@@ -230,8 +231,13 @@
             <!-- TAB 4: TRAITEMENT & TRAÇABILITÉ -->
             <div id="tab-traitement" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
-                    <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 04 • Traçabilité Opération par Opération</span>
-                    <h2 class="text-lg font-black">Source &rarr; Pièce &rarr; Classification SYSCOHADA &rarr; Règle</h2>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 04 • Traçabilité Opération par Opération</span>
+                            <h2 class="text-lg font-black">Source &rarr; Pièce &rarr; Classification SYSCOHADA &rarr; Règle</h2>
+                        </div>
+                        <button type="button" onclick="showTab('moteur')" class="px-3 py-1.5 rounded-lg bg-[#f8f7f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#18181b] font-semibold cursor-pointer">Voir Moteur CGU / SMT / Bilan</button>
+                    </div>
                     <div class="overflow-x-auto border border-[#e5e7eb] rounded-xl max-h-[420px]">
                         <table class="w-full text-left text-[11px]">
                             <thead class="bg-[#2b1b0e] text-white"><tr><th class="p-2.5">Date</th><th class="p-2.5">Libellé</th><th class="p-2.5">Source</th><th class="p-2.5">Classement</th><th class="p-2.5">Règle appliquée</th><th class="p-2.5 text-right">Montant</th></tr></thead>
@@ -244,7 +250,18 @@
             <!-- TAB 5: CONTRÔLES -->
             <div id="tab-controles" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
-                    <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 05 • Contrôles Déterministes &amp; Seuils AUDCIF art. 13</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Veille quotidienne du portefeuille • CGI &amp; AUDCIF art. 13</span>
+                            <h2 class="text-lg font-black text-[#18181b]">PME dépassant le seuil CGU (50M) ou SMT &rarr; Passage au Réel Normal</h2>
+                        </div>
+                        <span id="veilleSeuilsBadge" class="px-2.5 py-1 rounded-lg bg-[#f3f0ec] text-[#2b1b0e] text-[11px] font-bold">0 alerte</span>
+                    </div>
+                    <p class="text-[11.5px] text-[#5f5b5d]">Liste mise à jour automatiquement pour prévenir les PME qui dépassent leur plafond (CGU 50 M FCFA ou SMT : 60 M Négoce / 40 M Artisanat / 30 M Services) afin qu'elles passent au Régime Réel Normal.</p>
+                    <div id="veilleSeuilsPortfolioBox" class="space-y-2"></div>
+                </section>
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
+                    <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 05 • Contrôles Déterministes (PME sélectionnée)</span>
                     <h2 class="text-lg font-black">Éligibilité SMT, Doublons &amp; Pièces manquantes</h2>
                     <div id="controlesBox" class="space-y-2.5"></div>
                 </section>
@@ -308,6 +325,12 @@
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <div><div class="text-sm font-black" id="batchDosTitle">-</div><div class="text-[11px] text-[#5f5b5d]" id="batchDosSub">-</div></div>
                             <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <div class="flex items-center gap-1 bg-white border border-[#e5e7eb] rounded-xl p-1" id="batchRegimeFilterWrap">
+                                    <button type="button" onclick="setBatchRegimeFilter('ALL')" data-rf="ALL" class="rf-btn px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white text-[11px] font-semibold cursor-pointer">Toutes</button>
+                                    <button type="button" onclick="setBatchRegimeFilter('CGU')" data-rf="CGU" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8f7f5] text-[11px] font-semibold cursor-pointer">CGU</button>
+                                    <button type="button" onclick="setBatchRegimeFilter('SMT')" data-rf="SMT" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8f7f5] text-[11px] font-semibold cursor-pointer">SMT</button>
+                                    <button type="button" onclick="setBatchRegimeFilter('REEL_ALERTE')" data-rf="REEL_ALERTE" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8f7f5] text-[11px] font-semibold cursor-pointer">Dépassement / Réel</button>
+                                </div>
                                 <input id="batchSearchPme" type="text" oninput="filtrerBatchPmes()" placeholder="Filtrer PME..." class="bg-white border border-[#e5e7eb] rounded-xl px-3 py-1.5 font-semibold">
                                 <button type="button" onclick="toggleSelectAllBatch(true)" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] font-bold cursor-pointer">Tout sélectionner</button>
                                 <button type="button" onclick="toggleSelectAllBatch(false)" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] font-bold cursor-pointer">Tout décocher</button>
@@ -327,8 +350,13 @@
             <!-- TAB 9: HISTORIQUE / JOURNAL D'AUDIT IMMUABLE -->
             <div id="tab-historique" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
-                    <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 09 • Journal d'Audit Immuable (Loi transactions élec. art. 37)</span>
-                    <h2 class="text-lg font-black">Traçabilité complète (Utilisateur • Date • Action • Avant / Après • Règle)</h2>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 09 • Journal d'Audit Immuable (Loi transactions élec. art. 37)</span>
+                            <h2 class="text-lg font-black">Traçabilité complète (Utilisateur • Date • Action • Avant / Après • Règle)</h2>
+                        </div>
+                        <button type="button" onclick="showTab('referentiel')" class="px-3 py-1.5 rounded-lg bg-[#f8f7f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#18181b] font-semibold cursor-pointer">Voir Référentiel réglementaire</button>
+                    </div>
                     <div id="auditJournalList" class="space-y-2 max-h-[460px] overflow-y-auto"></div>
                 </section>
             </div>
@@ -438,6 +466,7 @@
             sel.innerHTML = '<option value="">-- Choisir une entreprise --</option>' +
                 _allEntreprises.map(e => `<option value="${escHtml(e.phone)}">${escHtml(e.nom_entreprise)} ${e.ninea ? '(' + escHtml(e.ninea) + ')' : ''}</option>`).join('');
             renderEntDropdownItems();
+            renderVeilleSeuilsPortfolio();
             renderBatchPmes();
         }
 
@@ -647,17 +676,81 @@
             renderBatchPmes();
         }
 
+        let _batchRegimeFilter = 'ALL';
+        function setBatchRegimeFilter(rf) {
+            _batchRegimeFilter = rf || 'ALL';
+            document.querySelectorAll('.rf-btn').forEach(b => {
+                const active = b.dataset.rf === _batchRegimeFilter;
+                b.className = 'rf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ' + (active ? 'bg-[#2b1b0e] text-white' : 'text-[#5f5b5d] hover:bg-[#f8f7f5]');
+            });
+            renderBatchPmes();
+        }
+        function renderVeilleSeuilsPortfolio() {
+            const box = document.getElementById('veilleSeuilsPortfolioBox');
+            const badge = document.getElementById('veilleSeuilsBadge');
+            const navB = document.getElementById('navSeuilAlertCount');
+            const alertes = (_allEntreprises || []).filter(e => e.alerte_passage_reel || e.proche_seuil);
+            const depCount = (_allEntreprises || []).filter(e => e.alerte_passage_reel).length;
+            if (badge) badge.textContent = `${depCount} dépassement(s) • ${alertes.length} à surveiller`;
+            if (navB) {
+                navB.textContent = String(depCount);
+                navB.classList.toggle('hidden', depCount <= 0);
+            }
+            if (!box) return;
+            if (!alertes.length) {
+                box.innerHTML = '<div class="p-3.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#5f5b5d]">Aucune PME ne dépasse actuellement les seuils CGU (50 M) ou SMT (AUDCIF art. 13).</div>';
+                return;
+            }
+            box.innerHTML = alertes.map(e => {
+                const isDep = Boolean(e.alerte_passage_reel);
+                const statusTxt = isDep ? 'Dépassement → Passage Réel Normal requis' : 'Attention : CA >= 80% du seuil';
+                const cardCls = isDep ? 'border-[#d6d3d1] border-l-4 border-l-[#2b1b0e] bg-[#faf8f5]' : 'border-[#e5e7eb] bg-white';
+                return `<div class="p-3 rounded-xl border ${cardCls} flex flex-wrap items-center justify-between gap-3">
+                    <div class="min-w-0 space-y-0.5">
+                        <div class="font-bold text-[#18181b]">${escHtml(e.nom_entreprise)} <span class="text-[10.5px] font-semibold px-2 py-0.5 rounded bg-[#f3f0ec] text-[#2b1b0e] ml-1">${escHtml(e.regime_fiscal || 'CGU')} / ${escHtml(e.systeme_comptable || 'SMT')}</span></div>
+                        <div class="text-[11px] text-[#5f5b5d]">CA annuel : <strong class="text-[#18181b]">${fmtF(e.ca_annuel_fcfa)}</strong> • Seuil SMT : ${fmtF(e.seuil_smt_fcfa)} • Seuil CGU : ${fmtF(e.seuil_cgu_fcfa)}</div>
+                        <div class="text-[11px] font-semibold text-[#2b1b0e]">${escHtml(statusTxt)}</div>
+                    </div>
+                    <button type="button" data-ph="${escHtml(e.phone)}" data-nom="${escHtml(e.nom_entreprise)}" data-ca="${fmtF(e.ca_annuel_fcfa)}" onclick="aviserPassageReelCourrier(this.dataset.ph, this.dataset.nom, this.dataset.ca)" class="px-3 py-1.5 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[11px] font-semibold cursor-pointer shrink-0">Aviser par Courrier</button>
+                </div>`;
+            }).join('');
+        }
+        function aviserPassageReelCourrier(ph, nom, caTxt) {
+            selectEntDropdown(ph, nom);
+            showTab('collecte');
+            const tEl = document.getElementById('cTitre');
+            const mEl = document.getElementById('cMsg');
+            if (tEl) tEl.value = `Information fiscale importante — Dépassement de seuil (${nom})`;
+            if (mEl) {
+                mEl.value = `Bonjour,\n\nVotre chiffre d'affaires annuel enregistré (${caTxt}) dépasse ou approche le plafond légal du régime simplifié (CGU / SMT - AUDCIF art. 13).\n\nConformément à la réglementation DGID / SYSCOHADA, votre entreprise doit basculer vers le Régime Réel Normal (avec accompagnement d'un cabinet comptable agréé ONECCA). Merci de nous contacter via votre Courrier pour organiser cette transition.`;
+                autoGrowFiscalMsg(mEl);
+            }
+        }
+
         function renderBatchPmes() {
             const box = document.getElementById('batchPmeCheckGrid');
             if (!box) return;
             const q = (document.getElementById('batchSearchPme')?.value || '').toLowerCase();
-            const filtered = _allEntreprises.filter(e => !q || (e.nom_entreprise || '').toLowerCase().includes(q) || (e.ninea || '').toLowerCase().includes(q) || (e.phone || '').includes(q));
-            box.innerHTML = filtered.map(e => `
+            const filtered = _allEntreprises.filter(e => {
+                const matchTxt = !q || (e.nom_entreprise || '').toLowerCase().includes(q) || (e.ninea || '').toLowerCase().includes(q) || (e.phone || '').includes(q);
+                if (!matchTxt) return false;
+                const reg = String(e.regime_fiscal || 'CGU').toUpperCase();
+                const sys = String(e.systeme_comptable || 'SMT').toUpperCase();
+                if (_batchRegimeFilter === 'CGU') return reg === 'CGU';
+                if (_batchRegimeFilter === 'SMT') return sys === 'SMT' && reg !== 'REEL_NORMAL';
+                if (_batchRegimeFilter === 'REEL_ALERTE') return Boolean(e.alerte_passage_reel || reg === 'REEL_NORMAL' || sys === 'NORMAL');
+                return true;
+            });
+            box.innerHTML = filtered.map(e => {
+                const regTag = e.alerte_passage_reel ? 'DÉPASSEMENT' : ((e.regime_fiscal === 'CGU') ? 'CGU' : (e.systeme_comptable || 'SMT'));
+                return `
                 <label class="flex items-center gap-2 p-2 rounded-xl bg-white border border-[#e5e7eb] text-xs cursor-pointer">
                     <input type="checkbox" class="batch-pme-chk" value="${escHtml(e.phone)}" onchange="majBatchCount()">
                     <span class="font-bold text-[#110f10] truncate">${escHtml(e.nom_entreprise)}</span>
+                    <span class="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-[#f3f0ec] text-[#2b1b0e] shrink-0">${escHtml(regTag)}</span>
                     <span class="text-[10px] text-[#5f5b5d] ml-auto shrink-0">${escHtml(e.ninea || String(e.phone || '').slice(-4))}</span>
-                </label>`).join('');
+                </label>`;
+            }).join('') || '<div class="col-span-full text-[#5f5b5d] py-3 text-center">Aucune PME pour ce filtre.</div>';
             majBatchCount();
         }
 
