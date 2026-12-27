@@ -765,15 +765,17 @@
         function toggleCourrierDetail(idx, key, wasUnread) {
             const det = document.getElementById('courrierDetail-' + idx);
             const wasExpanded = _courrierExpandedKeys.has(key);
-            if (det) det.classList.toggle('hidden');
             if (wasExpanded) {
                 _courrierExpandedKeys.delete(key);
+                if (det) det.classList.add('hidden');
+            } else {
+                _courrierExpandedKeys.add(key);
+                if (det) det.classList.remove('hidden');
                 if (wasUnread) {
+                    _courrierOpenState.read = true;
                     markSingleCourrierRead(key);
                     chargerCourriersAdmin();
                 }
-            } else {
-                _courrierExpandedKeys.add(key);
             }
         }
 

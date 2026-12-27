@@ -12310,6 +12310,7 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
     charges_6xx = 0
     frais_631 = 0
     salaires_661 = 0
+    loyers_622 = 0
     immo_2xx = 0
     ventes_especes = 0
     ventes_wave = 0
@@ -12366,6 +12367,8 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
                     par_mois[dt_m]["depenses"] += mnt
             elif cpt.startswith("6"):
                 charges_6xx += mnt
+                if cpt == "622" or "loyer" in str(t.get("libelle") or "").lower():
+                    loyers_622 += mnt
                 if dt_m in par_mois:
                     par_mois[dt_m]["depenses"] += mnt
 
@@ -12384,6 +12387,14 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
     )
 
     f_meta = ob.get("fiscal_meta_interne") if isinstance(ob.get("fiscal_meta_interne"), dict) else {}
+    stock_initial_fcfa = int(round(float(f_meta.get("stock_initial_fcfa") or ob.get("stock_initial_fcfa") or ob.get("capital_stock_initial") or 0)))
+    effectif_salarie = 0
+    try:
+        from chat_grow.livre_paie import charger_livre_paie
+        lp_data = charger_livre_paie(sp, clean_p) or {}
+        effectif_salarie = sum(1 for e in (lp_data.get("employes") or []) if str((e or {}).get("statut") or "ACTIF").upper() != "INACTIF")
+    except Exception:
+        effectif_salarie = 0
     secteur_ent = ent.get("secteur_activite") or ob.get("activite_principale") or "Commerce / Services"
     eligibilite_smt = controler_eligibilite_smt(secteur_ent, recettes_701)
     regime_fiscal = f_meta.get("regime_fiscal") or ("CGU" if recettes_701 <= 50_000_000 else "REEL_SIMPLIFIE")
@@ -12495,8 +12506,11 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
             "charges_6xx": charges_6xx,
             "frais_631": frais_631,
             "salaires_661": salaires_661,
+            "loyers_622": loyers_622,
+            "effectif_salarie": effectif_salarie,
             "creances_clients_411": creances_411,
             "dettes_fournisseurs_401": dettes_401,
+            "stock_initial_fcfa": stock_initial_fcfa,
             "valeur_stock": val_stock,
             "immobilisations_brutes": val_immo_brut,
             "soldes_canaux": soldes,
@@ -12963,7 +12977,7 @@ def _build_etats_financiers_pdf(dossier_data: Dict[str, Any], dossier_nom: str, 
     _add_table("2. Bilan Simplifié (SEN-ETAFI) & Trésorerie par canal", [
         ["Poste Actif / Passif / Canal", "Valeur"],
         ["Immobilisations brutes (2xx)", _fmt(bil.get("actif_immobilisations"))],
-        ["Inventaire des stocks", _fmt(bil.get("actif_stocks"))],
+        ["Stock 01/01 (initial) / Stock 31/12 (clôture)", f"{_fmt(c.get('stock_initial_fcfa'))} / {_fmt(bil.get('actif_stocks'))}"],
         ["Créances clients (411)", _fmt(bil.get("actif_creances_411"))],
         ["Trésorerie disponible (Espèces / Wave / OM / Banque)", _fmt(bil.get("actif_tresorerie"))],
         ["Détail Caisse (571) / Wave / OM / Banque (521)", f"{_fmt(soldes.get('caisse_571'))} / {_fmt(soldes.get('wave'))} / {_fmt(soldes.get('orange_money'))} / {_fmt(soldes.get('banque_521'))}"],
@@ -12992,6 +13006,9 @@ def _build_etats_financiers_pdf(dossier_data: Dict[str, Any], dossier_nom: str, 
         ["Modalité de paiement", str(b.get("modalite_paiement") or "—")],
         ["1er Acompte (1er–15 Mars " + str(b.get("annee_imposition") or "") + ")", _fmt(b.get("acompte_15_mars_tiers"))],
         ["2e Acompte (1er–15 Mai " + str(b.get("annee_imposition") or "") + ")", _fmt(b.get("acompte_15_mai_tiers"))],
+        ["Loyers professionnels payés (622)", _fmt(c.get("loyers_622"))],
+        ["Effectif salarié déclaré (Livre de paie)", str(int(c.get("effectif_salarie") or 0)) + " salarié(s)"],
+        ["Stocks (01 Janvier → 31 Décembre)", f"{_fmt(c.get('stock_initial_fcfa'))}  →  {_fmt(bil.get('actif_stocks'))}"],
     ])
 
     ech_list = d_sx.get("echeances_cles") or []
