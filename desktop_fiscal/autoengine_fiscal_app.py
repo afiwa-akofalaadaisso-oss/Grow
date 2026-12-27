@@ -23,6 +23,7 @@ _ALLOWED_PROXY_PREFIXES = (
     "/api/admin/fiscal-dossiers",
     "/api/admin/referentiel",
     "/api/admin/courriers",
+    "/api/audit-comptable",
 )
 
 

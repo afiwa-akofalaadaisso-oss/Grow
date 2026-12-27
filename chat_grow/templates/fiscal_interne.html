@@ -32,6 +32,7 @@
             <button type="button" onclick="showTab('dossiers')" data-tab="dossiers" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Dossiers DGID</button>
             <button type="button" onclick="showTab('controles')" data-tab="controles" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2"><span>Contrôles &amp; Seuils</span><span id="navSeuilAlertCount" class="hidden px-1.5 py-0.5 rounded-full bg-white text-[#2b1b0e] text-[10px] font-bold">0</span></button>
             <button type="button" onclick="showTab('traitement')" data-tab="traitement" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Traitement &amp; Moteur</button>
+            <button type="button" onclick="showTab('supervision')" data-tab="supervision" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Supervision comptable</button>
             <button type="button" onclick="showTab('pieces')" data-tab="pieces" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2"><span>Archive pièces</span><span id="navPiecesCount" class="px-1.5 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-bold">0</span></button>
             <button type="button" onclick="showTab('historique')" data-tab="historique" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Historique &amp; Lois</button>
         </nav>
@@ -378,6 +379,62 @@
                 </section>
             </div>
 
+            <!-- TAB SUPERVISION COMPTABLE TEMPS RÉEL -->
+            <div id="tab-supervision" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-4 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Supervision Temps Réel • Multi-PME (+1 000 opérations)</span>
+                            <h2 class="text-lg font-black text-[#110f10]">Flux comptables en direct (Compte • Débit / Crédit • Pièce)</h2>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] cursor-pointer">
+                                <input id="chkSupAuto" type="checkbox" checked class="accent-[#2b1b0e]">
+                                <span class="font-semibold">Temps réel (15 s)</span>
+                            </label>
+                            <button type="button" onclick="chargerSupervisionComptable(true)" class="px-3 py-1.5 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-bold cursor-pointer">Actualiser</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">Opérations récentes</div><div id="supKpiTotal" class="text-xl font-black mt-0.5">0</div></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">À vérifier / Anomalies</div><div id="supKpiAlertes" class="text-xl font-black text-rose-700 mt-0.5">0</div></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">Sans pièce</div><div id="supKpiSansPiece" class="text-xl font-black text-amber-700 mt-0.5">0</div></div>
+                        <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-bold text-[#5f5b5d] uppercase">Avec pièce</div><div id="supKpiAvecPiece" class="text-xl font-black text-emerald-700 mt-0.5">0</div></div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="setSupFiltre('ALL')" data-sf="ALL" class="sf-btn px-3 py-1.5 rounded-xl bg-[#2b1b0e] text-white font-bold cursor-pointer">Toutes</button>
+                            <button type="button" onclick="setSupFiltre('ALERTES')" data-sf="ALERTES" class="sf-btn px-3 py-1.5 rounded-xl bg-[#faf8f5] text-[#5f5b5d] hover:bg-[#f3f0ec] font-bold cursor-pointer">À vérifier</button>
+                            <button type="button" onclick="setSupFiltre('SANS_PIECE')" data-sf="SANS_PIECE" class="sf-btn px-3 py-1.5 rounded-xl bg-[#faf8f5] text-[#5f5b5d] hover:bg-[#f3f0ec] font-bold cursor-pointer">Sans pièce</button>
+                            <button type="button" onclick="setSupFiltre('AVEC_PIECE')" data-sf="AVEC_PIECE" class="sf-btn px-3 py-1.5 rounded-xl bg-[#faf8f5] text-[#5f5b5d] hover:bg-[#f3f0ec] font-bold cursor-pointer">Avec pièce</button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input id="supSearchInput" type="text" oninput="debouncedSupSearch()" placeholder="Filtrer PME, libellé, compte 701..." class="px-3 py-1.5 rounded-xl border border-[#e5e7eb] bg-[#faf8f5] font-semibold min-w-[210px] focus:outline-none focus:border-[#2b1b0e]">
+                            <button type="button" id="btnSupPrev" onclick="changeSupPage(-1)" class="px-3 py-1.5 rounded-xl border border-[#e5e7eb] bg-white font-bold cursor-pointer">Précédent</button>
+                            <span id="lblSupPage" class="font-bold text-[#5f5b5d]">Page 1 / 1</span>
+                            <button type="button" id="btnSupNext" onclick="changeSupPage(1)" class="px-3 py-1.5 rounded-xl border border-[#e5e7eb] bg-white font-bold cursor-pointer">Suivant</button>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto border border-[#e5e7eb] rounded-xl">
+                        <table class="w-full text-left text-[11px]">
+                            <thead class="bg-[#2b1b0e] text-white">
+                                <tr>
+                                    <th class="p-2.5">Date / Heure</th>
+                                    <th class="p-2.5">Entreprise</th>
+                                    <th class="p-2.5">Libellé &amp; Canal</th>
+                                    <th class="p-2.5">Compte SYSCOHADA</th>
+                                    <th class="p-2.5 text-right">Débit</th>
+                                    <th class="p-2.5 text-right">Crédit</th>
+                                    <th class="p-2.5 text-center">Pièce</th>
+                                    <th class="p-2.5">Contrôle</th>
+                                </tr>
+                            </thead>
+                            <tbody id="supTableBody" class="divide-y divide-[#f1f5f9]"></tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
             <!-- MENU TRANSVERSAL: RÉFÉRENTIEL RÉGLEMENTAIRE -->
             <div id="tab-referentiel" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
@@ -411,6 +468,7 @@
             if (tgt) tgt.classList.remove('hidden');
             document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
             if (name === 'collecte') { chargerCourriersAdmin(); }
+            if (name === 'supervision') { chargerSupervisionComptable(true); }
         }
 
         function toggleFiscalDropdown(menuId) {
@@ -1188,11 +1246,73 @@
             if (r.ok) { const msg = document.getElementById('metaSaveMsg'); msg.textContent = 'Fiche fiscale enregistrée et journalisée.'; msg.classList.remove('hidden'); await chargerDossier(); }
         }
 
+        let _supPage = 1, _supTotalPages = 1, _supFiltre = 'ALL', _supTimer = null;
+        function setSupFiltre(f) {
+            _supFiltre = f || 'ALL';
+            _supPage = 1;
+            document.querySelectorAll('.sf-btn').forEach(b => {
+                const act = b.dataset.sf === _supFiltre;
+                b.className = 'sf-btn px-3 py-1.5 rounded-xl font-bold cursor-pointer ' + (act ? 'bg-[#2b1b0e] text-white' : 'bg-[#faf8f5] text-[#5f5b5d] hover:bg-[#f3f0ec]');
+            });
+            chargerSupervisionComptable(true);
+        }
+        function debouncedSupSearch() {
+            clearTimeout(_supTimer);
+            _supTimer = setTimeout(() => { _supPage = 1; chargerSupervisionComptable(true); }, 280);
+        }
+        function changeSupPage(delta) {
+            const nxt = _supPage + delta;
+            if (nxt < 1 || nxt > _supTotalPages) return;
+            _supPage = nxt;
+            chargerSupervisionComptable(true);
+        }
+        async function chargerSupervisionComptable(force) {
+            const tabEl = document.getElementById('tab-supervision');
+            if (!tabEl || tabEl.classList.contains('hidden')) return;
+            if (!force && !document.getElementById('chkSupAuto')?.checked) return;
+            const q = (document.getElementById('supSearchInput')?.value || '').trim();
+            try {
+                const r = await fetch(`/api/audit-comptable/flux?page=${_supPage}&limit=50&filtre=${encodeURIComponent(_supFiltre)}&q=${encodeURIComponent(q)}`);
+                if (!r.ok) return;
+                const d = await r.json();
+                const st = d.stats || {};
+                document.getElementById('supKpiTotal').textContent = String(st.total_ops || 0);
+                document.getElementById('supKpiAlertes').textContent = String(st.nb_alertes || 0);
+                document.getElementById('supKpiSansPiece').textContent = String(st.nb_sans_piece || 0);
+                document.getElementById('supKpiAvecPiece').textContent = String(st.nb_avec_piece || 0);
+                _supPage = Number(d.page || 1);
+                _supTotalPages = Math.max(1, Number(d.total_pages || 1));
+                document.getElementById('lblSupPage').textContent = `Page ${_supPage} / ${_supTotalPages} (${d.total || 0} op.)`;
+                document.getElementById('btnSupPrev').disabled = _supPage <= 1;
+                document.getElementById('btnSupNext').disabled = _supPage >= _supTotalPages;
+                const tb = document.getElementById('supTableBody');
+                tb.innerHTML = (d.items || []).map(it => {
+                    const stBadge = it.alerte
+                        ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">${escHtml(it.alerte)}</span>`
+                        : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Conforme</span>`;
+                    const pBtn = it.piece_url
+                        ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-name="${escHtml(it.libelle)}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-bold text-[10px] cursor-pointer">Ouvrir</button>`
+                        : `<span class="text-[10px] font-semibold text-amber-700">Manquante</span>`;
+                    return `<tr class="hover:bg-[#faf8f5]">
+                        <td class="p-2.5 whitespace-nowrap text-[#5f5b5d]">${escHtml(it.date_heure)}</td>
+                        <td class="p-2.5 font-bold text-[#110f10]">${escHtml(it.nom_entreprise)}</td>
+                        <td class="p-2.5"><div class="font-semibold text-[#110f10]">${escHtml(it.libelle)}</div><div class="text-[10px] text-[#5f5b5d]">${escHtml(it.source_paiement)}</div></td>
+                        <td class="p-2.5 font-bold text-[#2b1b0e]">${escHtml(it.compte_syscohada || '—')} <span class="font-normal text-[#5f5b5d]">${escHtml(it.classement || '')}</span></td>
+                        <td class="p-2.5 text-right font-black text-rose-700 whitespace-nowrap">${it.debit_fcfa ? fmtF(it.debit_fcfa) : '—'}</td>
+                        <td class="p-2.5 text-right font-black text-emerald-700 whitespace-nowrap">${it.credit_fcfa ? fmtF(it.credit_fcfa) : '—'}</td>
+                        <td class="p-2.5 text-center">${pBtn}</td>
+                        <td class="p-2.5">${stBadge}</td>
+                    </tr>`;
+                }).join('') || '<tr><td colspan="8" class="p-5 text-center text-[#5f5b5d]">Aucune opération pour ce filtre.</td></tr>';
+            } catch (e) {}
+        }
+
         initEntreprises();
         chargerDossiersCampagne();
         chargerReferentiel();
         rafraichirBadgeCourriers();
         setInterval(rafraichirBadgeCourriers, 30000);
+        setInterval(() => chargerSupervisionComptable(false), 15000);
     </script>
 </body>
 </html>

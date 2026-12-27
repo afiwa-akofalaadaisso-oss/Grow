@@ -14331,6 +14331,286 @@ async def api_admin_fiscal_dossier_preview(request: Request, preview_id: str):
     )
 
 
+def _audit_comptable_secret_key() -> str:
+    return (os.getenv("AUDIT_COMPTABLE_KEY") or "").strip()
+
+
+def _sign_audit_cookie_token(raw_key: str) -> str:
+    secret = (os.getenv("SESSION_SECRET") or raw_key or "growth-audit-secret").encode("utf-8")
+    return hmac.new(secret, b"growth_audit_comptable_v1:" + raw_key.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def check_audit_comptable_access(request: Request) -> bool:
+    if check_creator_access(request):
+        return True
+    expected_key = _audit_comptable_secret_key()
+    if not expected_key:
+        return False
+    hdr_k = (request.headers.get("X-Audit-Key") or "").strip()
+    if hdr_k and hmac.compare_digest(hdr_k, expected_key):
+        return True
+    ck = (request.cookies.get("growth_audit_auth") or "").strip()
+    exp_tok = _sign_audit_cookie_token(expected_key)
+    return bool(ck and hmac.compare_digest(ck, exp_tok))
+
+
+@app.get("/audit-comptable", response_class=HTMLResponse)
+async def page_audit_comptable():
+    html_path = os.path.join(TEMPLATES_DIR, "audit_comptable.html")
+    if not os.path.isfile(html_path):
+        raise HTTPException(status_code=404, detail="Interface Audit Comptable introuvable.")
+    with open(html_path, "r", encoding="utf-8") as f:
+        return HTMLResponse(f.read(), headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/audit-comptable/login")
+async def api_audit_comptable_login(request: Request, payload: Dict[str, Any]):
+    got_k = str(payload.get("key") or "").strip()
+    expected_audit = _audit_comptable_secret_key()
+    expected_creator = (os.getenv("CREATOR_KEY") or "").strip()
+    ok = False
+    if expected_audit and got_k and hmac.compare_digest(got_k, expected_audit):
+        ok = True
+        tok = _sign_audit_cookie_token(expected_audit)
+    elif expected_creator and got_k and hmac.compare_digest(got_k, expected_creator):
+        ok = True
+        tok = _sign_audit_cookie_token(expected_audit or expected_creator)
+    else:
+        tok = ""
+    if not ok:
+        raise HTTPException(status_code=403, detail="Code d'accès Audit invalide.")
+    resp = JSONResponse({"status": "ok"}, headers=_NO_STORE_HEADERS)
+    is_https = (request.url.scheme == "https") or ("render.com" in (request.headers.get("host") or ""))
+    resp.set_cookie(
+        "growth_audit_auth",
+        tok,
+        httponly=True,
+        samesite="strict",
+        secure=is_https,
+        max_age=86400,
+    )
+    return resp
+
+
+@app.post("/api/audit-comptable/logout")
+async def api_audit_comptable_logout():
+    resp = JSONResponse({"status": "ok"}, headers=_NO_STORE_HEADERS)
+    resp.delete_cookie("growth_audit_auth")
+    return resp
+
+
+@app.get("/api/audit-comptable/flux")
+async def api_audit_comptable_flux(
+    request: Request,
+    page: int = 1,
+    limit: int = 50,
+    filtre: str = "ALL",
+    q: str = "",
+):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    lim = max(10, min(100, int(limit or 50)))
+    pg = max(1, int(page or 1))
+    all_ents = await asyncio.to_thread(get_all_entreprises_resilient) or []
+    ent_by_id = {str(e.get("id") or ""): e for e in all_ents if e.get("id")}
+    ent_by_ph = {_normalize_pme_phone_digits(e.get("telephone_whatsapp") or ""): e for e in all_ents if e.get("telephone_whatsapp")}
+
+    by_id: Dict[str, Dict[str, Any]] = {}
+    sp = get_supabase()
+    if sp:
+        try:
+            rows_sp = await asyncio.to_thread(
+                lambda: sp.table("transactions").select("*").order("created_at", desc=True).limit(600).execute().data or []
+            )
+            for r in rows_sp:
+                if r.get("id"):
+                    by_id[str(r["id"])] = r
+        except Exception:
+            pass
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM transactions ORDER BY created_at DESC LIMIT 600")
+        for r in cur.fetchall():
+            d = dict(r)
+            if d.get("id"):
+                by_id.setdefault(str(d["id"]), d)
+    finally:
+        conn.close()
+
+    txs = sorted(by_id.values(), key=lambda x: str(x.get("created_at") or x.get("date_operation") or ""), reverse=True)
+    tx_preuve_map: Dict[str, str] = {}
+    tids = [str(t.get("id") or "") for t in txs[:600] if t.get("id")]
+    if sp and tids:
+        try:
+            for i_ch in range(0, len(tids), 100):
+                ch_ids = tids[i_ch:i_ch + 100]
+                pr_rows = await asyncio.to_thread(
+                    lambda ids=ch_ids: sp.table("preuves_numeriques").select("transaction_id,url_fichier").in_("transaction_id", ids).execute().data or []
+                )
+                for pr in pr_rows:
+                    tk = str(pr.get("transaction_id") or "").strip()
+                    uv = str(pr.get("url_fichier") or "").strip()
+                    if tk and uv and tk not in tx_preuve_map:
+                        tx_preuve_map[tk] = uv
+        except Exception:
+            pass
+
+    seen_dup = set()
+    enriched = []
+    nb_alertes = 0
+    nb_sans_piece = 0
+    nb_avec_piece = 0
+    for t in txs:
+        tid = str(t.get("id") or "")
+        ent = ent_by_id.get(str(t.get("entreprise_id") or "")) or ent_by_ph.get(_normalize_pme_phone_digits(t.get("telephone_whatsapp") or "")) or {}
+        ph = _normalize_pme_phone_digits(ent.get("telephone_whatsapp") or t.get("telephone_whatsapp") or "")
+        nom_ent = str(ent.get("nom_entreprise") or ph or "PME")
+        cpt = str(t.get("compte_syscohada") or "").strip()
+        flux = str(t.get("type_flux") or "").upper()
+        mnt = int(round(float(t.get("montant_fcfa") or 0)))
+        lib = str(t.get("libelle") or "Opération")
+        dt_full = str(t.get("created_at") or t.get("date_operation") or "")[:16].replace("T", " ")
+        reg_t = regle_syscohada_pour_compte(cpt, flux)
+        has_piece = bool(str(t.get("justificatif_url") or tx_preuve_map.get(tid) or "").strip())
+        if has_piece:
+            nb_avec_piece += 1
+        else:
+            nb_sans_piece += 1
+
+        is_entree = flux == "ENTREE" or cpt.startswith("7") or cpt == "4191"
+        debit_v = 0 if is_entree else mnt
+        credit_v = mnt if is_entree else 0
+
+        dup_key = (ph, str(t.get("date_operation") or t.get("created_at") or "")[:10], mnt, lib.lower().strip())
+        alerte = ""
+        if mnt > 0 and dup_key in seen_dup:
+            alerte = "Doublon possible"
+        elif not cpt:
+            alerte = "Compte manquant"
+        elif mnt >= 500_000 and not has_piece:
+            alerte = "Montant élevé sans pièce"
+        seen_dup.add(dup_key)
+        if alerte:
+            nb_alertes += 1
+
+        enriched.append({
+            "id": tid,
+            "date_heure": dt_full,
+            "nom_entreprise": nom_ent,
+            "phone": ph,
+            "libelle": lib,
+            "source_paiement": str(t.get("source_paiement") or "ESPECES"),
+            "compte_syscohada": cpt,
+            "classement": reg_t["classement"],
+            "debit_fcfa": debit_v,
+            "credit_fcfa": credit_v,
+            "piece_url": f"/api/audit-comptable/piece?phone={ph}&tx_id={tid}" if (has_piece and ph and tid) else "",
+            "alerte": alerte,
+        })
+
+    f_up = str(filtre or "ALL").upper()
+    q_low = str(q or "").strip().lower()
+    filtered = []
+    for row in enriched:
+        if f_up == "ALERTES" and not row["alerte"]:
+            continue
+        if f_up == "SANS_PIECE" and row["piece_url"]:
+            continue
+        if f_up == "AVEC_PIECE" and not row["piece_url"]:
+            continue
+        if q_low:
+            hay = f"{row['nom_entreprise']} {row['libelle']} {row['compte_syscohada']} {row['classement']} {row['phone']}".lower()
+            if q_low not in hay:
+                continue
+        filtered.append(row)
+
+    total = len(filtered)
+    total_pages = max(1, (total + lim - 1) // lim)
+    pg = min(pg, total_pages)
+    start = (pg - 1) * lim
+    return JSONResponse({
+        "status": "ok",
+        "page": pg,
+        "total_pages": total_pages,
+        "total": total,
+        "stats": {
+            "total_ops": len(enriched),
+            "nb_alertes": nb_alertes,
+            "nb_sans_piece": nb_sans_piece,
+            "nb_avec_piece": nb_avec_piece,
+        },
+        "items": filtered[start:start + lim],
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/audit-comptable/piece")
+async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: str = ""):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    tid = str(tx_id or "").strip()
+    if not clean_p or not tid:
+        raise HTTPException(status_code=400, detail="Paramètres invalides.")
+    raw_url = ""
+    fname = "piece_audit"
+    ent = get_entreprise_by_phone(clean_p) or {}
+    txs = get_transactions_entreprise(clean_p, 500, ent.get("id")) or []
+    for t in txs:
+        if str(t.get("id") or "") == tid:
+            raw_url = str(t.get("justificatif_url") or "").strip()
+            fname = re.sub(r"[^a-zA-Z0-9._-]+", "_", str(t.get("libelle") or "piece"))[:48]
+            break
+    if not raw_url:
+        sp_p = get_supabase()
+        if sp_p:
+            try:
+                pr_r = await asyncio.to_thread(lambda: sp_p.table("preuves_numeriques").select("url_fichier").eq("transaction_id", tid).limit(1).execute().data or [])
+                if pr_r and pr_r[0].get("url_fichier"):
+                    raw_url = str(pr_r[0]["url_fichier"]).strip()
+            except Exception:
+                pass
+    if not raw_url:
+        raise HTTPException(status_code=404, detail="Pièce justificative introuvable.")
+    if raw_url.startswith("/api/pieces/") or raw_url.startswith("/api/pme/pieces/"):
+        pid_part = raw_url.rstrip("/").split("/")[-1].split("?")[0]
+        rec_p = _fetch_piece_record_by_id(pid_part)
+        if not rec_p:
+            raise HTTPException(status_code=404, detail="Pièce privée introuvable.")
+        raw_p, mime_p = await asyncio.to_thread(_read_piece_file_bytes, rec_p)
+        ext_p = ".pdf" if "pdf" in mime_p else (".png" if "png" in mime_p else (".jpg" if "jpeg" in mime_p else ""))
+        return Response(content=raw_p, media_type=mime_p or "application/octet-stream", headers={"Content-Disposition": f'inline; filename="{fname}{ext_p}"', **_NO_STORE_HEADERS})
+    if raw_url.startswith("data:") and ";base64," in raw_url:
+        hdr, b64 = raw_url.split(";base64,", 1)
+        mime = hdr[5:] or "application/octet-stream"
+        ext = ".txt" if "text/plain" in mime else (".png" if "png" in mime else (".pdf" if "pdf" in mime else ".bin"))
+        return Response(content=base64.b64decode(b64), media_type=mime, headers={"Content-Disposition": f'inline; filename="{fname}{ext}"', **_NO_STORE_HEADERS})
+    if raw_url.startswith("/static/"):
+        rel = raw_url[len("/static/"):].lstrip("/\\")
+        full = os.path.realpath(os.path.join(STATIC_DIR, rel))
+        if not full.startswith(os.path.realpath(STATIC_DIR) + os.sep) or not os.path.isfile(full):
+            raise HTTPException(status_code=404, detail="Fichier local introuvable.")
+        ext = os.path.splitext(full)[1].lower()
+        mime = "application/pdf" if ext == ".pdf" else ("image/png" if ext == ".png" else ("image/jpeg" if ext in (".jpg", ".jpeg") else "application/octet-stream"))
+        with open(full, "rb") as fp:
+            return Response(content=fp.read(), media_type=mime, headers={"Content-Disposition": f'inline; filename="{fname}{ext}"', **_NO_STORE_HEADERS})
+    if raw_url.startswith("https://"):
+        import urllib.parse as _up
+        sp_host = (_up.urlparse(os.getenv("SUPABASE_URL") or "").hostname or "").lower()
+        req_host = (_up.urlparse(raw_url).hostname or "").lower()
+        if not sp_host or req_host != sp_host:
+            raise HTTPException(status_code=403, detail="Origine non autorisée.")
+        async with httpx.AsyncClient(timeout=20.0) as cli:
+            rr = await cli.get(raw_url)
+            if rr.status_code != 200:
+                raise HTTPException(status_code=404, detail="Pièce distante introuvable.")
+            mime = rr.headers.get("content-type", "application/octet-stream")
+            ext = ".pdf" if "pdf" in mime else (".png" if "png" in mime else (".jpg" if "jpeg" in mime else ""))
+            return Response(content=rr.content, media_type=mime, headers={"Content-Disposition": f'inline; filename="{fname}{ext}"', **_NO_STORE_HEADERS})
+    raise HTTPException(status_code=404, detail="Format non supporté.")
+
+
 @app.get("/api/pme/dossier-fiscal-meta")
 async def api_pme_dossier_fiscal_meta_get(request: Request, phone: str = ""):
     clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)
