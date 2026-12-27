@@ -28,6 +28,18 @@ import anthropic
 import logging
 
 logger = logging.getLogger("growth")
+_sentry_dsn = os.getenv("SENTRY_DSN", "").strip()
+if _sentry_dsn:
+    try:
+        import sentry_sdk
+        sentry_sdk.init(
+            dsn=_sentry_dsn,
+            traces_sample_rate=0.1,
+            send_default_pii=False,
+            environment=os.getenv("RENDER_ENV", "production"),
+        )
+    except Exception as _e_sentry:
+        logger.warning(f"Sentry init skipped: {_e_sentry}")
 from fastapi import FastAPI, Request, HTTPException, Query, Body, File, UploadFile, Form, WebSocket
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import PlainTextResponse, HTMLResponse, FileResponse, RedirectResponse, Response, JSONResponse

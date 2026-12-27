@@ -23,4 +23,5 @@ pipecat-ai[google,elevenlabs,silero,websocket,livekit]>=1.18.0
 livekit>=1.0.0
 livekit-api>=1.0.0
 rapidfuzz>=3.14.0
+sentry-sdk[fastapi]>=2.0.0
 
