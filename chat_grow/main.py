@@ -14399,6 +14399,23 @@ async def api_audit_comptable_logout():
     return resp
 
 
+_AUDIT_FLUX_CACHE: Dict[str, Any] = {"ts": 0.0, "data": None}
+
+
+def _contrepartie_syscohada(source_paiement: str, is_entree: bool) -> Tuple[str, str, str]:
+    """Retourne (compte_contrepartie, intitule, journal) selon le canal de paiement."""
+    src = str(source_paiement or "").upper()
+    if "WAVE" in src:
+        return ("5213", "Wave Mobile Money", "Banque / Wave")
+    if "ORANGE" in src or src == "OM":
+        return ("5214", "Orange Money", "Banque / OM")
+    if "BANQUE" in src or "VIREMENT" in src:
+        return ("521", "Banque", "Banque")
+    if "CREDIT" in src:
+        return ("411", "Clients (Crédit)", "Ventes") if is_entree else ("401", "Fournisseurs (Crédit)", "Achats")
+    return ("571", "Caisse", "Caisse")
+
+
 @app.get("/api/audit-comptable/flux")
 async def api_audit_comptable_flux(
     request: Request,
@@ -14406,122 +14423,252 @@ async def api_audit_comptable_flux(
     limit: int = 50,
     filtre: str = "ALL",
     q: str = "",
+    phone: str = "",
 ):
     if not check_audit_comptable_access(request):
         raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
     lim = max(10, min(100, int(limit or 50)))
     pg = max(1, int(page or 1))
-    all_ents = await asyncio.to_thread(get_all_entreprises_resilient) or []
-    ent_by_id = {str(e.get("id") or ""): e for e in all_ents if e.get("id")}
-    ent_by_ph = {_normalize_pme_phone_digits(e.get("telephone_whatsapp") or ""): e for e in all_ents if e.get("telephone_whatsapp")}
+    now_ts = time.time()
 
-    by_id: Dict[str, Dict[str, Any]] = {}
-    sp = get_supabase()
-    if sp:
-        try:
-            rows_sp = await asyncio.to_thread(
-                lambda: sp.table("transactions").select("*").order("created_at", desc=True).limit(600).execute().data or []
-            )
-            for r in rows_sp:
-                if r.get("id"):
-                    by_id[str(r["id"])] = r
-        except Exception:
-            pass
-    from chat_grow.database import get_sqlite_conn
-    conn = get_sqlite_conn()
-    try:
-        cur = conn.cursor()
-        cur.execute("SELECT * FROM transactions ORDER BY created_at DESC LIMIT 600")
-        for r in cur.fetchall():
-            d = dict(r)
-            if d.get("id"):
-                by_id.setdefault(str(d["id"]), d)
-    finally:
-        conn.close()
+    cached_bundle = _AUDIT_FLUX_CACHE.get("data")
+    if cached_bundle and (now_ts - float(_AUDIT_FLUX_CACHE.get("ts") or 0.0)) < 5.0:
+        enriched = cached_bundle["enriched"]
+        stats_obj = cached_bundle["stats"]
+        portefeuille = cached_bundle["portefeuille"]
+        alertes_prio = cached_bundle["alertes_prioritaires"]
+    else:
+        all_ents = await asyncio.to_thread(get_all_entreprises_resilient) or []
+        ent_by_id = {str(e.get("id") or ""): e for e in all_ents if e.get("id")}
+        ent_by_ph = {_normalize_pme_phone_digits(e.get("telephone_whatsapp") or ""): e for e in all_ents if e.get("telephone_whatsapp")}
 
-    txs = sorted(by_id.values(), key=lambda x: str(x.get("created_at") or x.get("date_operation") or ""), reverse=True)
-    tx_preuve_map: Dict[str, str] = {}
-    tids = [str(t.get("id") or "") for t in txs[:600] if t.get("id")]
-    if sp and tids:
-        try:
-            for i_ch in range(0, len(tids), 100):
-                ch_ids = tids[i_ch:i_ch + 100]
-                pr_rows = await asyncio.to_thread(
-                    lambda ids=ch_ids: sp.table("preuves_numeriques").select("transaction_id,url_fichier").in_("transaction_id", ids).execute().data or []
+        by_id: Dict[str, Dict[str, Any]] = {}
+        sp = get_supabase()
+        if sp:
+            try:
+                rows_sp = await asyncio.to_thread(
+                    lambda: sp.table("transactions").select("*").order("created_at", desc=True).limit(1000).execute().data or []
                 )
-                for pr in pr_rows:
-                    tk = str(pr.get("transaction_id") or "").strip()
-                    uv = str(pr.get("url_fichier") or "").strip()
-                    if tk and uv and tk not in tx_preuve_map:
-                        tx_preuve_map[tk] = uv
-        except Exception:
-            pass
+                for r in rows_sp:
+                    if r.get("id"):
+                        by_id[str(r["id"])] = r
+            except Exception:
+                pass
+        from chat_grow.database import get_sqlite_conn
+        from chat_grow.referentiel_reglementaire import regle_syscohada_pour_compte
+        conn = get_sqlite_conn()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT * FROM transactions ORDER BY created_at DESC LIMIT 1000")
+            for r in cur.fetchall():
+                d = dict(r)
+                if d.get("id"):
+                    by_id.setdefault(str(d["id"]), d)
+        finally:
+            conn.close()
 
-    seen_dup = set()
-    enriched = []
-    nb_alertes = 0
-    nb_sans_piece = 0
-    nb_avec_piece = 0
-    for t in txs:
-        tid = str(t.get("id") or "")
-        ent = ent_by_id.get(str(t.get("entreprise_id") or "")) or ent_by_ph.get(_normalize_pme_phone_digits(t.get("telephone_whatsapp") or "")) or {}
-        ph = _normalize_pme_phone_digits(ent.get("telephone_whatsapp") or t.get("telephone_whatsapp") or "")
-        nom_ent = str(ent.get("nom_entreprise") or ph or "PME")
-        cpt = str(t.get("compte_syscohada") or "").strip()
-        flux = str(t.get("type_flux") or "").upper()
-        mnt = int(round(float(t.get("montant_fcfa") or 0)))
-        lib = str(t.get("libelle") or "Opération")
-        dt_full = str(t.get("created_at") or t.get("date_operation") or "")[:16].replace("T", " ")
-        reg_t = regle_syscohada_pour_compte(cpt, flux)
-        has_piece = bool(str(t.get("justificatif_url") or tx_preuve_map.get(tid) or "").strip())
-        if has_piece:
-            nb_avec_piece += 1
-        else:
-            nb_sans_piece += 1
+        txs = sorted(by_id.values(), key=lambda x: str(x.get("created_at") or x.get("date_operation") or ""), reverse=True)
+        tx_preuve_map: Dict[str, str] = {}
+        tids = [str(t.get("id") or "") for t in txs[:500] if t.get("id")]
+        if sp and tids:
+            try:
+                for i_ch in range(0, len(tids), 100):
+                    ch_ids = tids[i_ch:i_ch + 100]
+                    pr_rows = await asyncio.to_thread(
+                        lambda ids=ch_ids: sp.table("preuves_numeriques").select("transaction_id,url_fichier").in_("transaction_id", ids).execute().data or []
+                    )
+                    for pr in pr_rows:
+                        tk = str(pr.get("transaction_id") or "").strip()
+                        uv = str(pr.get("url_fichier") or "").strip()
+                        if tk and uv and tk not in tx_preuve_map:
+                            tx_preuve_map[tk] = uv
+            except Exception:
+                pass
 
-        is_entree = flux == "ENTREE" or cpt.startswith("7") or cpt == "4191"
-        debit_v = 0 if is_entree else mnt
-        credit_v = mnt if is_entree else 0
+        seen_dup = set()
+        reviews_map: Dict[str, Dict[str, Any]] = {}
+        conn_rev = get_sqlite_conn()
+        try:
+            conn_rev.execute(
+                """CREATE TABLE IF NOT EXISTS audit_supervision_reviews (
+                    tx_id TEXT PRIMARY KEY,
+                    phone TEXT NOT NULL DEFAULT '',
+                    statut TEXT NOT NULL DEFAULT 'VALIDE',
+                    observation TEXT NOT NULL DEFAULT '',
+                    compte_suggere TEXT NOT NULL DEFAULT '',
+                    auteur TEXT NOT NULL DEFAULT 'SUPERVISION_COMPTABLE',
+                    updated_at TEXT NOT NULL
+                )"""
+            )
+            for rr in conn_rev.execute("SELECT tx_id, statut, observation, compte_suggere, updated_at FROM audit_supervision_reviews").fetchall():
+                reviews_map[str(rr[0])] = {
+                    "statut": str(rr[1] or ""),
+                    "observation": str(rr[2] or ""),
+                    "compte_suggere": str(rr[3] or ""),
+                    "updated_at": str(rr[4] or ""),
+                }
+        finally:
+            conn_rev.close()
 
-        dup_key = (ph, str(t.get("date_operation") or t.get("created_at") or "")[:10], mnt, lib.lower().strip())
-        alerte = ""
-        if mnt > 0 and dup_key in seen_dup:
-            alerte = "Doublon possible"
-        elif not cpt:
-            alerte = "Compte manquant"
-        elif mnt >= 500_000 and not has_piece:
-            alerte = "Montant élevé sans pièce"
-        seen_dup.add(dup_key)
-        if alerte:
-            nb_alertes += 1
+        enriched = []
+        nb_alertes = 0
+        nb_sans_piece = 0
+        nb_avec_piece = 0
+        nb_corrections = 0
+        nb_valides = 0
+        nb_en_attente = 0
+        ops_last_60s = 0
+        now_dt = datetime.now()
+        portefeuille_map: Dict[str, Dict[str, Any]] = {}
+        alertes_prio: List[Dict[str, Any]] = []
 
-        enriched.append({
-            "id": tid,
-            "date_heure": dt_full,
-            "nom_entreprise": nom_ent,
-            "phone": ph,
-            "libelle": lib,
-            "source_paiement": str(t.get("source_paiement") or "ESPECES"),
-            "compte_syscohada": cpt,
-            "classement": reg_t["classement"],
-            "debit_fcfa": debit_v,
-            "credit_fcfa": credit_v,
-            "piece_url": f"/api/audit-comptable/piece?phone={ph}&tx_id={tid}" if (has_piece and ph and tid) else "",
-            "alerte": alerte,
-        })
+        for t in txs:
+            tid = str(t.get("id") or "")
+            ent = ent_by_id.get(str(t.get("entreprise_id") or "")) or ent_by_ph.get(_normalize_pme_phone_digits(t.get("telephone_whatsapp") or "")) or {}
+            ph = _normalize_pme_phone_digits(ent.get("telephone_whatsapp") or t.get("telephone_whatsapp") or "")
+            nom_ent = str(ent.get("nom_entreprise") or ph or "PME")
+            reg_fisc = str(ent.get("regime_fiscal") or "CGU")
+            cpt = str(t.get("compte_syscohada") or "").strip()
+            flux = str(t.get("type_flux") or "").upper()
+            mnt = int(round(float(t.get("montant_fcfa") or 0)))
+            lib = str(t.get("libelle") or "Opération")
+            raw_dt = str(t.get("created_at") or t.get("date_operation") or "")
+            dt_full = raw_dt[:16].replace("T", " ")
+            try:
+                if raw_dt and len(raw_dt) >= 19:
+                    dt_parsed = datetime.fromisoformat(raw_dt[:19])
+                    if (now_dt - dt_parsed).total_seconds() <= 60:
+                        ops_last_60s += 1
+            except Exception:
+                pass
+
+            reg_t = regle_syscohada_pour_compte(cpt, flux)
+            has_piece = bool(str(t.get("justificatif_url") or tx_preuve_map.get(tid) or "").strip())
+            if has_piece:
+                nb_avec_piece += 1
+            else:
+                nb_sans_piece += 1
+
+            is_entree = flux == "ENTREE" or cpt.startswith("7") or cpt == "4191"
+            debit_v = 0 if is_entree else mnt
+            credit_v = mnt if is_entree else 0
+            cp_cpt, cp_lbl, journal_lbl = _contrepartie_syscohada(str(t.get("source_paiement") or "ESPECES"), is_entree)
+
+            if is_entree:
+                lignes_debit = [{"compte": cp_cpt, "intitule": cp_lbl, "montant": mnt}]
+                lignes_credit = [{"compte": cpt or "701", "intitule": reg_t["classement"], "montant": mnt}]
+            else:
+                lignes_debit = [{"compte": cpt or "601", "intitule": reg_t["classement"], "montant": mnt}]
+                lignes_credit = [{"compte": cp_cpt, "intitule": cp_lbl, "montant": mnt}]
+
+            dup_key = (ph, str(t.get("date_operation") or t.get("created_at") or "")[:10], mnt, lib.lower().strip())
+            alerte = ""
+            if mnt > 0 and dup_key in seen_dup:
+                alerte = "Doublon possible"
+            elif not cpt:
+                alerte = "Compte manquant"
+            elif mnt >= 500_000 and not has_piece:
+                alerte = "Montant élevé sans pièce"
+            seen_dup.add(dup_key)
+            if alerte:
+                nb_alertes += 1
+                if len(alertes_prio) < 25:
+                    alertes_prio.append({
+                        "id": tid,
+                        "nom_entreprise": nom_ent,
+                        "titre": alerte,
+                        "heure": dt_full[11:16] or dt_full,
+                        "montant_fcfa": mnt,
+                    })
+
+            rev = reviews_map.get(tid) or {}
+            rev_st = str(rev.get("statut") or "")
+            if rev_st in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE"):
+                nb_corrections += 1
+            elif rev_st == "VALIDE":
+                nb_valides += 1
+            else:
+                nb_en_attente += 1
+
+            p_rec = portefeuille_map.setdefault(ph or nom_ent, {
+                "phone": ph,
+                "nom_entreprise": nom_ent,
+                "ninea": str(ent.get("ninea") or ""),
+                "regime_fiscal": reg_fisc,
+                "nb_ops": 0,
+                "nb_alertes": 0,
+                "nb_sans_piece": 0,
+            })
+            p_rec["nb_ops"] += 1
+            if alerte:
+                p_rec["nb_alertes"] += 1
+            if not has_piece:
+                p_rec["nb_sans_piece"] += 1
+
+            enriched.append({
+                "id": tid,
+                "date_heure": dt_full,
+                "nom_entreprise": nom_ent,
+                "regime_fiscal": reg_fisc,
+                "phone": ph,
+                "libelle": lib,
+                "journal": journal_lbl,
+                "auteur": str(t.get("auteur") or "Agent IA GROWTH"),
+                "source_paiement": str(t.get("source_paiement") or "ESPECES"),
+                "compte_syscohada": cpt,
+                "classement": reg_t["classement"],
+                "debit_fcfa": debit_v,
+                "credit_fcfa": credit_v,
+                "lignes_debit": lignes_debit,
+                "lignes_credit": lignes_credit,
+                "equilibre_ok": sum(x["montant"] for x in lignes_debit) == sum(x["montant"] for x in lignes_credit),
+                "piece_url": f"/api/audit-comptable/piece?phone={ph}&tx_id={tid}" if (has_piece and ph and tid) else "",
+                "alerte": alerte,
+                "review_statut": rev_st,
+                "review_observation": str(rev.get("observation") or ""),
+                "review_compte_suggere": str(rev.get("compte_suggere") or ""),
+                "review_updated_at": str(rev.get("updated_at") or ""),
+            })
+
+        portefeuille = sorted(portefeuille_map.values(), key=lambda x: x["nb_ops"], reverse=True)
+        stats_obj = {
+            "total_ops": len(enriched),
+            "nb_entreprises": max(len(all_ents), len(portefeuille)),
+            "ops_per_min": ops_last_60s,
+            "nb_alertes": nb_alertes,
+            "nb_sans_piece": nb_sans_piece,
+            "nb_avec_piece": nb_avec_piece,
+            "nb_corrections": nb_corrections,
+            "nb_valides": nb_valides,
+            "nb_en_attente": nb_en_attente,
+        }
+        _AUDIT_FLUX_CACHE["ts"] = now_ts
+        _AUDIT_FLUX_CACHE["data"] = {
+            "enriched": enriched,
+            "stats": stats_obj,
+            "portefeuille": portefeuille,
+            "alertes_prioritaires": alertes_prio,
+        }
 
     f_up = str(filtre or "ALL").upper()
     q_low = str(q or "").strip().lower()
+    ph_filter = re.sub(r"\D", "", str(phone or ""))
     filtered = []
     for row in enriched:
+        if ph_filter and row["phone"] != ph_filter:
+            continue
         if f_up == "ALERTES" and not row["alerte"]:
             continue
         if f_up == "SANS_PIECE" and row["piece_url"]:
             continue
         if f_up == "AVEC_PIECE" and not row["piece_url"]:
             continue
+        if f_up == "CORRECTIONS" and row["review_statut"] not in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE"):
+            continue
+        if f_up == "VALIDE" and row["review_statut"] != "VALIDE":
+            continue
         if q_low:
-            hay = f"{row['nom_entreprise']} {row['libelle']} {row['compte_syscohada']} {row['classement']} {row['phone']}".lower()
+            hay = f"{row['nom_entreprise']} {row['libelle']} {row['compte_syscohada']} {row['classement']} {row['phone']} {row['review_observation']}".lower()
             if q_low not in hay:
                 continue
         filtered.append(row)
@@ -14535,14 +14682,68 @@ async def api_audit_comptable_flux(
         "page": pg,
         "total_pages": total_pages,
         "total": total,
-        "stats": {
-            "total_ops": len(enriched),
-            "nb_alertes": nb_alertes,
-            "nb_sans_piece": nb_sans_piece,
-            "nb_avec_piece": nb_avec_piece,
-        },
+        "stats": stats_obj,
+        "portefeuille": portefeuille[:50],
+        "alertes_prioritaires": alertes_prio,
         "items": filtered[start:start + lim],
     }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/audit-comptable/review")
+async def api_audit_comptable_review(request: Request, payload: Dict[str, Any]):
+    """Enregistre une validation, un signalement d'imputation, une observation ou un suivi de correction."""
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    tx_id = str(payload.get("tx_id") or "").strip()
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    statut = str(payload.get("statut") or "VALIDE").strip().upper()
+    if statut not in ("VALIDE", "MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE"):
+        raise HTTPException(status_code=400, detail="Statut de revue invalide.")
+    obs = str(payload.get("observation") or "").strip()[:500]
+    cpt_sug = re.sub(r"[^0-9A-Za-z]", "", str(payload.get("compte_suggere") or "").strip())[:16]
+    if not tx_id:
+        raise HTTPException(status_code=400, detail="tx_id requis.")
+    now_iso = datetime.now().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS audit_supervision_reviews (
+                tx_id TEXT PRIMARY KEY,
+                phone TEXT NOT NULL DEFAULT '',
+                statut TEXT NOT NULL DEFAULT 'VALIDE',
+                observation TEXT NOT NULL DEFAULT '',
+                compte_suggere TEXT NOT NULL DEFAULT '',
+                auteur TEXT NOT NULL DEFAULT 'SUPERVISION_COMPTABLE',
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        conn.execute(
+            """INSERT INTO audit_supervision_reviews (tx_id, phone, statut, observation, compte_suggere, auteur, updated_at)
+               VALUES (?, ?, ?, ?, ?, 'SUPERVISION_COMPTABLE', ?)
+               ON CONFLICT(tx_id) DO UPDATE SET
+                   statut = excluded.statut,
+                   observation = excluded.observation,
+                   compte_suggere = excluded.compte_suggere,
+                   updated_at = excluded.updated_at""",
+            (tx_id, clean_p, statut, obs, cpt_sug, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    if clean_p:
+        _log_audit_immuable(
+            clean_p,
+            datetime.now().year,
+            "SUPERVISION_COMPTABLE",
+            f"AUDIT_REVUE_{statut}",
+            f"tx:{tx_id}",
+            "",
+            json.dumps({"statut": statut, "compte_suggere": cpt_sug, "observation": obs}, ensure_ascii=False),
+            "OHADA_CONTROLE_QUALITE",
+        )
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "tx_id": tx_id, "statut": statut, "compte_suggere": cpt_sug, "observation": obs, "updated_at": now_iso}
 
 
 @app.get("/api/audit-comptable/piece")
@@ -14555,13 +14756,24 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
         raise HTTPException(status_code=400, detail="Paramètres invalides.")
     raw_url = ""
     fname = "piece_audit"
-    ent = get_entreprise_by_phone(clean_p) or {}
-    txs = get_transactions_entreprise(clean_p, 500, ent.get("id")) or []
+    from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient, get_sqlite_conn
+    ent = get_entreprise_by_phone_resilient(clean_p) or {}
+    txs = get_transactions_resilient(str(ent.get("id") or "")) if ent.get("id") else []
     for t in txs:
         if str(t.get("id") or "") == tid:
             raw_url = str(t.get("justificatif_url") or "").strip()
             fname = re.sub(r"[^a-zA-Z0-9._-]+", "_", str(t.get("libelle") or "piece"))[:48]
             break
+    if not raw_url:
+        conn_txp = get_sqlite_conn()
+        try:
+            row_txp = conn_txp.execute("SELECT * FROM transactions WHERE id = ? LIMIT 1", (tid,)).fetchone()
+            if row_txp:
+                d_txp = dict(row_txp)
+                raw_url = str(d_txp.get("justificatif_url") or "").strip()
+                fname = re.sub(r"[^a-zA-Z0-9._-]+", "_", str(d_txp.get("libelle") or "piece"))[:48]
+        finally:
+            conn_txp.close()
     if not raw_url:
         sp_p = get_supabase()
         if sp_p:

@@ -407,6 +407,8 @@
                             <button type="button" onclick="setSupFiltre('ALERTES')" data-sf="ALERTES" class="sf-btn px-3 py-1.5 rounded-xl bg-[#faf8f5] text-[#5f5b5d] hover:bg-[#f3f0ec] font-bold cursor-pointer">À vérifier</button>
                             <button type="button" onclick="setSupFiltre('SANS_PIECE')" data-sf="SANS_PIECE" class="sf-btn px-3 py-1.5 rounded-xl bg-[#faf8f5] text-[#5f5b5d] hover:bg-[#f3f0ec] font-bold cursor-pointer">Sans pièce</button>
                             <button type="button" onclick="setSupFiltre('AVEC_PIECE')" data-sf="AVEC_PIECE" class="sf-btn px-3 py-1.5 rounded-xl bg-[#faf8f5] text-[#5f5b5d] hover:bg-[#f3f0ec] font-bold cursor-pointer">Avec pièce</button>
+                            <button type="button" onclick="setSupFiltre('CORRECTIONS')" data-sf="CORRECTIONS" class="sf-btn px-3 py-1.5 rounded-xl bg-[#faf8f5] text-[#5f5b5d] hover:bg-[#f3f0ec] font-bold cursor-pointer">Corrections / Suivi</button>
+                            <button type="button" onclick="setSupFiltre('VALIDE')" data-sf="VALIDE" class="sf-btn px-3 py-1.5 rounded-xl bg-[#faf8f5] text-[#5f5b5d] hover:bg-[#f3f0ec] font-bold cursor-pointer">Validées</button>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <input id="supSearchInput" type="text" oninput="debouncedSupSearch()" placeholder="Filtrer PME, libellé, compte 701..." class="px-3 py-1.5 rounded-xl border border-[#e5e7eb] bg-[#faf8f5] font-semibold min-w-[210px] focus:outline-none focus:border-[#2b1b0e]">
@@ -414,6 +416,26 @@
                             <span id="lblSupPage" class="font-bold text-[#5f5b5d]">Page 1 / 1</span>
                             <button type="button" id="btnSupNext" onclick="changeSupPage(1)" class="px-3 py-1.5 rounded-xl border border-[#e5e7eb] bg-white font-bold cursor-pointer">Suivant</button>
                         </div>
+                    </div>
+                    <div class="rounded-2xl border border-[#e5e7eb] bg-[#faf8f5] p-3.5 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="font-extrabold text-[#110f10]">Défilement intelligent</span>
+                                <span id="supPlayerPos" class="px-2 py-0.5 rounded-full bg-white border border-[#e5e7eb] font-bold text-[10.5px] text-[#2b1b0e]">0 / 0</span>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <select id="supPlayerSpeed" onchange="updateSupPlayerSpeed()" class="px-2 py-1 rounded-lg bg-white border border-[#e5e7eb] text-[11px] font-bold">
+                                    <option value="1000">1 s / op</option>
+                                    <option value="2000">2 s / op</option>
+                                    <option value="3000">3 s / op</option>
+                                    <option value="5000">5 s / op</option>
+                                </select>
+                                <button type="button" onclick="stepSupPlayer(-1)" class="px-2.5 py-1 rounded-lg bg-white border border-[#e5e7eb] font-bold text-[11px] cursor-pointer">Précédente</button>
+                                <button type="button" id="btnSupPlay" onclick="toggleSupPlayer()" class="px-3 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-bold text-[11px] cursor-pointer">Démarrer (1/s)</button>
+                                <button type="button" onclick="stepSupPlayer(1)" class="px-2.5 py-1 rounded-lg bg-white border border-[#e5e7eb] font-bold text-[11px] cursor-pointer">Suivante</button>
+                            </div>
+                        </div>
+                        <div id="supPlayerCard" class="p-3 rounded-xl bg-white border border-[#e5e7eb] text-[11.5px] text-[#5f5b5d]">Aucune opération chargée.</div>
                     </div>
                     <div class="overflow-x-auto border border-[#e5e7eb] rounded-xl">
                         <table class="w-full text-left text-[11px]">
@@ -427,12 +449,44 @@
                                     <th class="p-2.5 text-right">Crédit</th>
                                     <th class="p-2.5 text-center">Pièce</th>
                                     <th class="p-2.5">Contrôle</th>
+                                    <th class="p-2.5 text-right">Revue / Suivi</th>
                                 </tr>
                             </thead>
                             <tbody id="supTableBody" class="divide-y divide-[#f1f5f9]"></tbody>
                         </table>
                     </div>
                 </section>
+            </div>
+
+            <!-- MODALE REVUE / SIGNALEMENT / CORRECTION -->
+            <div id="supReviewModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+                <form onsubmit="sauverSupReview(event)" class="bg-white rounded-2xl border border-[#e5e7eb] shadow-2xl w-full max-w-md p-5 space-y-3 text-xs">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-black text-[#110f10]">Revue &amp; Suivi d'écriture</h3>
+                        <button type="button" onclick="fermerSupReview()" class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] font-bold cursor-pointer">Fermer</button>
+                    </div>
+                    <div id="supRevMeta" class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[11px] text-[#5f5b5d]"></div>
+                    <input type="hidden" id="supRevTxId">
+                    <input type="hidden" id="supRevPhone">
+                    <div>
+                        <label for="supRevStatut" class="text-[10.5px] font-bold text-[#5f5b5d] uppercase block mb-1">Décision / Statut</label>
+                        <select id="supRevStatut" class="w-full px-3 py-2 rounded-xl border border-[#e5e7eb] bg-white font-bold">
+                            <option value="VALIDE">Validée (conforme à la pièce)</option>
+                            <option value="MAUVAISE_IMPUTATION">Mauvaise imputation comptable</option>
+                            <option value="CORRECTION_DEMANDEE">Correction demandée</option>
+                            <option value="CORRIGE">Corrigée et vérifiée</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="supRevCompte" class="text-[10.5px] font-bold text-[#5f5b5d] uppercase block mb-1">Compte SYSCOHADA suggéré (si erreur)</label>
+                        <input id="supRevCompte" type="text" placeholder="Ex: 622, 601, 701..." class="w-full px-3 py-2 rounded-xl border border-[#e5e7eb] bg-white font-semibold">
+                    </div>
+                    <div>
+                        <label for="supRevObs" class="text-[10.5px] font-bold text-[#5f5b5d] uppercase block mb-1">Observation / Demande de correction</label>
+                        <textarea id="supRevObs" rows="3" placeholder="Ex: Montant différent du reçu, ou à reclasser en loyers (622)..." class="w-full px-3 py-2 rounded-xl border border-[#e5e7eb] bg-white"></textarea>
+                    </div>
+                    <button type="submit" class="w-full py-2.5 rounded-xl bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-extrabold cursor-pointer">Enregistrer la revue</button>
+                </form>
             </div>
 
             <!-- MENU TRANSVERSAL: RÉFÉRENTIEL RÉGLEMENTAIRE -->
@@ -1285,7 +1339,16 @@
                 document.getElementById('lblSupPage').textContent = `Page ${_supPage} / ${_supTotalPages} (${d.total || 0} op.)`;
                 document.getElementById('btnSupPrev').disabled = _supPage <= 1;
                 document.getElementById('btnSupNext').disabled = _supPage >= _supTotalPages;
+                _supItems = d.items || [];
+                if (_supIdx >= _supItems.length) _supIdx = 0;
+                renderSupPlayerCard();
                 const tb = document.getElementById('supTableBody');
+                const REV_LABELS = {
+                    'VALIDE': ['Validée', 'bg-emerald-100 text-emerald-800'],
+                    'MAUVAISE_IMPUTATION': ['Mauvaise imputation', 'bg-rose-100 text-rose-800'],
+                    'CORRECTION_DEMANDEE': ['Correction demandée', 'bg-amber-100 text-amber-800'],
+                    'CORRIGE': ['Corrigée', 'bg-sky-100 text-sky-800'],
+                };
                 tb.innerHTML = (d.items || []).map(it => {
                     const stBadge = it.alerte
                         ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">${escHtml(it.alerte)}</span>`
@@ -1293,6 +1356,11 @@
                     const pBtn = it.piece_url
                         ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-name="${escHtml(it.libelle)}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-bold text-[10px] cursor-pointer">Ouvrir</button>`
                         : `<span class="text-[10px] font-semibold text-amber-700">Manquante</span>`;
+                    const rvInfo = REV_LABELS[it.review_statut];
+                    const rvBadge = rvInfo ? `<span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${rvInfo[1]}">${escHtml(rvInfo[0])}</span>` : '';
+                    const rvNote = (it.review_compte_suggere || it.review_observation)
+                        ? `<div class="text-[10px] text-[#5f5b5d] mt-0.5 truncate max-w-[160px]" title="${escHtml(it.review_observation || '')}">${it.review_compte_suggere ? '→ Cpt ' + escHtml(it.review_compte_suggere) + ' ' : ''}${escHtml(it.review_observation || '')}</div>`
+                        : '';
                     return `<tr class="hover:bg-[#faf8f5]">
                         <td class="p-2.5 whitespace-nowrap text-[#5f5b5d]">${escHtml(it.date_heure)}</td>
                         <td class="p-2.5 font-bold text-[#110f10]">${escHtml(it.nom_entreprise)}</td>
@@ -1302,9 +1370,105 @@
                         <td class="p-2.5 text-right font-black text-emerald-700 whitespace-nowrap">${it.credit_fcfa ? fmtF(it.credit_fcfa) : '—'}</td>
                         <td class="p-2.5 text-center">${pBtn}</td>
                         <td class="p-2.5">${stBadge}</td>
+                        <td class="p-2.5 text-right">
+                            <div class="flex flex-col items-end gap-1">
+                                <div class="flex items-center gap-1">${rvBadge}<button type="button" data-id="${escHtml(it.id)}" data-ph="${escHtml(it.phone)}" data-meta="${escHtml(it.nom_entreprise + ' • ' + it.libelle + ' (Cpt ' + (it.compte_syscohada || '-') + ')')}" data-st="${escHtml(it.review_statut || 'VALIDE')}" data-cpt="${escHtml(it.review_compte_suggere || '')}" data-obs="${escHtml(it.review_observation || '')}" onclick="ouvrirSupReview(this)" class="px-2 py-1 rounded-lg bg-[#faf8f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#110f10] font-bold text-[10px] cursor-pointer">Contrôler</button></div>
+                                ${rvNote}
+                            </div>
+                        </td>
                     </tr>`;
-                }).join('') || '<tr><td colspan="8" class="p-5 text-center text-[#5f5b5d]">Aucune opération pour ce filtre.</td></tr>';
+                }).join('') || '<tr><td colspan="9" class="p-5 text-center text-[#5f5b5d]">Aucune opération pour ce filtre.</td></tr>';
             } catch (e) {}
+        }
+        function ouvrirSupReview(btn) {
+            pauseSupPlayer();
+            document.getElementById('supRevTxId').value = btn.dataset.id || '';
+            document.getElementById('supRevPhone').value = btn.dataset.ph || '';
+            document.getElementById('supRevMeta').textContent = btn.dataset.meta || '';
+            document.getElementById('supRevStatut').value = btn.dataset.st || 'VALIDE';
+            document.getElementById('supRevCompte').value = btn.dataset.cpt || '';
+            document.getElementById('supRevObs').value = btn.dataset.obs || '';
+            document.getElementById('supReviewModal').classList.remove('hidden');
+        }
+        let _supItems = [], _supIdx = 0, _supPlaying = false, _supPlayTimer = null;
+        function renderSupPlayerCard() {
+            const card = document.getElementById('supPlayerCard');
+            const posEl = document.getElementById('supPlayerPos');
+            if (!card) return;
+            if (!_supItems.length) {
+                if (posEl) posEl.textContent = '0 / 0';
+                card.innerHTML = 'Aucune opération à superviser pour ce filtre.';
+                return;
+            }
+            const idx = Math.max(0, Math.min(_supIdx, _supItems.length - 1));
+            _supIdx = idx;
+            const it = _supItems[idx];
+            if (posEl) posEl.textContent = `${idx + 1} / ${_supItems.length}`;
+            const st = it.alerte
+                ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">${escHtml(it.alerte)}</span>`
+                : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Conforme</span>`;
+            const pBtn = it.piece_url
+                ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-name="${escHtml(it.libelle)}" onclick="pauseSupPlayer(); ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] text-white font-bold text-[10.5px] cursor-pointer">Ouvrir pièce</button>`
+                : `<span class="text-[10.5px] font-bold text-amber-700">Pièce manquante</span>`;
+            card.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center flex-wrap gap-2">
+                        <span class="font-black text-[#110f10] text-xs">${escHtml(it.nom_entreprise)}</span>
+                        <span class="text-[10.5px] text-[#5f5b5d]">${escHtml(it.date_heure)}</span>
+                        ${st}
+                    </div>
+                    <div class="font-semibold text-[#110f10] mt-0.5">${escHtml(it.libelle)} <span class="text-[#5f5b5d] font-normal">(${escHtml(it.source_paiement)} • Cpt ${escHtml(it.compte_syscohada || '—')})</span></div>
+                </div>
+                <div class="flex items-center gap-3 shrink-0">
+                    <div class="text-right"><div class="text-[10px] text-[#5f5b5d]">Débit</div><div class="font-black text-rose-700">${it.debit_fcfa ? fmtF(it.debit_fcfa) : '—'}</div></div>
+                    <div class="text-right"><div class="text-[10px] text-[#5f5b5d]">Crédit</div><div class="font-black text-emerald-700">${it.credit_fcfa ? fmtF(it.credit_fcfa) : '—'}</div></div>
+                    ${pBtn}
+                    <button type="button" data-id="${escHtml(it.id)}" data-ph="${escHtml(it.phone)}" data-meta="${escHtml(it.nom_entreprise + ' • ' + it.libelle + ' (Cpt ' + (it.compte_syscohada || '-') + ')')}" data-st="${escHtml(it.review_statut || 'VALIDE')}" data-cpt="${escHtml(it.review_compte_suggere || '')}" data-obs="${escHtml(it.review_observation || '')}" onclick="ouvrirSupReview(this)" class="px-2.5 py-1 rounded-lg bg-[#faf8f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#110f10] font-bold text-[10.5px] cursor-pointer">Contrôler</button>
+                </div>
+            </div>`;
+        }
+        function pauseSupPlayer() {
+            _supPlaying = false;
+            if (_supPlayTimer) { clearInterval(_supPlayTimer); _supPlayTimer = null; }
+            const btn = document.getElementById('btnSupPlay');
+            if (btn) btn.textContent = 'Démarrer (1/s)';
+        }
+        function stepSupPlayer(delta) {
+            if (!_supItems.length) return;
+            _supIdx = (_supIdx + delta + _supItems.length) % _supItems.length;
+            renderSupPlayerCard();
+        }
+        function updateSupPlayerSpeed() {
+            if (_supPlaying) { pauseSupPlayer(); toggleSupPlayer(); }
+        }
+        function toggleSupPlayer() {
+            if (_supPlaying) { pauseSupPlayer(); return; }
+            if (!_supItems.length) return;
+            _supPlaying = true;
+            const btn = document.getElementById('btnSupPlay');
+            if (btn) btn.textContent = 'Pause';
+            const ms = Math.max(500, Number(document.getElementById('supPlayerSpeed')?.value || 1000));
+            _supPlayTimer = setInterval(() => {
+                const tabEl = document.getElementById('tab-supervision');
+                if (!tabEl || tabEl.classList.contains('hidden')) { pauseSupPlayer(); return; }
+                stepSupPlayer(1);
+            }, ms);
+        }
+
+        function fermerSupReview() { document.getElementById('supReviewModal').classList.add('hidden'); }
+        async function sauverSupReview(ev) {
+            ev.preventDefault();
+            const r = await fetch('/api/audit-comptable/review', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    tx_id: document.getElementById('supRevTxId').value,
+                    phone: document.getElementById('supRevPhone').value,
+                    statut: document.getElementById('supRevStatut').value,
+                    compte_suggere: document.getElementById('supRevCompte').value,
+                    observation: document.getElementById('supRevObs').value,
+                }),
+            });
+            if (r.ok) { fermerSupReview(); await chargerSupervisionComptable(true); }
         }
 
         initEntreprises();

@@ -456,6 +456,8 @@ def init_local_sqlite():
         sync_status TEXT DEFAULT 'SYNCED'
     )
     """)
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_tx_created_desc ON transactions(created_at DESC)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_tx_ent_created ON transactions(entreprise_id, created_at DESC)")
 
     cur.execute("""
     CREATE TABLE IF NOT EXISTS sync_queue (

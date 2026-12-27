@@ -1,0 +1,269 @@
+"""Tests isolés Supervision Comptable (AUTH, Proxy .exe, Multi-lignes D/C, Pièces privées, Workflow Correction, Charge >1 000 op/min)."""
+import base64
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+import time
+import unittest
+from datetime import datetime, timezone
+from unittest.mock import patch
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+os.environ.setdefault("GROWTH_STRICT_TOKEN_AUTH", "1")
+os.environ.setdefault("GROWTH_SESSION_SECRET", "TestSessionSecret_AuditSupervision_32!")
+os.environ.setdefault("GROWTH_CABINET_SECRET", "TestCabinetSecret_AuditSupervision_32!")
+os.environ.setdefault("CREATOR_SECURITY_KEY", "TestCreatorKey_AuditSupervision_32!")
+os.environ["AUDIT_COMPTABLE_KEY"] = "TestAuditComptableKey_Supervision_2026!"
+
+from fastapi.testclient import TestClient
+from chat_grow import database as db
+from chat_grow import main as m
+from desktop_fiscal import autoengine_comptable_app as ac_app
+
+
+class TestAuditComptableSupervision(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.client = TestClient(m.app)
+        cls.tmpdir = tempfile.mkdtemp(prefix="growth_audit_test_")
+        cls.tmp_db = os.path.join(cls.tmpdir, "test_audit_supervision.db")
+        cls.orig_db_path = db.SQLITE_DB_PATH
+        db.SQLITE_DB_PATH = cls.tmp_db
+        db._WAL_INITIALIZED = False
+        db.init_local_sqlite()
+
+    @classmethod
+    def tearDownClass(cls):
+        db.SQLITE_DB_PATH = cls.orig_db_path
+        try:
+            if os.path.exists(cls.tmp_db):
+                os.remove(cls.tmp_db)
+            os.rmdir(cls.tmpdir)
+        except Exception:
+            pass
+
+    def setUp(self):
+        m._AUDIT_FLUX_CACHE["ts"] = 0.0
+        m._AUDIT_FLUX_CACHE["data"] = None
+
+    def _seed_isolated_portfolio(self, extra_ops: int = 0):
+        now_iso = datetime.now().isoformat()
+        conn = sqlite3.connect(self.tmp_db, timeout=15.0)
+        try:
+            cur = conn.cursor()
+            try:
+                cur.execute("ALTER TABLE transactions ADD COLUMN justificatif_url TEXT DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+            cur.execute("DELETE FROM transactions")
+            cur.execute("DELETE FROM entreprises")
+            try:
+                cur.execute("DELETE FROM audit_journal_immuable")
+            except sqlite3.OperationalError:
+                pass
+            enterprises = [
+                ("ent-alpha-1", "221770001101", "PME Alpha Test SARL", "CGU"),
+                ("ent-beta-2", "221770001102", "PME Beta Tech SA", "REEL"),
+            ]
+            for eid, phone, nom, reg in enterprises:
+                cur.execute(
+                    """
+                    INSERT INTO entreprises (id, telephone_whatsapp, nom_entreprise, secteur_activite, donnees_onboarding, updated_at)
+                    VALUES (?, ?, ?, 'Commerce', ?, ?)
+                    """,
+                    (eid, phone, nom, json.dumps({"regime_fiscal": reg}), now_iso),
+                )
+            piece_b64 = base64.b64encode(b"Facture test 001 - 150000 FCFA").decode("ascii")
+            rows = [
+                ("tx-sup-001", "ent-alpha-1", now_iso[:10], "Achat fournitures bureau", "601 - Achats", "DEPENSE", 150000.0, "BANQUE", f"data:text/plain;base64,{piece_b64}", now_iso, now_iso),
+                ("tx-sup-002", "ent-alpha-1", now_iso[:10], "Vente client comptoir", "701 - Ventes", "RECETTE", 250000.0, "CAISSE", "", now_iso, now_iso),
+                ("tx-sup-003", "ent-beta-2", now_iso[:10], "Facture fournisseur doublon", "605 - Autres achats", "DEPENSE", 600000.0, "BANQUE", "", now_iso, now_iso),
+                ("tx-sup-004", "ent-beta-2", now_iso[:10], "Facture fournisseur doublon", "605 - Autres achats", "DEPENSE", 600000.0, "BANQUE", "", now_iso, now_iso),
+            ]
+            for idx in range(extra_ops):
+                eid = "ent-alpha-1" if idx % 2 == 0 else "ent-beta-2"
+                typ = "RECETTE" if idx % 3 == 0 else "DEPENSE"
+                rows.append((
+                    f"tx-load-{idx:05d}",
+                    eid,
+                    now_iso[:10],
+                    f"Operation synthetique {idx}",
+                    "701 - Ventes" if typ == "RECETTE" else "601 - Achats",
+                    typ,
+                    float(1000 + (idx % 50) * 500),
+                    "WAVE" if idx % 2 == 0 else "BANQUE",
+                    f"data:text/plain;base64,{piece_b64}" if idx % 4 != 0 else "",
+                    now_iso,
+                    now_iso,
+                ))
+            cur.executemany(
+                """
+                INSERT INTO transactions (id, entreprise_id, date_operation, libelle, compte_syscohada, type_flux, montant_fcfa, source_paiement, justificatif_url, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                rows,
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_01_auth_permissions_and_login_cookie(self):
+        audit_key = os.environ["AUDIT_COMPTABLE_KEY"]
+        for meth, url, kw in [
+            ("GET", "/api/audit-comptable/flux", {}),
+            ("POST", "/api/audit-comptable/review", {"json": {"tx_id": "tx-sup-001", "phone": "221770001101", "statut": "VALIDE"}}),
+            ("GET", "/api/audit-comptable/piece?phone=221770001101&tx_id=tx-sup-001", {}),
+        ]:
+            self.assertEqual(self.client.request(meth, url, **kw).status_code, 403)
+            self.assertEqual(
+                self.client.request(meth, url, headers={"X-Audit-Key": "wrong-key"}, **kw).status_code,
+                403,
+            )
+
+        r_bad = self.client.post("/api/audit-comptable/login", json={"key": "bad-key"})
+        self.assertEqual(r_bad.status_code, 403)
+
+        r_ok = self.client.post("/api/audit-comptable/login", json={"key": audit_key})
+        self.assertEqual(r_ok.status_code, 200)
+        self.assertIn("growth_audit_auth", r_ok.cookies)
+
+    def test_02_exe_proxy_strict_allowlist_and_dpapi(self):
+        self.assertTrue(ac_app._is_allowed_proxy_path("/api/audit-comptable/flux?page=1&limit=50"))
+        self.assertTrue(ac_app._is_allowed_proxy_path("/api/audit-comptable/review"))
+        self.assertTrue(ac_app._is_allowed_proxy_path("/api/audit-comptable/piece?phone=221770001101&tx_id=tx-1"))
+
+        for blocked in (
+            "/api/admin/dossier-fiscal",
+            "/api/admin/fiscal-dossiers",
+            "/api/pme/courriers",
+            "/api/audit-comptable/../../admin/dossier-fiscal",
+            "/api/audit-comptable/%2e%2e/admin",
+            "//evil.example/api/audit-comptable/flux",
+            "/api/audit-comptable/flux@evil.example",
+        ):
+            self.assertFalse(ac_app._is_allowed_proxy_path(blocked), f"Doit bloquer {blocked}")
+
+        secret = "AuditSecretKey_DPAPI_Check_2026"
+        enc = ac_app._dpapi_encrypt_str(secret)
+        self.assertTrue(enc)
+        self.assertEqual(ac_app._dpapi_decrypt_str(enc), secret)
+
+    def test_03_flux_multiline_debit_credit_alerts_piece_and_review_audit(self):
+        self._seed_isolated_portfolio(extra_ops=0)
+        hdrs = {"X-Audit-Key": os.environ["AUDIT_COMPTABLE_KEY"]}
+
+        fake_ents = [
+            {"id": "ent-alpha-1", "telephone_whatsapp": "221770001101", "nom_entreprise": "PME Alpha Test SARL", "regime_fiscal": "CGU", "ninea": "111222333"},
+            {"id": "ent-beta-2", "telephone_whatsapp": "221770001102", "nom_entreprise": "PME Beta Tech SA", "regime_fiscal": "REEL", "ninea": "444555666"},
+        ]
+        with patch.object(m, "get_supabase", return_value=None), \
+             patch.object(db, "get_supabase_client", return_value=None), \
+             patch.object(m, "get_all_entreprises_resilient", return_value=fake_ents):
+            r = self.client.get("/api/audit-comptable/flux?page=1&limit=50", headers=hdrs)
+            self.assertEqual(r.status_code, 200)
+            data = r.json()
+            self.assertEqual(data["total"], 4)
+            self.assertEqual(data["stats"]["total_ops"], 4)
+            self.assertGreaterEqual(len(data["portefeuille"]), 2, msg=f"portefeuille={data['portefeuille']}")
+            self.assertGreater(len(data["alertes_prioritaires"]), 0)
+
+            by_id = {it["id"]: it for it in data["items"]}
+            tx1 = by_id["tx-sup-001"]
+            self.assertTrue(tx1["equilibre_ok"])
+            self.assertTrue(bool(tx1["piece_url"]))
+            self.assertEqual(sum(l["montant"] for l in tx1["lignes_debit"]), 150000.0)
+            self.assertEqual(sum(l["montant"] for l in tx1["lignes_credit"]), 150000.0)
+
+            tx3 = by_id["tx-sup-003"]
+            tx4 = by_id["tx-sup-004"]
+            alertes_3_4 = {tx3["alerte"], tx4["alerte"]}
+            self.assertIn("Montant élevé sans pièce", alertes_3_4)
+            self.assertIn("Doublon possible", alertes_3_4)
+
+            # Pièce privée sécurisée
+            r_piece = self.client.get("/api/audit-comptable/piece?phone=221770001101&tx_id=tx-sup-001", headers=hdrs)
+            self.assertEqual(r_piece.status_code, 200)
+            self.assertIn("no-store", (r_piece.headers.get("cache-control") or "").lower())
+            self.assertIn(b"Facture test 001", r_piece.content)
+
+            r_no_piece = self.client.get("/api/audit-comptable/piece?phone=221770001101&tx_id=tx-sup-002", headers=hdrs)
+            self.assertEqual(r_no_piece.status_code, 404)
+
+            # Validation humaine + Demande de correction + Journal d'audit immuable
+            r_val = self.client.post(
+                "/api/audit-comptable/review",
+                headers=hdrs,
+                json={"tx_id": "tx-sup-001", "phone": "221770001101", "statut": "VALIDE", "observation": "Conforme piece OK"},
+            )
+            self.assertEqual(r_val.status_code, 200)
+            self.assertEqual(r_val.json()["statut"], "VALIDE")
+
+            r_cor = self.client.post(
+                "/api/audit-comptable/review",
+                headers=hdrs,
+                json={
+                    "tx_id": "tx-sup-003",
+                    "phone": "221770001102",
+                    "statut": "CORRECTION_DEMANDEE",
+                    "compte_suggere": "604 - Achats stockes",
+                    "observation": "Joindre facture fournisseur",
+                },
+            )
+            self.assertEqual(r_cor.status_code, 200)
+            self.assertEqual(r_cor.json()["statut"], "CORRECTION_DEMANDEE")
+
+            # Cache invalidé -> le flux reflète les nouveaux statuts
+            r2 = self.client.get("/api/audit-comptable/flux?page=1&limit=50", headers=hdrs)
+            by_id2 = {it["id"]: it for it in r2.json()["items"]}
+            self.assertEqual(by_id2["tx-sup-001"]["review_statut"], "VALIDE")
+            self.assertEqual(by_id2["tx-sup-003"]["review_statut"], "CORRECTION_DEMANDEE")
+
+        conn = sqlite3.connect(self.tmp_db)
+        aud_cnt = conn.execute("SELECT COUNT(*) FROM audit_journal_immuable WHERE action LIKE 'AUDIT_REVUE_%'").fetchone()[0]
+        conn.close()
+        self.assertEqual(aud_cnt, 2)
+
+    def test_04_synthetic_load_benchmark_over_1000_op_per_min(self):
+        self._seed_isolated_portfolio(extra_ops=1250)
+        hdrs = {"X-Audit-Key": os.environ["AUDIT_COMPTABLE_KEY"]}
+        fake_ents = [
+            {"id": "ent-alpha-1", "telephone_whatsapp": "221770001101", "nom_entreprise": "PME Alpha Test SARL", "regime_fiscal": "CGU", "ninea": "111222333"},
+            {"id": "ent-beta-2", "telephone_whatsapp": "221770001102", "nom_entreprise": "PME Beta Tech SA", "regime_fiscal": "REEL", "ninea": "444555666"},
+        ]
+        with patch.object(m, "get_supabase", return_value=None), \
+             patch.object(db, "get_supabase_client", return_value=None), \
+             patch.object(m, "get_all_entreprises_resilient", return_value=fake_ents):
+            t0 = time.perf_counter()
+            r_cold = self.client.get("/api/audit-comptable/flux?page=1&limit=50", headers=hdrs)
+            cold_ms = (time.perf_counter() - t0) * 1000.0
+            self.assertEqual(r_cold.status_code, 200)
+            d_cold = r_cold.json()
+            self.assertEqual(d_cold["total"], 1000)
+            self.assertEqual(len(d_cold["items"]), 50)
+            self.assertGreaterEqual(d_cold["stats"]["ops_per_min"], 1000)
+
+            t1 = time.perf_counter()
+            r_warm = self.client.get("/api/audit-comptable/flux?page=2&limit=50", headers=hdrs)
+            warm_ms = (time.perf_counter() - t1) * 1000.0
+            self.assertEqual(r_warm.status_code, 200)
+            self.assertEqual(len(r_warm.json()["items"]), 50)
+            self.assertLess(cold_ms, 2000.0)
+            print(f"[BENCHMARK_1000_OPS] cold_ms={cold_ms:.2f} warm_ms={warm_ms:.2f} ops_per_min={d_cold['stats']['ops_per_min']}")
+
+    def test_05_ui_palette_and_no_auto_validation(self):
+        tpl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "chat_grow", "templates", "audit_comptable.html")
+        with open(tpl, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("#2b1b0e", html)
+        self.assertIn("#faf8f5", html)
+        self.assertIn("Supervision Comptable", html)
+        self.assertIn("1 s", html)
+        self.assertIn("/api/audit-comptable/flux", html)
+        self.assertIn("/api/audit-comptable/review", html)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
