@@ -2311,8 +2311,8 @@ def calculer_bankability_score_detaille(entreprise_id: str, sp=None) -> Dict[str
 _SERVER_START_TIME = time.time()
 
 
-@app.get("/health")
-@app.get("/api/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 async def health_check():
     """Endpoint de surveillance continue (Uptime / Health Check 24h/24) pour Render, Railway, AWS ou UptimeRobot."""
     uptime = int(time.time() - _SERVER_START_TIME)
