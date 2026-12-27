@@ -340,7 +340,13 @@ class _FiscalProxyHandler(http.server.BaseHTTPRequestHandler):
             self._send_bytes(502, err, "application/json")
 
 
-def _find_free_port() -> int:
+def _find_free_port(preferred: int = 18765) -> int:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", preferred))
+            return preferred
+    except OSError:
+        pass
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]

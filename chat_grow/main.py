@@ -12806,6 +12806,7 @@ def _ensure_courriers_table(conn):
         ("file_size", "INTEGER DEFAULT 0"),
         ("file_sha256", "TEXT DEFAULT ''"),
         ("deleted_at", "TEXT DEFAULT ''"),
+        ("lu_admin", "INTEGER DEFAULT 0"),
     ):
         if col_name not in existing_cols:
             conn.execute(f"ALTER TABLE courriers_fiscaux_pme ADD COLUMN {col_name} {col_def}")
@@ -13643,6 +13644,28 @@ async def api_admin_courriers_list(request: Request, phone: str = ""):
     if not clean_p:
         return JSONResponse({"status": "ok", "items": _list_all_recent_courriers_admin(50)}, headers=_NO_STORE_HEADERS)
     return JSONResponse({"status": "ok", "items": _list_courriers_for_phone(clean_p, viewer="admin")}, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/admin/courriers/{courrier_id}/lu")
+async def api_admin_courrier_mark_lu(request: Request, courrier_id: str, payload: Dict[str, Any]):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    lu_val = 1 if bool(payload.get("lu", True)) else 0
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        conn.execute("UPDATE courriers_fiscaux_pme SET lu_admin = ? WHERE id = ?", (lu_val, courrier_id))
+        conn.commit()
+    finally:
+        conn.close()
+    sp = get_supabase()
+    if sp:
+        try:
+            await asyncio.to_thread(lambda: sp.table("courriers_fiscaux_pme").update({"lu_admin": lu_val}).eq("id", courrier_id).execute())
+        except Exception:
+            pass
+    return {"status": "ok", "id": courrier_id, "lu_admin": lu_val}
 
 
 @app.get("/api/admin/courriers/{courrier_id}/telecharger")

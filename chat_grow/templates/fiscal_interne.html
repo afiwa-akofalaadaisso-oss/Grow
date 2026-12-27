@@ -820,11 +820,7 @@
                 if (!r.ok) return;
                 const d = await r.json();
                 const seen = getSeenCourrierIds();
-                const unread = (d.items || []).filter(it => {
-                    if (!it || it.direction === 'TO_PME') return false;
-                    const key = String(it.id || ((it.phone || '') + '|' + (it.created_at || '') + '|' + (it.titre || '')));
-                    return key && !seen.has(key);
-                }).length;
+                const unread = (d.items || []).filter(it => _isCourrierUnread(it, seen)).length;
                 const badge = document.getElementById('notifBellCount');
                 if (badge) {
                     badge.textContent = String(unread);
@@ -842,20 +838,38 @@
         function _courrierKey(it) {
             return String((it && it.id) || (((it && it.phone) || '') + '|' + ((it && it.created_at) || '') + '|' + ((it && it.titre) || '')));
         }
-        function markSingleCourrierRead(key) {
+        function _isCourrierUnread(it, seen) {
+            if (!it || it.direction === 'TO_PME') return false;
+            if (it.lu_admin === 1 || it.lu_admin === true) return false;
+            const key = _courrierKey(it);
+            return Boolean(key && !seen.has(key));
+        }
+        async function _syncCourrierLuServer(itId, luBool) {
+            if (!itId) return;
+            try {
+                const r = await fetch(`/api/admin/courriers/${encodeURIComponent(itId)}/lu`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lu: Boolean(luBool) }),
+                });
+                if (!r.ok) return;
+            } catch (e) {}
+        }
+        function markSingleCourrierRead(key, itId) {
             if (!key) return;
             const seen = getSeenCourrierIds();
             seen.add(key);
             try { localStorage.setItem('ae_fiscal_seen_courrier_ids', JSON.stringify(Array.from(seen).slice(-500))); } catch (e) {}
+            _syncCourrierLuServer(itId, true);
             rafraichirBadgeCourriers();
         }
-        function toggleCourrierReadState(ev, key) {
+        function toggleCourrierReadState(ev, key, itId) {
             if (ev && ev.stopPropagation) ev.stopPropagation();
             if (!key) return;
             const seen = getSeenCourrierIds();
-            if (seen.has(key)) seen.delete(key);
-            else seen.add(key);
+            const nextLu = !seen.has(key);
+            if (nextLu) seen.add(key);
+            else seen.delete(key);
             try { localStorage.setItem('ae_fiscal_seen_courrier_ids', JSON.stringify(Array.from(seen).slice(-500))); } catch (e) {}
+            _syncCourrierLuServer(itId, nextLu);
             rafraichirBadgeCourriers();
             chargerCourriersAdmin();
         }
@@ -866,7 +880,7 @@
             if (listEl) listEl.classList.toggle('hidden', !_courrierOpenState[grp]);
             if (arrowEl) arrowEl.textContent = _courrierOpenState[grp] ? '▾' : '▸';
         }
-        function toggleCourrierDetail(idx, key, wasUnread) {
+        function toggleCourrierDetail(idx, key) {
             const det = document.getElementById('courrierDetail-' + idx);
             const wasExpanded = _courrierExpandedKeys.has(key);
             if (wasExpanded) {
@@ -875,11 +889,6 @@
             } else {
                 _courrierExpandedKeys.add(key);
                 if (det) det.classList.remove('hidden');
-                if (wasUnread) {
-                    _courrierOpenState.read = true;
-                    markSingleCourrierRead(key);
-                    chargerCourriersAdmin();
-                }
             }
         }
 
@@ -902,7 +911,11 @@
                 items.forEach((it, idx) => {
                     const key = _courrierKey(it);
                     const isOut = it.direction === 'TO_PME';
-                    const isUnread = !isOut && key && !seen.has(key);
+                    const isUnread = _isCourrierUnread(it, seen);
+                    if (!isOut && !isUnread && key && !seen.has(key)) {
+                        seen.add(key);
+                        try { localStorage.setItem('ae_fiscal_seen_courrier_ids', JSON.stringify(Array.from(seen).slice(-500))); } catch (e) {}
+                    }
                     const entry = { it, idx, key, isUnread };
                     if (isOut) sentItems.push(entry);
                     else if (isUnread) unreadItems.push(entry);
@@ -922,11 +935,11 @@
                     const dateShort = escHtml((it.created_at || '').slice(0, 10));
                     const dateFull = escHtml(String(it.created_at || '').slice(0, 16).replace('T', ' '));
                     return `<div class="rounded-xl border ${cardCls} transition">
-                        <div onclick="toggleCourrierDetail(${idx}, '${escHtml(key)}', ${isUnread ? 'true' : 'false'})" class="p-3 flex items-start justify-between gap-2 cursor-pointer hover:bg-[#f8f7f5]/70 rounded-xl">
+                        <div onclick="toggleCourrierDetail(${idx}, '${escHtml(key)}', ${isUnread ? 'true' : 'false'}, '${escHtml(it.id || '')}')" class="p-3 flex items-start justify-between gap-2 cursor-pointer hover:bg-[#f8f7f5]/70 rounded-xl">
                             <div class="min-w-0 flex-1">
                                 <div class="font-bold text-[#110f10] flex items-center flex-wrap gap-1">
                                     <span>${pmeLbl}${escHtml(it.titre)}</span>
-                                    ${!isOut ? `<button type="button" id="courrierUnreadTag-${idx}" onclick="toggleCourrierReadState(event, '${escHtml(key)}')" title="Cliquer pour basculer Lu / Non lu" class="text-[10px] font-semibold px-2 py-0.5 rounded cursor-pointer transition ${isUnread ? 'bg-[#2b1b0e] text-white' : 'bg-[#f3f0ec] hover:bg-[#e7e2dc] text-[#5f5b5d]'}">${isUnread ? 'Non lu' : 'Lu'}</button>` : ''}
+                                    ${!isOut ? `<button type="button" id="courrierUnreadTag-${idx}" onclick="toggleCourrierReadState(event, '${escHtml(key)}', '${escHtml(it.id || '')}')" title="Cliquer pour basculer Lu / Non lu" class="text-[10px] font-semibold px-2 py-0.5 rounded cursor-pointer transition ${isUnread ? 'bg-[#2b1b0e] text-white' : 'bg-[#f3f0ec] hover:bg-[#e7e2dc] text-[#5f5b5d]'}">${isUnread ? 'Non lu' : 'Lu'}</button>` : ''}
                                 </div>
                                 <div class="text-[11px] text-[#5f5b5d] mt-0.5 truncate">${preview ? escHtml(preview) + ' ' : ''}<span class="opacity-70">(${dateFull || dateShort})</span></div>
                             </div>
