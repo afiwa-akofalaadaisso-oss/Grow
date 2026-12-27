@@ -245,6 +245,16 @@
                         </table>
                     </div>
                 </section>
+                <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Archive des pièces justificatives (Art. 24 OHADA)</span>
+                            <h2 class="text-lg font-black text-[#110f10]">Toutes les pièces justificatives de l'entreprise</h2>
+                        </div>
+                        <span id="piecesJustifCount" class="px-3 py-1 rounded-full bg-[#faf8f5] border border-[#e5e7eb] font-bold text-[#2b1b0e]">0 pièce(s)</span>
+                    </div>
+                    <div id="piecesJustifArchiveList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+                </section>
             </div>
 
             <!-- TAB 5: CONTRÔLES -->
@@ -330,6 +340,8 @@
                                     <button type="button" onclick="setBatchRegimeFilter('CGU')" data-rf="CGU" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8f7f5] text-[11px] font-semibold cursor-pointer">CGU</button>
                                     <button type="button" onclick="setBatchRegimeFilter('SMT')" data-rf="SMT" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8f7f5] text-[11px] font-semibold cursor-pointer">SMT</button>
                                     <button type="button" onclick="setBatchRegimeFilter('REEL_ALERTE')" data-rf="REEL_ALERTE" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8f7f5] text-[11px] font-semibold cursor-pointer">Dépassement / Réel</button>
+                                    <button type="button" onclick="setBatchRegimeFilter('SENT')" data-rf="SENT" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8f7f5] text-[11px] font-semibold cursor-pointer">Envoyés</button>
+                                    <button type="button" onclick="setBatchRegimeFilter('UNSENT')" data-rf="UNSENT" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8f7f5] text-[11px] font-semibold cursor-pointer">À envoyer</button>
                                 </div>
                                 <input id="batchSearchPme" type="text" oninput="filtrerBatchPmes()" placeholder="Filtrer PME..." class="bg-white border border-[#e5e7eb] rounded-xl px-3 py-1.5 font-semibold">
                                 <button type="button" onclick="toggleSelectAllBatch(true)" class="px-3 py-1.5 rounded-xl bg-white border border-[#e5e7eb] font-bold cursor-pointer">Tout sélectionner</button>
@@ -545,6 +557,30 @@
                     <td class="p-2.5 text-right font-black">${fmtF(op.montant_fcfa)}</td>
                 </tr>`).join('') || '<tr><td colspan="6" class="p-4 text-center text-[#5f5b5d]">Aucune opération sur cet exercice.</td></tr>';
 
+            // Archive des pièces justificatives (Module 04)
+            const piecesList = d.pieces_justificatives || [];
+            const pjCountEl = document.getElementById('piecesJustifCount');
+            if (pjCountEl) pjCountEl.textContent = `${piecesList.length} pièce(s)`;
+            const pjBox = document.getElementById('piecesJustifArchiveList');
+            if (pjBox) {
+                pjBox.innerHTML = piecesList.length ? piecesList.map(pj => {
+                    const safeU = (pj.url && String(pj.url).startsWith('/')) ? escHtml(pj.url) : '';
+                    const dlU = safeU ? (safeU + (safeU.includes('?') ? '&' : '?') + 'download=1') : '';
+                    const mntTxt = pj.montant_fcfa ? ` • ${fmtF(pj.montant_fcfa)}` : '';
+                    return `
+                    <div class="p-3 rounded-xl border border-[#e5e7eb] bg-[#faf8f5] flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="font-bold text-[#110f10] truncate">${escHtml(pj.titre)}</div>
+                            <div class="text-[10.5px] text-[#5f5b5d] truncate">${escHtml(pj.categorie || 'Pièce')}${pj.date ? ' • ' + escHtml(pj.date) : ''}${pj.source ? ' • ' + escHtml(pj.source) : ''}${mntTxt}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            ${safeU ? `<button type="button" data-url="${safeU}" data-name="${escHtml(pj.titre || 'piece')}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#110f10] text-[10.5px] font-bold cursor-pointer">Ouvrir</button>` : ''}
+                            ${dlU ? `<button type="button" data-url="${dlU}" data-name="${escHtml(pj.titre || 'piece')}" onclick="telechargerDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1.5 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white text-[10.5px] font-bold cursor-pointer">Télécharger</button>` : ''}
+                        </div>
+                    </div>`;
+                }).join('') : '<div class="col-span-full p-4 rounded-xl border border-[#e5e7eb] bg-[#faf8f5] text-center text-[#5f5b5d]">Aucune pièce justificative archivée pour cette entreprise sur cet exercice.</div>';
+            }
+
             // Module 05 Contrôles
             document.getElementById('controlesBox').innerHTML = `
                 <div class="p-3 rounded-xl border ${elg.eligible_smt ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-rose-50 border-rose-200 text-rose-900'} font-bold">
@@ -561,6 +597,9 @@
             document.getElementById('bCguGrid').innerHTML = [
                 kvCard('CA Annuel (Exercice ' + b.exercice_comptable + ')', fmtF(b.ca_annuel_fcfa), 'text-[#5f5b5d]'),
                 kvCard('Modalité CGI', b.modalite_paiement || '—'),
+                kvCard('Estimation CGU (2 % Commerce, indicatif)', fmtF(b.cgu_estimation_commerce_2pct_fcfa)),
+                kvCard('Estimation CGU (5 % Services, indicatif)', fmtF(b.cgu_estimation_services_5pct_fcfa)),
+                kvCard('Impôt CGU officiel (avis SENTAX)', Number(b.cgu_impot_du_fcfa || 0) > 0 ? fmtF(b.cgu_impot_du_fcfa) : 'En attente avis SENTAX'),
                 kvCard('Ventes Espèces', fmtF(b.ventes_especes_fcfa)),
                 kvCard('Ventes Wave', fmtF(b.ventes_wave_fcfa)),
                 kvCard('Ventes Orange Money', fmtF(b.ventes_orange_money_fcfa)),
@@ -731,6 +770,8 @@
             const box = document.getElementById('batchPmeCheckGrid');
             if (!box) return;
             const q = (document.getElementById('batchSearchPme')?.value || '').toLowerCase();
+            const sentSet = new Set(((_activeBatchDossier && _activeBatchDossier.sent_phones) || []).map(p => String(p).replace(/\D/g, '')));
+            const isSentPme = (e) => sentSet.has(String(e.phone || '').replace(/\D/g, ''));
             const filtered = _allEntreprises.filter(e => {
                 const matchTxt = !q || (e.nom_entreprise || '').toLowerCase().includes(q) || (e.ninea || '').toLowerCase().includes(q) || (e.phone || '').includes(q);
                 if (!matchTxt) return false;
@@ -739,15 +780,19 @@
                 if (_batchRegimeFilter === 'CGU') return reg === 'CGU';
                 if (_batchRegimeFilter === 'SMT') return reg !== 'CGU' && sys === 'SMT' && reg !== 'REEL_NORMAL';
                 if (_batchRegimeFilter === 'REEL_ALERTE') return Boolean(e.alerte_passage_reel || reg === 'REEL_NORMAL' || sys === 'NORMAL');
+                if (_batchRegimeFilter === 'SENT') return isSentPme(e);
+                if (_batchRegimeFilter === 'UNSENT') return !isSentPme(e);
                 return true;
             });
             box.innerHTML = filtered.map(e => {
                 const regTag = e.alerte_passage_reel ? 'DÉPASSEMENT' : ((e.regime_fiscal === 'CGU') ? 'CGU' : (e.systeme_comptable || 'SMT'));
+                const alreadySent = isSentPme(e);
                 return `
-                <label class="flex items-center gap-2 p-2 rounded-xl bg-white border border-[#e5e7eb] text-xs cursor-pointer">
+                <label class="flex items-center gap-2 p-2 rounded-xl bg-white border ${alreadySent ? 'border-emerald-300 bg-emerald-50/30' : 'border-[#e5e7eb]'} text-xs cursor-pointer">
                     <input type="checkbox" class="batch-pme-chk" value="${escHtml(e.phone)}" onchange="majBatchCount()">
                     <span class="font-bold text-[#110f10] truncate">${escHtml(e.nom_entreprise)}</span>
                     <span class="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-[#f3f0ec] text-[#2b1b0e] shrink-0">${escHtml(regTag)}</span>
+                    ${alreadySent ? '<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">Déjà envoyé</span>' : ''}
                     <span class="text-[10px] text-[#5f5b5d] ml-auto shrink-0">${escHtml(e.ninea || String(e.phone || '').slice(-4))}</span>
                 </label>`;
             }).join('') || '<div class="col-span-full text-[#5f5b5d] py-3 text-center">Aucune PME pour ce filtre.</div>';
@@ -794,7 +839,11 @@
                         <div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${safeFileUrl ? `<button type="button" data-url="${safeFileUrl}" data-name="${escHtml(it.file_name || ('Etats_Financiers_' + (it.nom_entreprise || 'PME') + '.pdf'))}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#2b1b0e] hover:bg-[#3e2723] text-white font-bold text-[10.5px] cursor-pointer">PDF</button>` : ''}</div>
                     </div>`;
                 }).join('');
-                if (sendNow) await chargerDossiersCampagne();
+                if (sendNow) {
+                    await chargerDossiersCampagne();
+                    const updatedDos = _allDossiers.find(x => String(x.id) === String(_activeBatchDossier.id));
+                    if (updatedDos) { _activeBatchDossier = updatedDos; renderBatchPmes(); }
+                }
             } finally { btnG.disabled = false; btnS.disabled = false; }
         }
 
@@ -1030,6 +1079,28 @@
             if (_fiscalDocBlobUrl) {
                 try { URL.revokeObjectURL(_fiscalDocBlobUrl); } catch (e) {}
                 _fiscalDocBlobUrl = '';
+            }
+        }
+        async function telechargerDocumentFiscal(ev, url, filename) {
+            if (ev) ev.preventDefault();
+            if (!url) return;
+            try {
+                const r = await fetch(url, { credentials: 'include' });
+                if (!r.ok) {
+                    alert(`Impossible de télécharger cette pièce (${r.status}).`);
+                    return;
+                }
+                const blob = await r.blob();
+                const blobUrl = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = blobUrl;
+                a.download = String(filename || 'piece_justificative').replace(/[\\/:*?"<>|]+/g, '_');
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (e) {} }, 2000);
+            } catch (e) {
+                alert('Erreur réseau lors du téléchargement.');
             }
         }
         async function ouvrirDocumentFiscal(ev, url, filename) {

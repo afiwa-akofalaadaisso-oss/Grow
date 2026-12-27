@@ -12482,6 +12482,55 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
             "regle_appliquee": reg_t["regle"],
         })
 
+    pieces_justificatives = []
+    for t in (txs_yr or []):
+        ju = str(t.get("justificatif_url") or "").strip()
+        tid = str(t.get("id") or "").strip()
+        if ju and tid:
+            pieces_justificatives.append({
+                "ref": f"tx:{tid}",
+                "categorie": "Opération",
+                "titre": str(t.get("libelle") or "Justificatif opération"),
+                "date": str(t.get("date_operation") or t.get("created_at") or "")[:10],
+                "montant_fcfa": int(round(float(t.get("montant_fcfa") or 0))),
+                "source": str(t.get("source_paiement") or ""),
+                "url": f"/api/admin/dossier-fiscal/piece?phone={clean_p}&ref=tx:{tid}",
+            })
+    for ob_k, ob_lbl in (
+        ("ninea_url", "Attestation NINEA"),
+        ("rccm_url", "Registre RCCM"),
+        ("cni_gerant_url", "CNI / Passeport Gérant"),
+        ("piece_identite_url", "Pièce d'identité Gérant"),
+        ("statuts_url", "Statuts de l'entreprise"),
+        ("bail_commercial_url", "Contrat de bail / Adresse pro"),
+        ("attestation_fiscale_url", "Attestation fiscale"),
+    ):
+        val_u = str((ob or {}).get(ob_k) or "").strip()
+        if val_u:
+            pieces_justificatives.append({
+                "ref": f"ob:{ob_k}",
+                "categorie": "Pièce légale",
+                "titre": ob_lbl,
+                "date": "",
+                "montant_fcfa": 0,
+                "source": "Onboarding",
+                "url": f"/api/admin/dossier-fiscal/piece?phone={clean_p}&ref=ob:{ob_k}",
+            })
+    try:
+        for cr_it in _list_courriers_for_phone(clean_p, viewer="admin"):
+            if cr_it.get("file_url") and cr_it.get("id"):
+                pieces_justificatives.append({
+                    "ref": f"courrier:{cr_it['id']}",
+                    "categorie": "Courrier",
+                    "titre": str(cr_it.get("file_name") or cr_it.get("titre") or "Document courrier"),
+                    "date": str(cr_it.get("created_at") or "")[:10],
+                    "montant_fcfa": 0,
+                    "source": "Courrier PME" if cr_it.get("direction") == "FROM_PME" else "AUTOENGINE",
+                    "url": str(cr_it["file_url"]),
+                })
+    except Exception:
+        pass
+
     val_row = {"statut": "PROPOSE", "valide_par": "", "commentaire": "", "updated_at": ""}
     audit_rows = []
     if sp:
@@ -12521,6 +12570,7 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
         "controles": controles,
         "validation": val_row,
         "tracabilite_operations": tracabilite_ops,
+        "pieces_justificatives": pieces_justificatives,
         "audit_journal": audit_rows,
         "section_a_identification": ident_obj,
         "section_b_cgu": {
@@ -12537,6 +12587,9 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
             "ventes_banque_fcfa": ventes_banque,
             "achats_et_charges_fcfa": total_depenses_exploitation,
             "cgu_impot_du_fcfa": cgu_impot_du,
+            "cgu_estimation_commerce_2pct_fcfa": round(recettes_701 * 0.02),
+            "cgu_estimation_services_5pct_fcfa": round(recettes_701 * 0.05),
+            "cgu_estimation_note": "Estimation indicative uniquement (2 % Commerce / 5 % Services, CGI art. 143-145) — seul l'avis officiel DGID / SENTAX fait foi.",
             "modalite_paiement": (
                 "Paiement en une seule fois (CGU ≤ 100 000 FCFA, art. 145 CGI)"
                 if 0 < cgu_impot_du <= 100_000
@@ -12630,6 +12683,70 @@ async def api_admin_dossier_fiscal_meta(request: Request, payload: Dict[str, Any
         "CGI_SN_ART143_145_CGU",
     )
     return {"status": "ok", "fiscal_meta_interne": meta_clean}
+
+
+@app.get("/api/admin/dossier-fiscal/piece")
+async def api_admin_dossier_fiscal_piece(request: Request, phone: str = "", ref: str = "", download: int = 0):
+    """Sert de manière sécurisée une pièce justificative (opération ou pièce légale) pour affichage ou téléchargement."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement à AUTOENGINE.")
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    ref_s = str(ref or "").strip()
+    if not clean_p or ":" not in ref_s:
+        raise HTTPException(status_code=400, detail="Paramètres invalides.")
+    kind, ident = ref_s.split(":", 1)
+    raw_url = ""
+    fname = "piece_justificative"
+    if kind == "tx":
+        ent = get_entreprise_by_phone(clean_p) or {}
+        txs = get_transactions_entreprise(clean_p, 500, ent.get("id")) or []
+        for t in txs:
+            if str(t.get("id") or "") == ident:
+                raw_url = str(t.get("justificatif_url") or "").strip()
+                fname = re.sub(r"[^a-zA-Z0-9._-]+", "_", str(t.get("libelle") or "piece"))[:48]
+                break
+    elif kind == "ob" and ident in ("ninea_url", "rccm_url", "cni_gerant_url", "piece_identite_url", "statuts_url", "bail_commercial_url", "attestation_fiscale_url"):
+        ob = get_onboarding_state(clean_p, False) or {}
+        raw_url = str(ob.get(ident) or "").strip()
+        fname = ident.replace("_url", "")
+    else:
+        raise HTTPException(status_code=404, detail="Pièce introuvable.")
+    if not raw_url:
+        raise HTTPException(status_code=404, detail="Fichier justificatif absent.")
+
+    disp = "attachment" if int(download or 0) == 1 else "inline"
+    if raw_url.startswith("data:") and ";base64," in raw_url:
+        hdr, b64 = raw_url.split(";base64,", 1)
+        mime = hdr[5:] or "application/octet-stream"
+        ext = ".txt" if "text/plain" in mime else (".png" if "png" in mime else (".pdf" if "pdf" in mime else ".bin"))
+        data_bytes = base64.b64decode(b64)
+        return Response(content=data_bytes, media_type=mime, headers={"Content-Disposition": f'{disp}; filename="{fname}{ext}"', **_NO_STORE_HEADERS})
+
+    if raw_url.startswith("/static/"):
+        rel = raw_url[len("/static/"):].lstrip("/\\")
+        full = os.path.realpath(os.path.join(STATIC_DIR, rel))
+        if not full.startswith(os.path.realpath(STATIC_DIR) + os.sep) or not os.path.isfile(full):
+            raise HTTPException(status_code=404, detail="Fichier local introuvable.")
+        ext = os.path.splitext(full)[1].lower()
+        mime = "application/pdf" if ext == ".pdf" else ("image/png" if ext == ".png" else ("image/jpeg" if ext in (".jpg", ".jpeg") else "application/octet-stream"))
+        with open(full, "rb") as fp:
+            return Response(content=fp.read(), media_type=mime, headers={"Content-Disposition": f'{disp}; filename="{fname}{ext}"', **_NO_STORE_HEADERS})
+
+    if raw_url.startswith("https://"):
+        import urllib.parse as _up
+        sp_host = (_up.urlparse(os.getenv("SUPABASE_URL") or "").hostname or "").lower()
+        req_host = (_up.urlparse(raw_url).hostname or "").lower()
+        if not sp_host or req_host != sp_host:
+            raise HTTPException(status_code=403, detail="Origine fichier non autorisée.")
+        async with httpx.AsyncClient(timeout=20.0) as cli:
+            rr = await cli.get(raw_url)
+            if rr.status_code != 200:
+                raise HTTPException(status_code=404, detail="Pièce distante introuvable.")
+            mime = rr.headers.get("content-type", "application/octet-stream")
+            ext = ".pdf" if "pdf" in mime else (".png" if "png" in mime else (".jpg" if "jpeg" in mime else ""))
+            return Response(content=rr.content, media_type=mime, headers={"Content-Disposition": f'{disp}; filename="{fname}{ext}"', **_NO_STORE_HEADERS})
+
+    raise HTTPException(status_code=404, detail="Format de pièce non supporté.")
 
 
 @app.get("/api/admin/referentiel")
@@ -12981,121 +13098,78 @@ def _build_etats_financiers_pdf(dossier_data: Dict[str, Any], dossier_nom: str, 
     ops = dossier_data.get("tracabilite_operations") or []
     soldes = c.get("soldes_canaux") or {}
 
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.enums import TA_LEFT, TA_RIGHT
+
     doc = SimpleDocTemplate(out_path, pagesize=A4, leftMargin=32, rightMargin=32, topMargin=28, bottomMargin=28)
     styles = getSampleStyleSheet()
+    cell_left = ParagraphStyle("CellLeft", parent=styles["Normal"], fontName="Helvetica", fontSize=8.2, leading=10.5, alignment=TA_LEFT, textColor=colors.HexColor("#18181b"))
+    cell_right = ParagraphStyle("CellRight", parent=styles["Normal"], fontName="Helvetica", fontSize=8.2, leading=10.5, alignment=TA_RIGHT, textColor=colors.HexColor("#18181b"))
+    hdr_left = ParagraphStyle("HdrLeft", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, leading=10.5, alignment=TA_LEFT, textColor=colors.white)
+    hdr_right = ParagraphStyle("HdrRight", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, leading=10.5, alignment=TA_RIGHT, textColor=colors.white)
+
     story = []
     nom_ent = a.get("nom_entreprise") or "Entreprise Growth PME"
-    story.append(Paragraph(f"<b>ÉTATS FINANCIERS &amp; SYNTHÈSE DGID — {_esc(nom_ent)}</b>", styles["Title"]))
+    regime_lbl = str(a.get("regime_fiscal") or "CGU").upper()
+    is_cgu = regime_lbl == "CGU"
+    titre_doc = (
+        f"DOSSIER FISCAL CGU (SENTAX) — {_esc(nom_ent)}"
+        if is_cgu
+        else f"LIASSE FISCALE SMT (SEN-ETAFI) — {_esc(nom_ent)}"
+    )
+    story.append(Paragraph(f"<b>{titre_doc}</b>", styles["Title"]))
     story.append(Paragraph(
         f"Dossier : <b>{_esc(dossier_nom)}</b> | Période : <b>{_esc(periode)}</b> | Exercice : <b>{_esc(dossier_data.get('annee', ''))}</b><br/>"
         f"NINEA : {_esc(a.get('ninea') or 'Non renseigné')} | RCCM : {_esc(a.get('rccm') or '—')} | "
-        f"Régime : {_esc(a.get('regime_fiscal') or 'CGU')} | Système : {_esc(a.get('systeme_comptable') or 'SMT')} | "
+        f"Régime : {_esc(regime_lbl)} | Système : {_esc(a.get('systeme_comptable') or 'SMT')} | "
         f"Centre : {_esc(a.get('centre_fiscal') or '—')}",
         styles["Normal"],
     ))
     story.append(Spacer(1, 10))
 
-    def _add_table(title: str, rows: list, col_widths=None):
+    def _add_table(title: str, rows: list, col_widths=None, right_align_last: bool = True):
         story.append(Paragraph(f"<b>{_esc(title)}</b>", styles["Heading3"]))
-        cw = col_widths or [280, 230]
-        t = Table(rows, colWidths=cw, repeatRows=1)
+        cw = col_widths or [260, 250]
+        wrapped_rows = []
+        for r_idx, row in enumerate(rows):
+            w_row = []
+            last_idx = len(row) - 1
+            for c_idx, val in enumerate(row):
+                txt = _esc(val).replace("\n", "<br/>")
+                if r_idx == 0:
+                    st = hdr_right if (right_align_last and c_idx == last_idx) else hdr_left
+                else:
+                    st = cell_right if (right_align_last and c_idx == last_idx) else cell_left
+                w_row.append(Paragraph(txt, st))
+            wrapped_rows.append(w_row)
+        t = Table(wrapped_rows, colWidths=cw, repeatRows=1)
         t.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2b1b0e")),
-            ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-            ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTSIZE", (0, 0), (-1, -1), 8.5),
             ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#d6d3d1")),
             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#faf8f5")]),
-            ("ALIGN", (-1, 1), (-1, -1), "RIGHT"),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("PADDING", (0, 0), (-1, -1), 5),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
         ]))
         story.append(t)
         story.append(Spacer(1, 9))
 
-    # --- PAGE 1 : ÉTATS FINANCIERS & BALANCE ---
-    _add_table("1. Compte de Résultat Simplifié (SMT)", [
-        ["Rubrique", "Montant"],
-        ["Chiffre d'affaires / Encaissements (701)", _fmt(cr.get("recettes"))],
-        ["Achats de marchandises (601)", _fmt(c.get("achats_601"))],
-        ["Charges externes & exploitation (6xx)", _fmt(c.get("charges_6xx"))],
-        ["Frais marchands (631)", _fmt(c.get("frais_631"))],
-        ["Salaires & personnel (661)", _fmt(c.get("salaires_661"))],
-        ["Total Dépenses d'exploitation", _fmt(cr.get("depenses"))],
-        ["Résultat Net SMT", _fmt(cr.get("resultat_net"))],
-    ])
-
-    actif_tot = (
-        int(bil.get("actif_immobilisations") or 0)
-        + int(bil.get("actif_stocks") or 0)
-        + int(bil.get("actif_creances_411") or 0)
-        + int(bil.get("actif_tresorerie") or 0)
-    )
-    _add_table("2. Bilan Simplifié (SEN-ETAFI) & Trésorerie par canal", [
-        ["Poste Actif / Passif / Canal", "Valeur"],
-        ["Immobilisations brutes (2xx)", _fmt(bil.get("actif_immobilisations"))],
-        ["Stock 01/01 (initial) / Stock 31/12 (clôture)", f"{_fmt(c.get('stock_initial_fcfa'))} / {_fmt(bil.get('actif_stocks'))}"],
-        ["Créances clients (411)", _fmt(bil.get("actif_creances_411"))],
-        ["Trésorerie disponible (Espèces / Wave / OM / Banque)", _fmt(bil.get("actif_tresorerie"))],
-        ["Détail Caisse (571) / Wave / OM / Banque (521)", f"{_fmt(soldes.get('caisse_571'))} / {_fmt(soldes.get('wave'))} / {_fmt(soldes.get('orange_money'))} / {_fmt(soldes.get('banque_521'))}"],
-        ["Total Actif", _fmt(actif_tot)],
-        ["Dettes fournisseurs (401)", _fmt(bil.get("passif_dettes_401"))],
-        ["Ventes Espèces / Wave / OM / Banque", f"{_fmt(b.get('ventes_especes_fcfa'))} / {_fmt(b.get('ventes_wave_fcfa'))} / {_fmt(b.get('ventes_orange_money_fcfa'))} / {_fmt(b.get('ventes_banque_fcfa'))}"],
-    ])
-
-    if bal:
-        bal_rows = [["Compte SYSCOHADA", "Débit / Crédit"]] + [
-            [f"Compte {x.get('compte')}", f"D: {_fmt(x.get('debit'))}  |  C: {_fmt(x.get('credit'))}"]
-            for x in bal[:25]
-        ]
-        _add_table("3. Balance Comptable (SYSCOHADA)", bal_rows)
-
-    # --- PAGE 2+ : CGU, ÉCHÉANCIER SENTAX, CONTRÔLES, IMMOBILISATIONS & JOURNAL ---
-    story.append(PageBreak())
-    story.append(Paragraph(f"<b>ANNEXES FISCALES DGID, CGU &amp; CONTRÔLES — {_esc(nom_ent)}</b>", styles["Heading2"]))
-    story.append(Spacer(1, 6))
-
-    _add_table("4. Synthèse CGU (CGI art. 143-145) & Portail SENTAX", [
-        ["Élément fiscal", "Valeur / Règle"],
-        ["Identifiant Contribuable SENTAX", str(d_sx.get("identifiant_contribuable") or a.get("ninea") or "Non renseigné")],
-        ["Chiffre d'affaires annuel (Exercice " + str(b.get("exercice_comptable") or "") + ")", _fmt(b.get("ca_annuel_fcfa"))],
-        ["Impôt CGU dû (FCFA)", _fmt(b.get("cgu_impot_du_fcfa"))],
-        ["Modalité de paiement", str(b.get("modalite_paiement") or "—")],
-        ["1er Acompte (1er–15 Mars " + str(b.get("annee_imposition") or "") + ")", _fmt(b.get("acompte_15_mars_tiers"))],
-        ["2e Acompte (1er–15 Mai " + str(b.get("annee_imposition") or "") + ")", _fmt(b.get("acompte_15_mai_tiers"))],
-        ["Loyers professionnels payés (622)", _fmt(c.get("loyers_622"))],
-        ["Effectif salarié déclaré (Livre de paie)", str(int(c.get("effectif_salarie") or 0)) + " salarié(s)"],
-        ["Stocks (01 Janvier → 31 Décembre)", f"{_fmt(c.get('stock_initial_fcfa'))}  →  {_fmt(bil.get('actif_stocks'))}"],
-    ])
-
-    ech_list = d_sx.get("echeances_cles") or []
-    if ech_list:
-        ech_rows = [["Échéance DGID", "Obligation déclarative / paiement"]] + [
-            [str(ec.get("echeance") or ""), str(ec.get("objet") or "")] for ec in ech_list
-        ]
-        _add_table("5. Calendrier des Échéances SENTAX & SEN-ETAFI", ech_rows, col_widths=[150, 360])
-
-    _add_table("6. Contrôles AUDCIF art. 13, Pièces & Validation", [
-        ["Contrôle", "Résultat"],
-        ["Éligibilité SMT (AUDCIF art. 13)", str(elg.get("message") or ("Éligible" if elg.get("eligible_smt") else "À vérifier"))],
-        ["Opérations analysées / Justificatifs archivés", f"{int(ctr.get('nb_operations') or c.get('nb_operations_annee') or 0)} op. / {int(c.get('justificatifs_archives') or 0)} pièces"],
-        ["Doublons potentiels / Pièces manquantes", f"{int(ctr.get('doublons_potentiels') or 0)} / {int(ctr.get('pieces_manquantes') or 0)}"],
-        ["Statut de validation interne", f"{val.get('statut') or 'PROPOSE'} {('(' + str(val.get('valide_par')) + ')') if val.get('valide_par') else ''}"],
-    ])
-
-    # 7. Tableau des immobilisations & amortissements (2xx) si téléphone présent
+    # Préparation immobilisations / moyens d'exploitation & séparation Recettes / Achats
     immo_rows = []
     ph_ident = re.sub(r"\D", "", str(a.get("telephone") or ""))
+    has_cni = False
     if ph_ident:
         try:
             ob_pdf = get_onboarding_state(ph_ident) or {}
+            has_cni = bool(ob_pdf.get("cni_gerant_url") or ob_pdf.get("piece_identite_url") or ob_pdf.get("kyc_verifie") or ob_pdf.get("identite_verifiee"))
             reg_immo = list(ob_pdf.get("immobilisations_registre") or [])
             if reg_immo:
                 calc_immo = calculer_tableau_amortissement(reg_immo)
-                lignes_immo = calc_immo.get("lignes") or []
-                for li in lignes_immo[:15]:
+                for li in (calc_immo.get("lignes") or [])[:15]:
                     immo_rows.append([
-                        f"{li.get('compte') or '24x'} • {str(li.get('designation') or 'Bien')[:32]}",
+                        f"{li.get('compte') or '24x'} • {str(li.get('designation') or 'Bien')}",
                         _fmt(li.get("valeur_achat_fcfa")),
                         f"{li.get('taux_pct') or 0}% | Dot: {_fmt(li.get('dotation_exercice_fcfa'))}",
                     ])
@@ -13103,20 +13177,130 @@ def _build_etats_financiers_pdf(dossier_data: Dict[str, Any], dossier_nom: str, 
             pass
     if not immo_rows:
         immo_rows.append(["Immobilisations enregistrées (2xx)", _fmt(bil.get("actif_immobilisations")), "Aucune fiche détaillée"])
-    _add_table("7. Tableau des Immobilisations & Amortissements (2xx)", [["Désignation / Compte", "Valeur brute", "Taux DGID / Dotation"]] + immo_rows, col_widths=[210, 130, 170])
 
-    # 8. Extrait du Grand-Livre / Journal des opérations
-    if ops:
-        op_rows = [["Date", "Libellé / Canal", "Classement", "Montant"]] + [
-            [
-                str(op.get("date") or "")[:10],
-                f"{str(op.get('libelle') or '')[:30]} ({op.get('source_paiement') or ''})",
-                str(op.get('classement') or '')[:22],
-                _fmt(op.get("montant_fcfa")),
-            ]
-            for op in ops[:30]
+    recettes_ops = []
+    achats_ops = []
+    for op in ops:
+        cls_up = str(op.get("classement") or "").upper()
+        if any(k in cls_up for k in ("VENTE", "RECETTE", "701", "ENTREE")):
+            recettes_ops.append(op)
+        else:
+            achats_ops.append(op)
+
+    if is_cgu:
+        # === PARCOURS CGU EN 6 POINTS (CONFORME CHECKLIST SENTAX / DGID) ===
+        _add_table("1. Éléments de la déclaration annuelle (Dossier fiscal SENTAX — avant le 1er mars)", [
+            ["Élément à déclarer", "Montant / Détail"],
+            ["Chiffre d'affaires annuel (Exercice " + str(b.get("exercice_comptable") or "") + ")", _fmt(b.get("ca_annuel_fcfa"))],
+            ["Ventilation CA (Espèces / Wave / OM / Banque)", f"{_fmt(b.get('ventes_especes_fcfa'))} / {_fmt(b.get('ventes_wave_fcfa'))} / {_fmt(b.get('ventes_orange_money_fcfa'))} / {_fmt(b.get('ventes_banque_fcfa'))}"],
+            ["Estimation CGU indicative (2 % Commerce / 5 % Services)", f"{_fmt(b.get('cgu_estimation_commerce_2pct_fcfa'))} (2 %) | {_fmt(b.get('cgu_estimation_services_5pct_fcfa'))} (5 %)\n(Indicatif — seul l'avis officiel SENTAX fait foi)"],
+            ["Impôt CGU officiel dû (avis SENTAX)", _fmt(b.get("cgu_impot_du_fcfa")) if (b.get("cgu_impot_du_fcfa") or 0) > 0 else "En attente de l'avis officiel SENTAX"],
+            ["Montant total des achats (601)", _fmt(c.get("achats_601"))],
+            ["Valeur des stocks (01 Janvier → 31 Décembre)", f"{_fmt(c.get('stock_initial_fcfa'))} → {_fmt(bil.get('actif_stocks'))}"],
+            ["Moyens d'exploitation — Loyers professionnels payés (622)", _fmt(c.get("loyers_622"))],
+            ["Moyens d'exploitation — Effectif salarié (Livre de paie)", f"{int(c.get('effectif_salarie') or 0)} salarié(s) (Salaires : {_fmt(c.get('salaires_661'))})"],
+            ["Moyens d'exploitation — Véhicules & équipements (2xx)", _fmt(bil.get("actif_immobilisations"))],
+        ])
+
+        _add_table("2. Documents comptables à tenir (en cas de contrôle DGID)", [
+            ["Document obligatoire", "État & Synthèse"],
+            ["Livre-journal des recettes", f"Tenu au jour le jour — {len(recettes_ops)} écriture(s) de recettes listée(s) en section 5 (Total 701 : {_fmt(cr.get('recettes'))})"],
+            ["Registre annuel des achats & dépenses", f"Tenu chronologiquement — {len(achats_ops)} écriture(s) d'achats/charges en section 6 (Total : {_fmt(cr.get('depenses'))})"],
+            ["Pièces justificatives archivées / manquantes", f"{int(c.get('justificatifs_archives') or 0)} pièce(s) archivée(s) | {int(ctr.get('pieces_manquantes') or 0)} manquante(s) sur {int(ctr.get('nb_operations') or c.get('nb_operations_annee') or 0)} op."],
+            ["Éligibilité CGU / SMT & Validation interne", f"{str(elg.get('message') or 'Éligible')} | Statut : {val.get('statut') or 'PROPOSE'}"],
+        ])
+
+        _add_table("3. Pièces administratives (1re inscription / création SENTAX)", [
+            ["Pièce administrative", "Statut / Référence"],
+            ["NINEA (Numéro d'Identification Nationale)", str(a.get("ninea") or "À renseigner")],
+            ["RCCM", str(a.get("rccm") or "À renseigner")],
+            ["Identifiant Contribuable SENTAX", str(d_sx.get("identifiant_contribuable") or a.get("ninea") or "À renseigner")],
+            ["Copie pièce d'identité du gérant (CNI / Passeport)", "Archivée / Vérifiée" if has_cni else "À joindre via Courrier / Pièces privées"],
+            ["Justificatif d'adresse professionnelle (Bail / Certificat)", str(a.get("adresse_fiscale") or "Adresse à compléter / Bail à joindre via Courrier")],
+        ])
+
+        ech_list = d_sx.get("echeances_cles") or []
+        ech_rows = [["Échéance DGID / SENTAX", "Obligation & Modalités"]] + (
+            [[str(ec.get("echeance") or ""), str(ec.get("objet") or "")] for ec in ech_list]
+            if ech_list else [["28 Février " + str(b.get("annee_imposition") or ""), "Déclaration annuelle CGU sur SENTAX"]]
+        ) + [
+            ["Modalité de paiement", str(b.get("modalite_paiement") or "—")],
+            ["1er Acompte (1er–15 Mars " + str(b.get("annee_imposition") or "") + ")", _fmt(b.get("acompte_15_mars_tiers"))],
+            ["2e Acompte (1er–15 Mai " + str(b.get("annee_imposition") or "") + ")", _fmt(b.get("acompte_15_mai_tiers"))],
         ]
-        _add_table("8. Grand-Livre / Journal des Opérations (Extrait)", op_rows, col_widths=[70, 210, 130, 100])
+        _add_table("4. Moyens d'exploitation (2xx) & Échéancier SENTAX", ech_rows, col_widths=[190, 320], right_align_last=False)
+        _add_table("Détail des véhicules & équipements (2xx)", [["Désignation / Compte", "Valeur brute", "Taux DGID / Dotation"]] + immo_rows, col_widths=[220, 130, 160])
+
+        story.append(PageBreak())
+        rec_rows = [["Date", "Libellé & Canal", "Classement", "Montant"]] + (
+            [[str(op.get("date") or "")[:10], f"{op.get('libelle') or ''} ({op.get('source_paiement') or ''})", str(op.get("classement") or ""), _fmt(op.get("montant_fcfa"))] for op in recettes_ops[:40]]
+            if recettes_ops else [["—", "Aucune recette enregistrée sur la période", "701", "0 FCFA"]]
+        )
+        _add_table("5. Livre-Journal des Recettes (Extrait)", rec_rows, col_widths=[68, 222, 125, 95])
+
+        ach_rows = [["Date", "Libellé & Canal", "Classement", "Montant"]] + (
+            [[str(op.get("date") or "")[:10], f"{op.get('libelle') or ''} ({op.get('source_paiement') or ''})", str(op.get("classement") or ""), _fmt(op.get("montant_fcfa"))] for op in achats_ops[:40]]
+            if achats_ops else [["—", "Aucun achat / dépense enregistré sur la période", "601/6xx", "0 FCFA"]]
+        )
+        _add_table("6. Registre Annuel des Achats & Dépenses (Extrait)", ach_rows, col_widths=[68, 222, 125, 95])
+    else:
+        # === PARCOURS SMT / RÉEL SIMPLIFIÉ EN 6 POINTS (LIASSE SEN-ETAFI — AVANT LE 30 AVRIL) ===
+        _add_table("1. Compte de Résultat Simplifié (SMT — SEN-ETAFI)", [
+            ["Rubrique", "Montant"],
+            ["Chiffre d'affaires / Encaissements (701)", _fmt(cr.get("recettes"))],
+            ["Achats de marchandises (601)", _fmt(c.get("achats_601"))],
+            ["Charges externes & exploitation (6xx)", _fmt(c.get("charges_6xx"))],
+            ["Frais marchands (631)", _fmt(c.get("frais_631"))],
+            ["Salaires & personnel (661)", _fmt(c.get("salaires_661"))],
+            ["Total Dépenses d'exploitation", _fmt(cr.get("depenses"))],
+            ["Résultat Net SMT", _fmt(cr.get("resultat_net"))],
+        ])
+
+        actif_tot = (
+            int(bil.get("actif_immobilisations") or 0)
+            + int(bil.get("actif_stocks") or 0)
+            + int(bil.get("actif_creances_411") or 0)
+            + int(bil.get("actif_tresorerie") or 0)
+        )
+        _add_table("2. Bilan Simplifié & Trésorerie par canal (SEN-ETAFI)", [
+            ["Poste Actif / Passif / Canal", "Valeur"],
+            ["Immobilisations brutes (2xx)", _fmt(bil.get("actif_immobilisations"))],
+            ["Stock 01 Janvier → 31 Décembre", f"{_fmt(c.get('stock_initial_fcfa'))} → {_fmt(bil.get('actif_stocks'))}"],
+            ["Créances clients (411)", _fmt(bil.get("actif_creances_411"))],
+            ["Trésorerie disponible (Espèces / Wave / OM / Banque)", _fmt(bil.get("actif_tresorerie"))],
+            ["Détail Caisse (571) / Wave / OM / Banque (521)", f"{_fmt(soldes.get('caisse_571'))} / {_fmt(soldes.get('wave'))} / {_fmt(soldes.get('orange_money'))} / {_fmt(soldes.get('banque_521'))}"],
+            ["Total Actif", _fmt(actif_tot)],
+            ["Dettes fournisseurs (401)", _fmt(bil.get("passif_dettes_401"))],
+        ])
+
+        _add_table("3. Notes Annexes — Immobilisations (2xx) & Moyens d'exploitation", [
+            ["Élément", "Valeur"],
+            ["Loyers professionnels payés (622)", _fmt(c.get("loyers_622"))],
+            ["Effectif salarié déclaré (Livre de paie)", f"{int(c.get('effectif_salarie') or 0)} salarié(s)"],
+            ["Ventes Espèces / Wave / OM / Banque", f"{_fmt(b.get('ventes_especes_fcfa'))} / {_fmt(b.get('ventes_wave_fcfa'))} / {_fmt(b.get('ventes_orange_money_fcfa'))} / {_fmt(b.get('ventes_banque_fcfa'))}"],
+        ])
+        _add_table("Registre des Immobilisations & Amortissements (2xx)", [["Désignation / Compte", "Valeur brute", "Taux DGID / Dotation"]] + immo_rows, col_widths=[220, 130, 160])
+
+        _add_table("4. Contrôles AUDCIF art. 13, Échéance SEN-ETAFI (30 Avril) & Validation", [
+            ["Contrôle", "Résultat"],
+            ["Éligibilité SMT (AUDCIF art. 13)", str(elg.get("message") or ("Éligible" if elg.get("eligible_smt") else "À vérifier"))],
+            ["Opérations analysées / Justificatifs archivés", f"{int(ctr.get('nb_operations') or c.get('nb_operations_annee') or 0)} op. / {int(c.get('justificatifs_archives') or 0)} pièces"],
+            ["Doublons potentiels / Pièces manquantes", f"{int(ctr.get('doublons_potentiels') or 0)} / {int(ctr.get('pieces_manquantes') or 0)}"],
+            ["Statut de validation interne", f"{val.get('statut') or 'PROPOSE'} {('(' + str(val.get('valide_par')) + ')') if val.get('valide_par') else ''}"],
+        ], right_align_last=False)
+
+        story.append(PageBreak())
+        rec_rows = [["Date", "Libellé & Canal", "Classement", "Montant"]] + (
+            [[str(op.get("date") or "")[:10], f"{op.get('libelle') or ''} ({op.get('source_paiement') or ''})", str(op.get("classement") or ""), _fmt(op.get("montant_fcfa"))] for op in recettes_ops[:40]]
+            if recettes_ops else [["—", "Aucun encaissement sur la période", "701", "0 FCFA"]]
+        )
+        _add_table("5. Livre-Journal de Trésorerie — Recettes / Encaissements", rec_rows, col_widths=[68, 222, 125, 95])
+
+        ach_rows = [["Date", "Libellé & Canal", "Classement", "Montant"]] + (
+            [[str(op.get("date") or "")[:10], f"{op.get('libelle') or ''} ({op.get('source_paiement') or ''})", str(op.get("classement") or ""), _fmt(op.get("montant_fcfa"))] for op in achats_ops[:40]]
+            if achats_ops else [["—", "Aucun décaissement sur la période", "601/6xx", "0 FCFA"]]
+        )
+        _add_table("6. Livre-Journal de Trésorerie — Achats & Décaissements", ach_rows, col_widths=[68, 222, 125, 95])
 
     doc.build(story)
 
@@ -13838,17 +14022,23 @@ async def api_admin_fiscal_dossiers_list(request: Request):
             dossiers_map.setdefault(str(d["id"]), d)
         dossiers = sorted(dossiers_map.values(), key=lambda x: str(x.get("created_at") or ""), reverse=True)[:100]
         for d in dossiers:
-            sent_n = 0
+            sent_phones_set = set()
             if sp:
                 try:
-                    res_c = await asyncio.to_thread(lambda nom=d["nom"]: sp.table("courriers_fiscaux_pme").select("id", count="exact").eq("dossier_nom", nom).eq("direction", "TO_PME").execute())
-                    sent_n = int(res_c.count or 0)
+                    res_c = await asyncio.to_thread(lambda nom=d["nom"]: sp.table("courriers_fiscaux_pme").select("phone").eq("dossier_nom", nom).eq("direction", "TO_PME").execute())
+                    for rc in (getattr(res_c, "data", None) or []):
+                        ph_c = re.sub(r"\D", "", str((rc or {}).get("phone") or ""))
+                        if ph_c:
+                            sent_phones_set.add(ph_c)
                 except Exception:
-                    sent_n = 0
-            if not sent_n:
-                cur.execute("SELECT COUNT(*) FROM courriers_fiscaux_pme WHERE dossier_nom = ? AND direction = 'TO_PME'", (d["nom"],))
-                sent_n = cur.fetchone()[0]
-            d["sent_count"] = sent_n
+                    pass
+            cur.execute("SELECT phone FROM courriers_fiscaux_pme WHERE dossier_nom = ? AND direction = 'TO_PME'", (d["nom"],))
+            for rc in cur.fetchall():
+                ph_c = re.sub(r"\D", "", str(rc[0] or ""))
+                if ph_c:
+                    sent_phones_set.add(ph_c)
+            d["sent_phones"] = sorted(sent_phones_set)
+            d["sent_count"] = len(sent_phones_set)
         return JSONResponse({"status": "ok", "dossiers": dossiers}, headers=_NO_STORE_HEADERS)
     finally:
         conn.close()
