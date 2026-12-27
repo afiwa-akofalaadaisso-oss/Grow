@@ -737,7 +737,7 @@
                 const reg = String(e.regime_fiscal || 'CGU').toUpperCase();
                 const sys = String(e.systeme_comptable || 'SMT').toUpperCase();
                 if (_batchRegimeFilter === 'CGU') return reg === 'CGU';
-                if (_batchRegimeFilter === 'SMT') return sys === 'SMT' && reg !== 'REEL_NORMAL';
+                if (_batchRegimeFilter === 'SMT') return reg !== 'CGU' && sys === 'SMT' && reg !== 'REEL_NORMAL';
                 if (_batchRegimeFilter === 'REEL_ALERTE') return Boolean(e.alerte_passage_reel || reg === 'REEL_NORMAL' || sys === 'NORMAL');
                 return true;
             });
