@@ -12367,13 +12367,39 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
     par_mois = {f"{yr}-{m:02d}": {"recettes": 0, "depenses": 0} for m in range(1, 13)}
     balance_comptes = {}
 
+    tx_preuve_map: Dict[str, str] = {}
+    tids_yr = [str(t.get("id") or "").strip() for t in (txs_yr or []) if t.get("id")]
+    if sp and tids_yr:
+        try:
+            for i_ch in range(0, len(tids_yr), 100):
+                ch_ids = tids_yr[i_ch:i_ch + 100]
+                pr_rows = await asyncio.to_thread(
+                    lambda ids=ch_ids: sp.table("preuves_numeriques").select("transaction_id,url_fichier").in_("transaction_id", ids).execute().data or []
+                )
+                for pr in pr_rows:
+                    t_k = str(pr.get("transaction_id") or "").strip()
+                    u_v = str(pr.get("url_fichier") or "").strip()
+                    if t_k and u_v and t_k not in tx_preuve_map:
+                        tx_preuve_map[t_k] = u_v
+        except Exception:
+            pass
+    for t in (txs_yr or []):
+        tid_n = str(t.get("id") or "").strip()
+        if tid_n and tid_n not in tx_preuve_map:
+            for pr_n in (t.get("preuves_numeriques") or []):
+                u_n = str((pr_n or {}).get("url_fichier") or "").strip()
+                if u_n:
+                    tx_preuve_map[tid_n] = u_n
+                    break
+
     for t in txs_yr:
         cpt = str(t.get("compte_syscohada") or "").strip()
         flux = str(t.get("type_flux") or "").upper()
         mnt = int(round(float(t.get("montant_fcfa") or 0)))
         src = str(t.get("source_paiement") or "").upper()
         dt_m = str(t.get("date_operation") or t.get("created_at") or "")[:7]
-        if t.get("justificatif_url"):
+        tid_tx = str(t.get("id") or "").strip()
+        if t.get("justificatif_url") or tx_preuve_map.get(tid_tx):
             justifs_count += 1
         if cpt:
             b_rec = balance_comptes.setdefault(cpt, {"compte": cpt, "debit": 0, "credit": 0})
@@ -12484,8 +12510,8 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
 
     pieces_justificatives = []
     for t in (txs_yr or []):
-        ju = str(t.get("justificatif_url") or "").strip()
         tid = str(t.get("id") or "").strip()
+        ju = str(t.get("justificatif_url") or tx_preuve_map.get(tid) or "").strip()
         if ju and tid:
             pieces_justificatives.append({
                 "ref": f"tx:{tid}",
@@ -12518,14 +12544,14 @@ async def api_admin_dossier_fiscal(request: Request, phone: str = "", annee: int
             })
     try:
         for cr_it in _list_courriers_for_phone(clean_p, viewer="admin"):
-            if cr_it.get("file_url") and cr_it.get("id"):
+            if cr_it.get("direction") == "FROM_PME" and cr_it.get("file_url") and cr_it.get("id"):
                 pieces_justificatives.append({
                     "ref": f"courrier:{cr_it['id']}",
-                    "categorie": "Courrier",
-                    "titre": str(cr_it.get("file_name") or cr_it.get("titre") or "Document courrier"),
+                    "categorie": "Pièce envoyée par la PME",
+                    "titre": str(cr_it.get("file_name") or cr_it.get("titre") or "Document PME"),
                     "date": str(cr_it.get("created_at") or "")[:10],
                     "montant_fcfa": 0,
-                    "source": "Courrier PME" if cr_it.get("direction") == "FROM_PME" else "AUTOENGINE",
+                    "source": "Courrier PME",
                     "url": str(cr_it["file_url"]),
                 })
     except Exception:
@@ -12703,8 +12729,22 @@ async def api_admin_dossier_fiscal_piece(request: Request, phone: str = "", ref:
         for t in txs:
             if str(t.get("id") or "") == ident:
                 raw_url = str(t.get("justificatif_url") or "").strip()
+                if not raw_url:
+                    for pr_n in (t.get("preuves_numeriques") or []):
+                        if (pr_n or {}).get("url_fichier"):
+                            raw_url = str(pr_n["url_fichier"]).strip()
+                            break
                 fname = re.sub(r"[^a-zA-Z0-9._-]+", "_", str(t.get("libelle") or "piece"))[:48]
                 break
+        if not raw_url:
+            sp_p = get_supabase()
+            if sp_p:
+                try:
+                    pr_r = await asyncio.to_thread(lambda: sp_p.table("preuves_numeriques").select("url_fichier").eq("transaction_id", ident).limit(1).execute().data or [])
+                    if pr_r and pr_r[0].get("url_fichier"):
+                        raw_url = str(pr_r[0]["url_fichier"]).strip()
+                except Exception:
+                    pass
     elif kind == "ob" and ident in ("ninea_url", "rccm_url", "cni_gerant_url", "piece_identite_url", "statuts_url", "bail_commercial_url", "attestation_fiscale_url"):
         ob = get_onboarding_state(clean_p, False) or {}
         raw_url = str(ob.get(ident) or "").strip()
@@ -12715,6 +12755,15 @@ async def api_admin_dossier_fiscal_piece(request: Request, phone: str = "", ref:
         raise HTTPException(status_code=404, detail="Fichier justificatif absent.")
 
     disp = "attachment" if int(download or 0) == 1 else "inline"
+    if raw_url.startswith("/api/pieces/") or raw_url.startswith("/api/pme/pieces/"):
+        pid_part = raw_url.rstrip("/").split("/")[-1].split("?")[0]
+        rec_p = _fetch_piece_record_by_id(pid_part)
+        if not rec_p:
+            raise HTTPException(status_code=404, detail="Pièce privée introuvable.")
+        raw_p, mime_p = await asyncio.to_thread(_read_piece_file_bytes, rec_p)
+        ext_p = ".pdf" if "pdf" in mime_p else (".png" if "png" in mime_p else (".jpg" if "jpeg" in mime_p else ""))
+        return Response(content=raw_p, media_type=mime_p or "application/octet-stream", headers={"Content-Disposition": f'{disp}; filename="{fname}{ext_p}"', **_NO_STORE_HEADERS})
+
     if raw_url.startswith("data:") and ";base64," in raw_url:
         hdr, b64 = raw_url.split(";base64,", 1)
         mime = hdr[5:] or "application/octet-stream"

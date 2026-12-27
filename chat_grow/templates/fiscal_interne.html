@@ -32,6 +32,7 @@
             <button type="button" onclick="showTab('dossiers')" data-tab="dossiers" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Dossiers DGID</button>
             <button type="button" onclick="showTab('controles')" data-tab="controles" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2"><span>Contrôles &amp; Seuils</span><span id="navSeuilAlertCount" class="hidden px-1.5 py-0.5 rounded-full bg-white text-[#2b1b0e] text-[10px] font-bold">0</span></button>
             <button type="button" onclick="showTab('traitement')" data-tab="traitement" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Traitement &amp; Moteur</button>
+            <button type="button" onclick="showTab('pieces')" data-tab="pieces" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2"><span>Archive pièces</span><span id="navPiecesCount" class="px-1.5 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-bold">0</span></button>
             <button type="button" onclick="showTab('historique')" data-tab="historique" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Historique &amp; Lois</button>
         </nav>
         <div class="p-3 m-3 rounded-lg bg-white/5 text-[10.5px] text-white/70">
@@ -245,6 +246,10 @@
                         </table>
                     </div>
                 </section>
+            </div>
+
+            <!-- TAB PIÈCES JUSTIFICATIVES -->
+            <div id="tab-pieces" class="tab-pane hidden space-y-4">
                 <section class="bg-white rounded-2xl border border-[#e5e7eb] p-5 space-y-3 text-xs">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
@@ -557,10 +562,12 @@
                     <td class="p-2.5 text-right font-black">${fmtF(op.montant_fcfa)}</td>
                 </tr>`).join('') || '<tr><td colspan="6" class="p-4 text-center text-[#5f5b5d]">Aucune opération sur cet exercice.</td></tr>';
 
-            // Archive des pièces justificatives (Module 04)
+            // Archive des pièces justificatives (Onglet Archive pièces)
             const piecesList = d.pieces_justificatives || [];
             const pjCountEl = document.getElementById('piecesJustifCount');
             if (pjCountEl) pjCountEl.textContent = `${piecesList.length} pièce(s)`;
+            const navPjEl = document.getElementById('navPiecesCount');
+            if (navPjEl) navPjEl.textContent = String(piecesList.length);
             const pjBox = document.getElementById('piecesJustifArchiveList');
             if (pjBox) {
                 pjBox.innerHTML = piecesList.length ? piecesList.map(pj => {
