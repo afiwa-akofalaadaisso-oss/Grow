@@ -73,7 +73,7 @@
                 </div>
                 <div class="relative flex items-center">
                     <i class="fa-solid fa-magnifying-glass text-[#64748b] text-[11px] absolute left-3 pointer-events-none"></i>
-                    <input id="hdrSearchInput" type="text" oninput="syncHdrSearch(this.value)" placeholder="Rechercher..." class="pl-8 pr-14 py-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] text-xs text-[#0f172a] w-56 sm:w-64 focus:outline-none focus:border-[#4f46e5] focus:bg-white">
+                    <input id="hdrSearchInput" type="text" oninput="syncHdrSearch(this.value)" placeholder="Rechercher..." class="pl-8 pr-14 py-1.5 rounded-lg bg-[#f8fafc] text-xs text-[#0f172a] w-56 sm:w-64 focus:outline-none focus:bg-[#f1f5f9]">
                     <span class="absolute right-2 px-1.5 py-0.5 rounded border border-[#e2e8f0] bg-white text-[10px] text-[#64748b] font-semibold pointer-events-none">Ctrl K</span>
                 </div>
             </div>
@@ -156,7 +156,7 @@
                                 <div class="font-bold text-sm text-[#0f172a]">Portefeuille en temps réel</div>
                                 <button type="button" onclick="filtrerParEntreprise('')" class="text-[11px] font-semibold text-[#4f46e5] hover:underline cursor-pointer">Toutes</button>
                             </div>
-                            <input id="portefeuilleMiniSearch" type="text" oninput="renderPortefeuilleMini()" placeholder="Rechercher une entreprise..." class="w-full px-2.5 py-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] text-[11px] text-[#0f172a] focus:outline-none focus:border-[#4f46e5] focus:bg-white">
+                            <input id="portefeuilleMiniSearch" type="text" oninput="renderPortefeuilleMini()" placeholder="Rechercher une entreprise..." class="w-full px-2.5 py-1.5 rounded-lg bg-[#f8fafc] text-[11px] text-[#0f172a] focus:outline-none focus:bg-[#f1f5f9]">
                             <div id="portefeuilleMiniList" class="divide-y divide-[#f1f5f9] max-h-44 overflow-y-auto"></div>
                         </div>
                     </div>
@@ -197,7 +197,7 @@
                             <button type="button" onclick="setAuditFiltre('VALIDE')" data-f="VALIDE" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Validées</button>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <input id="auditSearchInput" type="text" oninput="debouncedAuditSearch()" placeholder="Rechercher PME, libellé, compte..." class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white font-medium min-w-[210px] focus:outline-none focus:border-[#4f46e5]">
+                            <input id="auditSearchInput" type="text" oninput="debouncedAuditSearch()" placeholder="Rechercher PME, libellé, compte..." class="px-3 py-1.5 rounded-lg bg-[#f8fafc] font-medium min-w-[210px] focus:outline-none focus:bg-[#f1f5f9]">
                             <button type="button" id="btnPrevPage" onclick="changeAuditPage(-1)" class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] font-semibold cursor-pointer">Précédent</button>
                             <span id="lblPageInfo" class="font-semibold text-[#64748b]">Page 1 / 1</span>
                             <button type="button" id="btnNextPage" onclick="changeAuditPage(1)" class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] font-semibold cursor-pointer">Suivant</button>
@@ -228,7 +228,7 @@
                 <section class="bg-white rounded-xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-5 space-y-3 text-xs">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h2 class="text-base font-bold text-[#0f172a]">Entreprises du portefeuille</h2>
-                        <input id="entPortfolioSearch" type="text" oninput="renderEntreprisesGrid()" placeholder="Rechercher une PME, NINEA, régime..." class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white font-medium min-w-[240px] focus:outline-none focus:border-[#4f46e5]">
+                        <input id="entPortfolioSearch" type="text" oninput="renderEntreprisesGrid()" placeholder="Rechercher une PME, NINEA, régime..." class="px-3 py-1.5 rounded-lg bg-[#f8fafc] font-medium min-w-[240px] focus:outline-none focus:bg-[#f1f5f9]">
                     </div>
                     <div id="entreprisesFullGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
                 </section>
@@ -533,7 +533,7 @@
             const q = (document.getElementById('entPortfolioSearch')?.value || '').trim().toLowerCase();
             const list = (window._allPortefeuille || []).filter(p => !q || `${p.nom_entreprise} ${p.ninea || ''} ${p.regime_fiscal || ''} ${p.phone || ''}`.toLowerCase().includes(q));
             document.getElementById('entreprisesFullGrid').innerHTML = list.map(p => `
-                <div onclick="filtrerParEntreprise('${escHtml(p.phone)}')" class="p-4 rounded-xl bg-white border border-[#e2e8f0] hover:border-[#4f46e5] shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer space-y-1 transition">
+                <div onclick="filtrerParEntreprise('${escHtml(p.phone)}')" class="p-4 rounded-xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:shadow-md cursor-pointer space-y-1 transition">
                     <div class="font-bold text-[#4f46e5]">${escHtml(p.nom_entreprise)}</div>
                     <div class="text-[10.5px] text-[#64748b]">NINEA : ${escHtml(p.ninea || 'Non renseigné')} • ${escHtml(p.regime_fiscal)}</div>
                     <div class="text-[11px] font-semibold text-[#0f172a]">${p.nb_ops} op. • <span class="${p.nb_alertes ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${p.nb_alertes} alerte(s)</span> • ${p.nb_sans_piece} sans pièce</div>
