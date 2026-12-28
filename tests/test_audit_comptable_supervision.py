@@ -257,7 +257,7 @@ class TestAuditComptableSupervision(unittest.TestCase):
         tpl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "chat_grow", "templates", "audit_comptable.html")
         with open(tpl, "r", encoding="utf-8") as f:
             html = f.read()
-        self.assertIn("#2b1b0e", html)
+        self.assertIn("#1e293b", html)
         self.assertIn("#faf8f5", html)
         self.assertIn("Supervision Comptable", html)
         self.assertIn("1 s", html)
