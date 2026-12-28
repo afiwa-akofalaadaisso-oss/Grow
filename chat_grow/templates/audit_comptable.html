@@ -194,6 +194,7 @@
                             <button type="button" id="btnPrevPage" onclick="changeAuditPage(-1)" class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] font-semibold cursor-pointer">Précédent</button>
                             <span id="lblPageInfo" class="font-semibold text-[#64748b]">Page 1 / 1</span>
                             <button type="button" id="btnNextPage" onclick="changeAuditPage(1)" class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] font-semibold cursor-pointer">Suivant</button>
+                            <button type="button" onclick="annulerDerniereModifAudit()" class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] text-[#0f172a] font-semibold cursor-pointer"><i class="fa-solid fa-rotate-left mr-1"></i>Annuler dernière modif</button>
                         </div>
                     </div>
                     <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl">
@@ -615,6 +616,12 @@
                 })
             });
             if (r.ok) { document.getElementById('auditTxEditModal').classList.add('hidden'); await chargerFluxAudit(true); }
+        }
+        async function annulerDerniereModifAudit() {
+            const r = await fetch('/api/audit-comptable/undo', { method: 'POST', credentials: 'include' });
+            const d = await r.json().catch(() => ({}));
+            if (r.ok) { await chargerFluxAudit(true); }
+            else { alert(d.detail || 'Aucune modification récente à annuler.'); }
         }
         async function supprimerTxAudit(txId, phone) {
             if (!txId) return;

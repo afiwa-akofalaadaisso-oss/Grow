@@ -14957,6 +14957,29 @@ async def api_pme_validation_questions_repondre(request: Request, payload: Dict[
     return {"status": "ok", "id": qid, "tx_id": tx_id, "reponse": rep}
 
 
+def _ensure_audit_undo_table(conn) -> None:
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS audit_undo_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            action_type TEXT NOT NULL,
+            tx_id TEXT NOT NULL,
+            phone TEXT NOT NULL DEFAULT '',
+            snapshot_json TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        )"""
+    )
+
+
+def _push_audit_undo(conn, action_type: str, tx_id: str, phone: str, snapshot: Dict[str, Any]) -> None:
+    if not snapshot:
+        return
+    _ensure_audit_undo_table(conn)
+    conn.execute(
+        "INSERT INTO audit_undo_history (action_type, tx_id, phone, snapshot_json, created_at) VALUES (?, ?, ?, ?, ?)",
+        (action_type, tx_id, phone, json.dumps(snapshot, ensure_ascii=False, default=str), datetime.utcnow().isoformat()),
+    )
+
+
 @app.post("/api/audit-comptable/tx/update")
 async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any]):
     """Permet au comptable de modifier le compte SYSCOHADA, le libellé ou le montant d'une écriture, avec trace immuable."""
@@ -14978,6 +15001,7 @@ async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any
         row = conn.execute("SELECT * FROM transactions WHERE id = ? LIMIT 1", (tx_id,)).fetchone()
         if row:
             avant = dict(row)
+            _push_audit_undo(conn, "UPDATE", tx_id, clean_p, avant)
         sets = ["updated_at = ?"]
         vals: List[Any] = [now_iso]
         if cpt:
@@ -15050,6 +15074,7 @@ async def api_audit_comptable_tx_delete(request: Request, payload: Dict[str, Any
         row = conn.execute("SELECT * FROM transactions WHERE id = ? LIMIT 1", (tx_id,)).fetchone()
         if row:
             avant = dict(row)
+            _push_audit_undo(conn, "DELETE", tx_id, clean_p, avant)
         conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
         conn.execute("DELETE FROM audit_supervision_reviews WHERE tx_id = ?", (tx_id,))
         conn.commit()
@@ -15071,6 +15096,67 @@ async def api_audit_comptable_tx_delete(request: Request, payload: Dict[str, Any
         )
     _AUDIT_FLUX_CACHE["ts"] = 0.0
     return {"status": "ok", "tx_id": tx_id, "deleted": True}
+
+
+@app.post("/api/audit-comptable/undo")
+async def api_audit_comptable_undo(request: Request):
+    """Annule la dernière modification ou suppression d'écriture effectuée depuis la Supervision Comptable."""
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_audit_undo_table(conn)
+        last = conn.execute("SELECT * FROM audit_undo_history ORDER BY id DESC LIMIT 1").fetchone()
+        if not last:
+            raise HTTPException(status_code=404, detail="Aucune modification récente à annuler.")
+        uid = int(last["id"])
+        act = str(last["action_type"] or "")
+        tx_id = str(last["tx_id"] or "")
+        clean_p = str(last["phone"] or "")
+        snap = json.loads(str(last["snapshot_json"] or "{}"))
+        now_iso = datetime.utcnow().isoformat()
+        if act == "UPDATE" and tx_id and snap:
+            conn.execute(
+                "UPDATE transactions SET compte_syscohada = ?, libelle = ?, montant_fcfa = ?, updated_at = ? WHERE id = ?",
+                (snap.get("compte_syscohada"), snap.get("libelle"), float(snap.get("montant_fcfa") or 0), now_iso, tx_id),
+            )
+            conn.execute("DELETE FROM audit_supervision_reviews WHERE tx_id = ?", (tx_id,))
+        elif act == "DELETE" and tx_id and snap:
+            cols = [k for k in snap.keys()]
+            if cols:
+                placeholders = ", ".join(["?"] * len(cols))
+                col_list = ", ".join(cols)
+                conn.execute(f"INSERT OR REPLACE INTO transactions ({col_list}) VALUES ({placeholders})", tuple(snap[k] for k in cols))
+        conn.execute("DELETE FROM audit_undo_history WHERE id = ?", (uid,))
+        conn.commit()
+    finally:
+        conn.close()
+
+    sp = get_supabase()
+    if sp and tx_id and snap:
+        if act == "UPDATE":
+            _sync_supabase_record(
+                "audit_comptable.undo_update",
+                lambda: sp.table("transactions").update({
+                    "compte_syscohada": snap.get("compte_syscohada"),
+                    "libelle": snap.get("libelle"),
+                    "montant_fcfa": float(snap.get("montant_fcfa") or 0),
+                    "updated_at": now_iso,
+                }).eq("id", tx_id).execute(),
+            )
+        elif act == "DELETE":
+            _sync_supabase_record(
+                "audit_comptable.undo_delete",
+                lambda: sp.table("transactions").upsert(snap).execute(),
+            )
+    if clean_p:
+        _log_audit_immuable(
+            clean_p, datetime.now().year, "SUPERVISION_COMPTABLE", f"AUDIT_UNDO_{act}",
+            f"tx:{tx_id}", "", json.dumps({"undone": True, "action_type": act}, ensure_ascii=False), "OHADA_ANNULATION",
+        )
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "undone_action": act, "tx_id": tx_id}
 
 
 @app.get("/api/audit-comptable/piece")
