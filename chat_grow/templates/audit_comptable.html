@@ -377,7 +377,7 @@
         let _items = [], _idx = 0, _playing = false, _playTimer = null;
 
         function escHtml(s) {
-            return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+            return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
         function fmtF(n) {
             const v = Math.round(Number(n || 0));
@@ -524,7 +524,7 @@
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="font-bold text-[#0f172a]">${escHtml(it.libelle)}</div>
-                    <button type="button" onclick="ouvrirQuestionPmeModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.alerte || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[11px] font-semibold cursor-pointer shrink-0">Question PME</button>
+                    <button type="button" onclick="ouvrirQuestionPmeCurrent()" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[11px] font-semibold cursor-pointer shrink-0">Question PME</button>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-black uppercase text-[#5f5b5d] mb-1">Débit</div>${debLines}</div>
@@ -650,6 +650,21 @@
                 </div>`;
             document.getElementById('auditOpDetailModal').classList.remove('hidden');
         }
+        function ouvrirQuestionPmeCurrent() {
+            const it = _items[_idx];
+            if (!it) return;
+            ouvrirQuestionPmeModal(it.id, it.phone || '', it.alerte || '', it.libelle || '', Number(it.debit_fcfa || it.credit_fcfa || 0));
+        }
+        function ouvrirEditTxByTableIdx(idx) {
+            const it = (window._tableItems && window._tableItems[idx]) || _items[idx];
+            if (!it) return;
+            ouvrirEditTxModal(it.id, it.phone || '', it.compte_syscohada || '', it.libelle || '', Number(it.debit_fcfa || it.credit_fcfa || 0));
+        }
+        function supprimerTxByTableIdx(idx) {
+            const it = (window._tableItems && window._tableItems[idx]) || _items[idx];
+            if (!it) return;
+            supprimerTxAudit(it.id, it.phone || '');
+        }
         function ouvrirEditTxModal(txId, phone, compte, libelle, montant) {
             document.getElementById('etTxId').value = txId || '';
             document.getElementById('etPhone').value = phone || '';
@@ -774,12 +789,12 @@
             const prios = d.alertes_prioritaires || [];
             document.getElementById('prioCount').textContent = String(st.nb_alertes || prios.length);
             document.getElementById('prioAlertsList').innerHTML = prios.map(al => `
-                <div onclick="jumpToOpId('${escHtml(al.id)}')" class="w-full flex items-center justify-between gap-2 py-2.5 px-1 hover:bg-[#f8fafc] cursor-pointer">
+                <div data-id="${escHtml(al.id)}" data-phone="${escHtml(al.phone || '')}" onclick="jumpToOpId(this.dataset.id)" class="w-full flex items-center justify-between gap-2 py-2.5 px-1 hover:bg-[#f8fafc] cursor-pointer">
                     <div class="min-w-0 flex-1">
                         <div class="font-semibold text-[#dc2626] flex items-center justify-between gap-2"><span>${escHtml(al.titre)}</span><span class="text-[#64748b] font-normal text-[10px]">${escHtml(al.heure)}</span></div>
                         <div class="text-[10.5px] text-[#64748b] truncate">${escHtml(al.nom_entreprise)} • ${fmtF(al.montant_fcfa)}</div>
                     </div>
-                    <button type="button" onclick="event.stopPropagation(); reglerAlerteAudit('${escHtml(al.id)}', '${escHtml(al.phone || '')}')" class="px-2.5 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[10px] font-semibold shrink-0 cursor-pointer">Régler</button>
+                    <button type="button" data-id="${escHtml(al.id)}" data-phone="${escHtml(al.phone || '')}" onclick="event.stopPropagation(); reglerAlerteAudit(this.dataset.id, this.dataset.phone)" class="px-2.5 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[10px] font-semibold shrink-0 cursor-pointer">Régler</button>
                 </div>`).join('') || '<div class="text-[#64748b] py-3 text-center">Aucune alerte prioritaire.</div>';
 
             const pf = d.portefeuille || [];
@@ -828,7 +843,7 @@
                     <td class="p-2.5 text-right font-black whitespace-nowrap ${it.debit_fcfa ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${fmtF(it.debit_fcfa || it.credit_fcfa)}</td>
                     <td class="p-2.5 text-center">${pB}</td>
                     <td class="p-2.5">${stB}</td>
-                    <td class="p-2.5 text-right whitespace-nowrap">${rvB} <button type="button" onclick="event.stopPropagation(); _idx=${i}; renderPlayer(); quickAction('detail');" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer">Contrôler</button> <button type="button" title="Modifier l'écriture" onclick="event.stopPropagation(); ouvrirEditTxModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.compte_syscohada || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-pen"></i></button> <button type="button" title="Supprimer définitivement (doublon)" onclick="event.stopPropagation(); supprimerTxAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-2 py-1 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-trash"></i></button></td>
+                    <td class="p-2.5 text-right whitespace-nowrap">${rvB} <button type="button" onclick="event.stopPropagation(); ouvrirDetailLigneAudit(${i});" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer">Contrôler</button> <button type="button" title="Modifier l'écriture" data-idx="${i}" onclick="event.stopPropagation(); ouvrirEditTxByTableIdx(Number(this.dataset.idx))" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-pen"></i></button> <button type="button" title="Supprimer définitivement (doublon)" data-idx="${i}" onclick="event.stopPropagation(); supprimerTxByTableIdx(Number(this.dataset.idx))" class="px-2 py-1 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-trash"></i></button></td>
                 </tr>`;
             }).join('') || '<tr><td colspan="8" class="p-6 text-center text-[#5f5b5d]">Aucune opération pour ce filtre.</td></tr>';
             chargerNotifsComptable(false);

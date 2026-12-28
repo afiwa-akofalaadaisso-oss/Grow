@@ -15185,8 +15185,12 @@ async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any
             sets.append("libelle = ?")
             vals.append(lib)
         if mnt is not None and str(mnt).strip() != "":
+            import math as _m_aud
+            mnt_f = float(mnt)
+            if not _m_aud.isfinite(mnt_f) or mnt_f < 0:
+                raise HTTPException(status_code=400, detail="Montant invalide.")
             sets.append("montant_fcfa = ?")
-            vals.append(float(mnt))
+            vals.append(mnt_f)
         vals.append(tx_id)
         conn.execute(f"UPDATE transactions SET {', '.join(sets)} WHERE id = ?", tuple(vals))
         conn.execute(
@@ -15297,7 +15301,13 @@ async def api_audit_comptable_undo(request: Request):
             )
             conn.execute("DELETE FROM audit_supervision_reviews WHERE tx_id = ?", (tx_id,))
         elif act == "DELETE" and tx_id and snap:
-            cols = [k for k in snap.keys()]
+            ALLOWED_TX_COLS = {
+                "id", "entreprise_id", "date_operation", "libelle", "compte_syscohada",
+                "type_flux", "est_professionnel", "montant_fcfa", "source_paiement",
+                "statut_validation", "reference_externe", "created_at", "updated_at",
+                "sync_status", "justificatif_url",
+            }
+            cols = [k for k in snap.keys() if k in ALLOWED_TX_COLS]
             if cols:
                 placeholders = ", ".join(["?"] * len(cols))
                 col_list = ", ".join(cols)

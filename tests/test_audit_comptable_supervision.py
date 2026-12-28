@@ -265,6 +265,35 @@ class TestAuditComptableSupervision(unittest.TestCase):
         self.assertIn("/api/audit-comptable/flux", html)
         self.assertIn("/api/audit-comptable/review", html)
 
+    def test_06_security_pentest_xss_auth_and_pme_isolation(self):
+        # 1. Aucune interpolation JS directe dans onclick="${escHtml(...)}" sur audit_comptable.html
+        tpl = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "chat_grow", "templates", "audit_comptable.html")
+        with open(tpl, "r", encoding="utf-8") as f:
+            html = f.read()
+        self.assertIn("replace(/'/g, '&#39;')", html)
+        self.assertNotIn("onclick=\"ouvrirEditTxModal('${escHtml", html)
+        self.assertNotIn("onclick=\"supprimerTxAudit('${escHtml", html)
+        self.assertNotIn("onclick=\"ouvrirQuestionPmeModal('${escHtml", html)
+
+        # 2. Toutes les nouvelles routes comptables exigent X-Audit-Key (403 anonyme)
+        anon_client = TestClient(m.app)
+        for meth, url, kw in [
+            ("POST", "/api/audit-comptable/question-pme", {"json": {"phone": "221770001101", "question": "Test?"}}),
+            ("GET", "/api/audit-comptable/questions", {}),
+            ("POST", "/api/audit-comptable/tx/update", {"json": {"tx_id": "tx-1"}}),
+            ("POST", "/api/audit-comptable/tx/delete", {"json": {"tx_id": "tx-1"}}),
+            ("POST", "/api/audit-comptable/undo", {}),
+            ("GET", "/api/audit-comptable/notifications", {}),
+            ("POST", "/api/audit-comptable/notifications/mark-read", {}),
+        ]:
+            self.assertEqual(anon_client.request(meth, url, **kw).status_code, 403, f"403 attendu sur {meth} {url}")
+
+        # 3. Routes PME strictement isolées (401/403 sans session PIN PME valide)
+        r_pme_q = anon_client.get("/api/pme/validation-questions?phone=221770001101")
+        self.assertIn(r_pme_q.status_code, (401, 403))
+        r_pme_rep = anon_client.post("/api/pme/validation-questions/repondre", json={"phone": "221770001101", "question_id": "aq_1", "reponse": "OUI"})
+        self.assertIn(r_pme_rep.status_code, (401, 403))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
