@@ -300,6 +300,34 @@
         </form>
     </div>
 
+    <!-- MODALE ÉDITION ÉCRITURE (COMPTE / LIBELLÉ / MONTANT) -->
+    <div id="auditTxEditModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <form onsubmit="sauverEditTxAudit(event)" class="bg-white rounded-xl border border-[#e2e8f0] shadow-xl w-full max-w-md p-5 space-y-3 text-xs">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-[#0f172a]">Modifier l'écriture comptable</h3>
+                <button type="button" onclick="document.getElementById('auditTxEditModal').classList.add('hidden')" class="px-2.5 py-1 rounded-lg bg-[#f8fafc] font-semibold cursor-pointer">Fermer</button>
+            </div>
+            <input type="hidden" id="etTxId"><input type="hidden" id="etPhone">
+            <div>
+                <label class="text-[10.5px] font-bold text-[#64748b] uppercase block mb-1">Compte SYSCOHADA</label>
+                <input id="etCompte" type="text" required placeholder="Ex: 601 - Achats, 455 - Compte courant..." class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] font-semibold focus:outline-none focus:bg-[#f1f5f9]">
+            </div>
+            <div>
+                <label class="text-[10.5px] font-bold text-[#64748b] uppercase block mb-1">Libellé</label>
+                <input id="etLibelle" type="text" required class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] font-semibold focus:outline-none focus:bg-[#f1f5f9]">
+            </div>
+            <div>
+                <label class="text-[10.5px] font-bold text-[#64748b] uppercase block mb-1">Montant (FCFA)</label>
+                <input id="etMontant" type="number" min="0" step="1" required class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] font-semibold focus:outline-none focus:bg-[#f1f5f9]">
+            </div>
+            <div>
+                <label class="text-[10.5px] font-bold text-[#64748b] uppercase block mb-1">Motif de modification</label>
+                <input id="etMotif" type="text" value="Correction imputation comptable" class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] focus:outline-none focus:bg-[#f1f5f9]">
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer">Enregistrer la modification</button>
+        </form>
+    </div>
+
     <!-- MODALE QUESTION PME (OUI / NON + PUSH) -->
     <div id="auditQuestionModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
         <form onsubmit="envoyerQuestionPmeAudit(event)" class="bg-white rounded-xl border border-[#e2e8f0] shadow-xl w-full max-w-md p-5 space-y-3 text-xs">
@@ -564,6 +592,40 @@
                     <div class="text-[11px] font-semibold text-[#0f172a]">${p.nb_ops} op. • <span class="${p.nb_alertes ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${p.nb_alertes} alerte(s)</span> • ${p.nb_sans_piece} sans pièce</div>
                 </div>`).join('') || '<div class="col-span-full text-center text-[#64748b] py-6">Aucune entreprise trouvée.</div>';
         }
+        function ouvrirEditTxModal(txId, phone, compte, libelle, montant) {
+            document.getElementById('etTxId').value = txId || '';
+            document.getElementById('etPhone').value = phone || '';
+            document.getElementById('etCompte').value = compte || '';
+            document.getElementById('etLibelle').value = libelle || '';
+            document.getElementById('etMontant').value = String(montant || 0);
+            document.getElementById('auditTxEditModal').classList.remove('hidden');
+        }
+        async function sauverEditTxAudit(ev) {
+            ev.preventDefault();
+            const r = await fetch('/api/audit-comptable/tx/update', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    tx_id: document.getElementById('etTxId').value,
+                    phone: document.getElementById('etPhone').value,
+                    compte_syscohada: document.getElementById('etCompte').value,
+                    libelle: document.getElementById('etLibelle').value,
+                    montant_fcfa: Number(document.getElementById('etMontant').value || 0),
+                    motif: document.getElementById('etMotif').value || 'Correction comptable',
+                })
+            });
+            if (r.ok) { document.getElementById('auditTxEditModal').classList.add('hidden'); await chargerFluxAudit(true); }
+        }
+        async function supprimerTxAudit(txId, phone) {
+            if (!txId) return;
+            if (!confirm('Supprimer définitivement cette écriture (doublon) du journal et de la base de données ?')) return;
+            const r = await fetch('/api/audit-comptable/tx/delete', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ tx_id: txId, phone: phone || '', motif: 'Suppression doublon confirmé' })
+            });
+            if (r.ok) { await chargerFluxAudit(true); }
+        }
         function ouvrirQuestionPmeModal(txId, phone, anomalie, libelle, montant) {
             document.getElementById('aqTxId').value = txId || '';
             document.getElementById('aqPhone').value = phone || '';
@@ -698,7 +760,7 @@
                     <td class="p-2.5 text-right font-black whitespace-nowrap ${it.debit_fcfa ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${fmtF(it.debit_fcfa || it.credit_fcfa)}</td>
                     <td class="p-2.5 text-center">${pB}</td>
                     <td class="p-2.5">${stB}</td>
-                    <td class="p-2.5 text-right">${rvB} <button type="button" onclick="_idx=${i}; renderPlayer(); quickAction('detail');" class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer">Contrôler</button></td>
+                    <td class="p-2.5 text-right whitespace-nowrap">${rvB} <button type="button" onclick="_idx=${i}; renderPlayer(); quickAction('detail');" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer">Contrôler</button> <button type="button" title="Modifier l'écriture" onclick="ouvrirEditTxModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.compte_syscohada || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-pen"></i></button> <button type="button" title="Supprimer définitivement (doublon)" onclick="supprimerTxAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-2 py-1 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-trash"></i></button></td>
                 </tr>`;
             }).join('') || '<tr><td colspan="8" class="p-6 text-center text-[#5f5b5d]">Aucune opération pour ce filtre.</td></tr>';
         }

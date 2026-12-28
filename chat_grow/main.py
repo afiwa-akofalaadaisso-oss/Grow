@@ -14957,6 +14957,122 @@ async def api_pme_validation_questions_repondre(request: Request, payload: Dict[
     return {"status": "ok", "id": qid, "tx_id": tx_id, "reponse": rep}
 
 
+@app.post("/api/audit-comptable/tx/update")
+async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any]):
+    """Permet au comptable de modifier le compte SYSCOHADA, le libellé ou le montant d'une écriture, avec trace immuable."""
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    tx_id = str(payload.get("tx_id") or "").strip()
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    cpt = str(payload.get("compte_syscohada") or "").strip()[:80]
+    lib = str(payload.get("libelle") or "").strip()[:200]
+    mnt = payload.get("montant_fcfa")
+    motif = str(payload.get("motif") or "Correction comptable").strip()[:240]
+    if not tx_id:
+        raise HTTPException(status_code=400, detail="tx_id requis.")
+    now_iso = datetime.utcnow().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    avant = {}
+    try:
+        row = conn.execute("SELECT * FROM transactions WHERE id = ? LIMIT 1", (tx_id,)).fetchone()
+        if row:
+            avant = dict(row)
+        sets = ["updated_at = ?"]
+        vals: List[Any] = [now_iso]
+        if cpt:
+            sets.append("compte_syscohada = ?")
+            vals.append(cpt)
+        if lib:
+            sets.append("libelle = ?")
+            vals.append(lib)
+        if mnt is not None and str(mnt).strip() != "":
+            sets.append("montant_fcfa = ?")
+            vals.append(float(mnt))
+        vals.append(tx_id)
+        conn.execute(f"UPDATE transactions SET {', '.join(sets)} WHERE id = ?", tuple(vals))
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS audit_supervision_reviews (
+                tx_id TEXT PRIMARY KEY, phone TEXT NOT NULL DEFAULT '',
+                statut TEXT NOT NULL DEFAULT 'VALIDE', observation TEXT NOT NULL DEFAULT '',
+                compte_suggere TEXT NOT NULL DEFAULT '', auteur TEXT NOT NULL DEFAULT 'SUPERVISION_COMPTABLE',
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        conn.execute(
+            """INSERT INTO audit_supervision_reviews (tx_id, phone, statut, observation, compte_suggere, auteur, updated_at)
+               VALUES (?, ?, 'CORRIGE', ?, ?, 'SUPERVISION_COMPTABLE', ?)
+               ON CONFLICT(tx_id) DO UPDATE SET statut = 'CORRIGE', observation = excluded.observation, compte_suggere = excluded.compte_suggere, updated_at = excluded.updated_at""",
+            (tx_id, clean_p, motif, cpt, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    sp = get_supabase()
+    if sp:
+        upd_sp: Dict[str, Any] = {"updated_at": now_iso}
+        if cpt:
+            upd_sp["compte_syscohada"] = cpt
+        if lib:
+            upd_sp["libelle"] = lib
+        if mnt is not None and str(mnt).strip() != "":
+            upd_sp["montant_fcfa"] = float(mnt)
+        _sync_supabase_record(
+            "audit_comptable.tx_update",
+            lambda: sp.table("transactions").update(upd_sp).eq("id", tx_id).execute(),
+        )
+    if clean_p:
+        _log_audit_immuable(
+            clean_p, datetime.now().year, "SUPERVISION_COMPTABLE", "AUDIT_MODIFICATION_ECRITURE",
+            f"tx:{tx_id}",
+            json.dumps({"compte": avant.get("compte_syscohada"), "libelle": avant.get("libelle"), "montant": avant.get("montant_fcfa")}, ensure_ascii=False),
+            json.dumps({"compte": cpt, "libelle": lib, "montant": mnt, "motif": motif}, ensure_ascii=False),
+            "OHADA_CORRECTION",
+        )
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "tx_id": tx_id, "updated_at": now_iso}
+
+
+@app.post("/api/audit-comptable/tx/delete")
+async def api_audit_comptable_tx_delete(request: Request, payload: Dict[str, Any]):
+    """Supprime définitivement une écriture (ex: doublon confirmé) du journal SQLite + Supabase avec trace immuable."""
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    tx_id = str(payload.get("tx_id") or "").strip()
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    motif = str(payload.get("motif") or "Suppression doublon confirmé").strip()[:240]
+    if not tx_id:
+        raise HTTPException(status_code=400, detail="tx_id requis.")
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    avant = {}
+    try:
+        row = conn.execute("SELECT * FROM transactions WHERE id = ? LIMIT 1", (tx_id,)).fetchone()
+        if row:
+            avant = dict(row)
+        conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
+        conn.execute("DELETE FROM audit_supervision_reviews WHERE tx_id = ?", (tx_id,))
+        conn.commit()
+    finally:
+        conn.close()
+    sp = get_supabase()
+    if sp:
+        _sync_supabase_record(
+            "audit_comptable.tx_delete",
+            lambda: sp.table("transactions").delete().eq("id", tx_id).execute(),
+        )
+    if clean_p:
+        _log_audit_immuable(
+            clean_p, datetime.now().year, "SUPERVISION_COMPTABLE", "AUDIT_SUPPRESSION_ECRITURE",
+            f"tx:{tx_id}",
+            json.dumps({"compte": avant.get("compte_syscohada"), "libelle": avant.get("libelle"), "montant": avant.get("montant_fcfa")}, ensure_ascii=False),
+            json.dumps({"deleted": True, "motif": motif}, ensure_ascii=False),
+            "OHADA_SUPPRESSION_DOUBLON",
+        )
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "tx_id": tx_id, "deleted": True}
+
+
 @app.get("/api/audit-comptable/piece")
 async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: str = ""):
     if not check_audit_comptable_access(request):
