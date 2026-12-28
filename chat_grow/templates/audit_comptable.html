@@ -8,7 +8,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <style>
-        body { font-family: 'Inter', system-ui, sans-serif; background: #faf8f5; color: #110f10; }
+        body { font-family: 'Inter', system-ui, sans-serif; background: #f8fafc; color: #0f172a; }
         * { scrollbar-width: none; -ms-overflow-style: none; }
         *::-webkit-scrollbar { display: none; width: 0; height: 0; }
         .espresso-side { background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%); }
@@ -91,18 +91,18 @@
                         <div class="text-[10.5px] text-[#5f5b5d] mt-0.5">Tout votre portefeuille</div>
                     </div>
                     <div onclick="setAuditFiltre('ALL')" class="bg-white rounded-2xl p-4 cursor-pointer shadow-sm hover:shadow-md transition">
-                        <div class="text-[10.5px] font-bold text-[#5f5b5d] uppercase">Opérations récentes</div>
-                        <div id="kpiTotalOps" class="text-2xl font-black text-[#110f10] mt-1">0</div>
-                        <div id="kpiOpsMin" class="text-[10.5px] text-[#5f5b5d] font-semibold mt-0.5">0 op/min</div>
+                        <div class="text-[10.5px] font-bold text-[#64748b] uppercase">Opérations récentes</div>
+                        <div id="kpiTotalOps" class="text-2xl font-black text-[#16a34a] mt-1">0</div>
+                        <div id="kpiOpsMin" class="text-[10.5px] text-[#16a34a] font-semibold mt-0.5">0 op/min</div>
                     </div>
                     <div onclick="setAuditFiltre('ALERTES')" class="bg-white rounded-2xl p-4 cursor-pointer shadow-sm hover:shadow-md transition">
-                        <div class="text-[10.5px] font-bold text-[#5f5b5d] uppercase">À contrôler / Alertes</div>
-                        <div id="kpiAlertes" class="text-2xl font-black text-[#1e293b] mt-1">0</div>
-                        <div class="text-[10.5px] text-[#5f5b5d] mt-0.5">Priorité : Anomalies</div>
+                        <div class="text-[10.5px] font-bold text-[#64748b] uppercase">À contrôler / Alertes</div>
+                        <div id="kpiAlertes" class="text-2xl font-black text-[#d97706] mt-1">0</div>
+                        <div class="text-[10.5px] text-[#64748b] mt-0.5">Priorité : Anomalies</div>
                     </div>
                     <div onclick="setAuditFiltre('VALIDE')" class="bg-white rounded-2xl p-4 cursor-pointer shadow-sm hover:shadow-md transition">
-                        <div class="text-[10.5px] font-bold text-[#5f5b5d] uppercase">Validées</div>
-                        <div id="kpiValides" class="text-2xl font-black text-[#110f10] mt-1">0</div>
+                        <div class="text-[10.5px] font-bold text-[#64748b] uppercase">Validées</div>
+                        <div id="kpiValides" class="text-2xl font-black text-[#16a34a] mt-1">0</div>
                         <div class="text-[10.5px] text-[#5f5b5d] mt-0.5">Contrôle humain</div>
                     </div>
                 </div>
@@ -163,10 +163,10 @@
                     <div class="bg-white rounded-2xl border border-[#e5e7eb] p-4 space-y-2">
                         <div class="font-extrabold text-[#110f10]">Actions rapides (opération affichée)</div>
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                            <button type="button" onclick="quickAction('detail')" class="p-3 rounded-xl bg-[#faf8f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] font-bold text-center cursor-pointer"><i class="fa-solid fa-magnifying-glass block text-sm mb-1 text-[#1e293b]"></i>Consulter</button>
-                            <button type="button" onclick="quickAction('piece')" class="p-3 rounded-xl bg-[#faf8f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] font-bold text-center cursor-pointer"><i class="fa-solid fa-file-pdf block text-sm mb-1 text-[#1e293b]"></i>Voir pièce</button>
-                            <button type="button" onclick="quickAction('valider')" class="p-3 rounded-xl bg-[#1e293b] hover:bg-[#334155] text-white font-bold text-center cursor-pointer"><i class="fa-solid fa-check block text-sm mb-1"></i>Valider</button>
-                            <button type="button" onclick="quickAction('corriger')" class="p-3 rounded-xl bg-[#faf8f5] hover:bg-[#f3f0ec] border border-[#e5e7eb] text-[#1e293b] font-bold text-center cursor-pointer"><i class="fa-solid fa-rotate block text-sm mb-1"></i>Correction</button>
+                            <button type="button" onclick="quickAction('detail')" class="p-3 rounded-xl bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-center cursor-pointer"><i class="fa-solid fa-magnifying-glass block text-sm mb-1 text-[#0f172a]"></i>Consulter</button>
+                            <button type="button" onclick="quickAction('piece')" class="p-3 rounded-xl bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-center cursor-pointer"><i class="fa-solid fa-file-pdf block text-sm mb-1 text-[#0f172a]"></i>Voir pièce</button>
+                            <button type="button" onclick="quickAction('valider')" class="p-3 rounded-xl bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-center cursor-pointer"><i class="fa-solid fa-check block text-sm mb-1"></i>Valider</button>
+                            <button type="button" onclick="quickAction('corriger')" class="p-3 rounded-xl bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-center cursor-pointer"><i class="fa-solid fa-rotate block text-sm mb-1 text-[#0f172a]"></i>Correction</button>
                         </div>
                     </div>
                     <div class="bg-white rounded-2xl border border-[#e5e7eb] p-4 space-y-1.5">
@@ -415,8 +415,8 @@
             const alertBanner = it.alerte
                 ? `<div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#1e293b] font-bold flex items-center justify-between"><span><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Anomalie détectée : ${escHtml(it.alerte)}</span><button type="button" onclick="quickAction('corriger')" class="px-2.5 py-1 rounded-lg bg-[#1e293b] text-white text-[10.5px] font-bold cursor-pointer">Traiter</button></div>`
                 : '';
-            const debLines = (it.lignes_debit || []).map(l => `<div class="font-bold text-[#110f10]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#110f10] mt-0.5">${fmtF(l.montant)}</div>`).join('');
-            const credLines = (it.lignes_credit || []).map(l => `<div class="font-bold text-[#110f10]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#1e293b] mt-0.5">${fmtF(l.montant)}</div>`).join('');
+            const debLines = (it.lignes_debit || []).map(l => `<div class="font-bold text-[#4f46e5]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#dc2626] mt-0.5">${fmtF(l.montant)}</div>`).join('');
+            const credLines = (it.lignes_credit || []).map(l => `<div class="font-bold text-[#4f46e5]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#16a34a] mt-0.5">${fmtF(l.montant)}</div>`).join('');
             const pieceBox = it.piece_url
                 ? `<button type="button" onclick="quickAction('piece')" class="px-3 py-1.5 rounded-lg bg-white border border-[#e5e7eb] hover:bg-[#f3f0ec] font-bold text-[#1e293b] cursor-pointer"><i class="fa-solid fa-file-pdf mr-1"></i>Ouvrir la pièce</button>`
                 : `<span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] text-[#5f5b5d] font-bold">Pièce manquante</span>`;
@@ -579,21 +579,21 @@
             document.getElementById('btnPrevPage').disabled = _auditPage <= 1;
             document.getElementById('btnNextPage').disabled = _auditPage >= _auditTotalPages;
 
-            const REV_LBL = { 'VALIDE': ['Validée', 'bg-emerald-100 text-emerald-800'], 'MAUVAISE_IMPUTATION': ['Imputation', 'bg-rose-100 text-rose-800'], 'CORRECTION_DEMANDEE': ['Correction', 'bg-amber-100 text-amber-800'], 'CORRIGE': ['Corrigée', 'bg-sky-100 text-sky-800'] };
+            const REV_LBL = { 'VALIDE': ['Validée', 'bg-emerald-50 text-emerald-700 border border-emerald-200'], 'MAUVAISE_IMPUTATION': ['Imputation', 'bg-red-50 text-red-700 border border-red-200'], 'CORRECTION_DEMANDEE': ['Correction', 'bg-amber-50 text-amber-700 border border-amber-200'], 'CORRIGE': ['Corrigée', 'bg-indigo-50 text-indigo-700 border border-indigo-200'] };
             document.getElementById('auditTableBody').innerHTML = _items.map((it, i) => {
-                const stB = it.alerte ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">${escHtml(it.alerte)}</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">OK</span>`;
-                const pB = it.piece_url ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2 py-1 rounded-lg bg-[#1e293b] text-white font-bold text-[10px] cursor-pointer">Ouvrir</button>` : `<span class="text-[10px] text-amber-700 font-semibold">Manquante</span>`;
+                const stB = it.alerte ? `<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-bold text-[10px]">${escHtml(it.alerte)}</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">OK</span>`;
+                const pB = it.piece_url ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-[10px] cursor-pointer">Ouvrir</button>` : `<span class="text-[10px] text-[#d97706] font-semibold">Manquante</span>`;
                 const rv = REV_LBL[it.review_statut];
                 const rvB = rv ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${rv[1]}">${escHtml(rv[0])}</span>` : '';
-                return `<tr class="hover:bg-[#faf8f5]">
-                    <td class="p-2.5 whitespace-nowrap text-[#5f5b5d]">${escHtml(it.date_heure)}</td>
-                    <td class="p-2.5 font-bold">${escHtml(it.nom_entreprise)}</td>
-                    <td class="p-2.5"><div class="font-semibold">${escHtml(it.libelle)}</div><div class="text-[10px] text-[#5f5b5d]">${escHtml(it.journal)}</div></td>
-                    <td class="p-2.5 font-bold text-[#1e293b]">${escHtml(it.compte_syscohada || '—')} / ${escHtml((it.lignes_credit && it.lignes_credit[0]?.compte) || (it.lignes_debit && it.lignes_debit[0]?.compte) || '—')}</td>
-                    <td class="p-2.5 text-right font-black whitespace-nowrap">${fmtF(it.debit_fcfa || it.credit_fcfa)}</td>
+                return `<tr class="hover:bg-[#f8fafc]">
+                    <td class="p-2.5 whitespace-nowrap text-[#64748b]">${escHtml(it.date_heure)}</td>
+                    <td class="p-2.5 font-bold text-[#0f172a]">${escHtml(it.nom_entreprise)}</td>
+                    <td class="p-2.5"><div class="font-semibold text-[#0f172a]">${escHtml(it.libelle)}</div><div class="text-[10px] text-[#64748b]">${escHtml(it.journal)}</div></td>
+                    <td class="p-2.5 font-bold text-[#4f46e5]">${escHtml(it.compte_syscohada || '—')} / ${escHtml((it.lignes_credit && it.lignes_credit[0]?.compte) || (it.lignes_debit && it.lignes_debit[0]?.compte) || '—')}</td>
+                    <td class="p-2.5 text-right font-black whitespace-nowrap ${it.debit_fcfa ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${fmtF(it.debit_fcfa || it.credit_fcfa)}</td>
                     <td class="p-2.5 text-center">${pB}</td>
                     <td class="p-2.5">${stB}</td>
-                    <td class="p-2.5 text-right">${rvB} <button type="button" onclick="_idx=${i}; renderPlayer(); quickAction('detail');" class="px-2 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] font-bold text-[10px] cursor-pointer">Contrôler</button></td>
+                    <td class="p-2.5 text-right">${rvB} <button type="button" onclick="_idx=${i}; renderPlayer(); quickAction('detail');" class="px-2.5 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer">Contrôler</button></td>
                 </tr>`;
             }).join('') || '<tr><td colspan="8" class="p-6 text-center text-[#5f5b5d]">Aucune opération pour ce filtre.</td></tr>';
         }
