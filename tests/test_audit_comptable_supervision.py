@@ -221,6 +221,18 @@ class TestAuditComptableSupervision(unittest.TestCase):
             self.assertEqual(by_id2["tx-sup-001"]["review_statut"], "VALIDE")
             self.assertEqual(by_id2["tx-sup-003"]["review_statut"], "CORRECTION_DEMANDEE")
 
+            # Simulation redémarrage (table audit_supervision_reviews vidée) -> statut_validation sur transactions persiste
+            conn_rst = sqlite3.connect(self.tmp_db)
+            conn_rst.execute("DELETE FROM audit_supervision_reviews")
+            conn_rst.commit()
+            conn_rst.close()
+            m._AUDIT_FLUX_CACHE["ts"] = 0.0
+            r3 = self.client.get("/api/audit-comptable/flux?page=1&limit=50", headers=hdrs)
+            by_id3 = {it["id"]: it for it in r3.json()["items"]}
+            self.assertEqual(by_id3["tx-sup-001"]["review_statut"], "VALIDE")
+            self.assertEqual(by_id3["tx-sup-001"]["alerte"], "")
+            self.assertEqual(by_id3["tx-sup-003"]["review_statut"], "CORRECTION_DEMANDEE")
+
         conn = sqlite3.connect(self.tmp_db)
         aud_cnt = conn.execute("SELECT COUNT(*) FROM audit_journal_immuable WHERE action LIKE 'AUDIT_REVUE_%'").fetchone()[0]
         conn.close()

@@ -14727,7 +14727,8 @@ async def api_audit_comptable_flux(
                 alerte = "Montant élevé sans pièce"
             seen_dup.add(dup_key)
             rev = reviews_map.get(tid) or {}
-            rev_st = str(rev.get("statut") or "")
+            t_sv = str(t.get("statut_validation") or "").strip().upper()
+            rev_st = str(rev.get("statut") or "") or (t_sv if t_sv in ("VALIDE", "MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE") else "")
             if rev_st in ("VALIDE", "CORRIGE"):
                 alerte = ""
             if alerte:
@@ -14886,9 +14887,19 @@ async def api_audit_comptable_review(request: Request, payload: Dict[str, Any]):
                    updated_at = excluded.updated_at""",
             (tx_id, clean_p, statut, obs, cpt_sug, now_iso),
         )
+        conn.execute(
+            "UPDATE transactions SET statut_validation = ?, updated_at = ? WHERE id = ?",
+            (statut, now_iso, tx_id),
+        )
         conn.commit()
     finally:
         conn.close()
+    sp_rev = get_supabase()
+    if sp_rev:
+        _sync_supabase_record(
+            "audit_comptable.review",
+            lambda: sp_rev.table("transactions").update({"statut_validation": statut, "updated_at": now_iso}).eq("id", tx_id).execute(),
+        )
     if clean_p:
         _log_audit_immuable(
             clean_p,
