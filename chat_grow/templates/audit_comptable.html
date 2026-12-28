@@ -218,7 +218,10 @@
             <!-- SECTION ENTREPRISES -->
             <div id="sec-entreprises" class="sec-pane hidden space-y-4">
                 <section class="bg-white rounded-xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-5 space-y-3 text-xs">
-                    <h2 class="text-base font-bold text-[#0f172a]">Entreprises du portefeuille</h2>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 class="text-base font-bold text-[#0f172a]">Entreprises du portefeuille</h2>
+                        <input id="entPortfolioSearch" type="text" oninput="renderEntreprisesGrid()" placeholder="Rechercher une PME, NINEA, régime..." class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white font-medium min-w-[240px] focus:outline-none focus:border-[#4f46e5]">
+                    </div>
                     <div id="entreprisesFullGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
                 </section>
             </div>
@@ -497,6 +500,16 @@
             else body.innerHTML = `<iframe src="${_blobUrl}" class="w-full h-full rounded-xl bg-white border-0 p-4"></iframe>`;
             document.getElementById('auditDocModal').classList.remove('hidden');
         }
+        function renderEntreprisesGrid() {
+            const q = (document.getElementById('entPortfolioSearch')?.value || '').trim().toLowerCase();
+            const list = (window._allPortefeuille || []).filter(p => !q || `${p.nom_entreprise} ${p.ninea || ''} ${p.regime_fiscal || ''} ${p.phone || ''}`.toLowerCase().includes(q));
+            document.getElementById('entreprisesFullGrid').innerHTML = list.map(p => `
+                <div onclick="filtrerParEntreprise('${escHtml(p.phone)}')" class="p-4 rounded-xl bg-white border border-[#e2e8f0] hover:border-[#4f46e5] shadow-[0_1px_2px_rgba(15,23,42,0.04)] cursor-pointer space-y-1 transition">
+                    <div class="font-bold text-[#4f46e5]">${escHtml(p.nom_entreprise)}</div>
+                    <div class="text-[10.5px] text-[#64748b]">NINEA : ${escHtml(p.ninea || 'Non renseigné')} • ${escHtml(p.regime_fiscal)}</div>
+                    <div class="text-[11px] font-semibold text-[#0f172a]">${p.nb_ops} op. • <span class="${p.nb_alertes ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${p.nb_alertes} alerte(s)</span> • ${p.nb_sans_piece} sans pièce</div>
+                </div>`).join('') || '<div class="col-span-full text-center text-[#64748b] py-6">Aucune entreprise trouvée.</div>';
+        }
         function jumpToOpId(id) {
             const idx = _items.findIndex(x => x.id === id);
             if (idx >= 0) { _idx = idx; pausePlayer(); renderPlayer(); }
@@ -539,18 +552,14 @@
                 </button>`).join('') || '<div class="text-[#64748b] py-3 text-center">Aucune alerte prioritaire.</div>';
 
             const pf = d.portefeuille || [];
+            window._allPortefeuille = pf;
             document.getElementById('portefeuilleMiniList').innerHTML = pf.map(p => `
                 <button type="button" onclick="filtrerParEntreprise('${escHtml(p.phone)}')" class="w-full flex items-center justify-between py-2.5 px-1 hover:bg-[#f8fafc] cursor-pointer text-left">
                     <span class="font-medium text-[#4f46e5] truncate">${escHtml(p.nom_entreprise)}</span>
                     <span class="text-[10.5px] font-semibold text-[#0f172a] shrink-0">${p.nb_ops} op.</span>
                 </button>`).join('') || '<div class="text-[#64748b] py-2 text-center">Aucune PME.</div>';
 
-            document.getElementById('entreprisesFullGrid').innerHTML = pf.map(p => `
-                <div onclick="filtrerParEntreprise('${escHtml(p.phone)}')" class="p-3.5 rounded-2xl bg-[#faf8f5] border border-[#e5e7eb] hover:border-[#1e293b] cursor-pointer space-y-1">
-                    <div class="font-black text-[#110f10]">${escHtml(p.nom_entreprise)}</div>
-                    <div class="text-[10.5px] text-[#5f5b5d]">NINEA : ${escHtml(p.ninea || 'Non renseigné')} • ${escHtml(p.regime_fiscal)}</div>
-                    <div class="text-[11px] font-bold text-[#1e293b]">${p.nb_ops} op. • ${p.nb_alertes} alerte(s) • ${p.nb_sans_piece} sans pièce</div>
-                </div>`).join('');
+            renderEntreprisesGrid();
 
             const totOps = Math.max(1, Number(st.total_ops || 1));
             const mkBar = (lbl, val, cls) => `<div class="space-y-0.5"><div class="flex justify-between font-semibold"><span>${lbl}</span><span>${val}</span></div><div class="h-2 rounded-full bg-[#f3f0ec] overflow-hidden"><div class="h-full ${cls}" style="width:${Math.min(100, Math.round((val / totOps) * 100))}%"></div></div></div>`;
