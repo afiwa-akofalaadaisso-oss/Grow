@@ -616,11 +616,10 @@
                 </div>`).join('') || '<div class="col-span-full text-center text-[#64748b] py-6">Aucune entreprise trouvée.</div>';
         }
         function ouvrirDetailLigneAudit(idx) {
-            const it = _items[idx];
+            const it = (window._tableItems && window._tableItems[idx]) || _items[idx];
             if (!it) return;
-            _idx = idx;
-            pausePlayer();
-            renderPlayer();
+            const pIdx = _items.findIndex(x => x.id === it.id);
+            if (pIdx >= 0) { _idx = pIdx; pausePlayer(); renderPlayer(); }
             const debLines = (it.lignes_debit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#dc2626] mt-0.5">${fmtF(l.montant)}</div>`).join('');
             const credLines = (it.lignes_credit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#16a34a] mt-0.5">${fmtF(l.montant)}</div>`).join('');
             const alertBox = it.alerte ? `<div class="p-2.5 rounded-lg bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] font-semibold"><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>${escHtml(it.alerte)}</div>` : '';
@@ -765,8 +764,12 @@
             document.getElementById('hdrFluxBadge').textContent = `Flux actif • ${st.ops_per_min || 0} op/min`;
             document.getElementById('hdrBellCount').textContent = String(st.nb_alertes || 0);
 
-            _items = d.items || [];
-            renderPlayer();
+            const newItems = d.items || [];
+            window._tableItems = newItems;
+            if (!_items.length || _auditFiltre === 'ALL') {
+                _items = newItems;
+                renderPlayer();
+            }
 
             const prios = d.alertes_prioritaires || [];
             document.getElementById('prioCount').textContent = String(st.nb_alertes || prios.length);
@@ -812,7 +815,7 @@
             document.getElementById('btnNextPage').disabled = _auditPage >= _auditTotalPages;
 
             const REV_LBL = { 'VALIDE': ['Validée', 'bg-emerald-50 text-emerald-700 border border-emerald-200'], 'MAUVAISE_IMPUTATION': ['Imputation', 'bg-red-50 text-red-700 border border-red-200'], 'CORRECTION_DEMANDEE': ['Correction', 'bg-amber-50 text-amber-700 border border-amber-200'], 'CORRIGE': ['Corrigée', 'bg-indigo-50 text-indigo-700 border border-indigo-200'] };
-            document.getElementById('auditTableBody').innerHTML = _items.map((it, i) => {
+            document.getElementById('auditTableBody').innerHTML = (window._tableItems || []).map((it, i) => {
                 const stB = it.alerte ? `<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-bold text-[10px]">${escHtml(it.alerte)}</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">OK</span>`;
                 const pB = it.piece_url ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="event.stopPropagation(); ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10px] cursor-pointer">Ouvrir</button>` : `<span class="text-[10px] text-[#d97706] font-semibold">Manquante</span>`;
                 const rv = REV_LBL[it.review_statut];
