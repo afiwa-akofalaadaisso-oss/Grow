@@ -2174,7 +2174,9 @@ def _normaliser_url_piece(raw_url: str, sp: Any = None) -> str:
     if sp and ("/" in u):
         try:
             key_p = u[len("preuves/"):] if u.startswith("preuves/") else u
-            return sp.storage.from_("preuves").get_public_url(key_p)
+            res_s = sp.storage.from_("preuves").create_signed_url(key_p, 300)
+            if isinstance(res_s, dict):
+                return str(res_s.get("signedURL") or res_s.get("signedUrl") or "")
         except Exception:
             pass
     return u

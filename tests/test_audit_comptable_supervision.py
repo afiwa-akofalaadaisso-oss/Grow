@@ -414,6 +414,11 @@ class TestAuditComptableSupervision(unittest.TestCase):
         )
         self.assertIn("'=HYPERLINK(", csv_out)
 
+        # 10. Aucun appel actif à get_public_url( sur le bucket preuves
+        wf_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "chat_grow", "whatsapp_features.py")
+        with open(wf_path, "r", encoding="utf-8") as f:
+            self.assertNotIn("get_public_url(", f.read())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
