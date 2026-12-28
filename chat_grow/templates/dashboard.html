@@ -11971,6 +11971,7 @@
 
                 const defs = [
                     { key: 'ALL', label: 'Toutes' },
+                    { key: 'VALIDATION', label: 'Validation comptable' },
                     { key: 'STOCK', label: 'Stock' },
                     { key: 'DETTES', label: 'Dettes & Éch.' },
                     { key: 'FLASH', label: 'Points Flash' },
@@ -11978,6 +11979,9 @@
                     { key: 'RAPPEL', label: 'Rappels' },
                     { key: 'ACTUALISATION', label: 'Actualisation' }
                 ];
+                const vqList = Array.isArray(window._pmeValidationQuestions) ? window._pmeValidationQuestions : [];
+                const vqPending = vqList.filter(q => !q.reponse);
+                counts.VALIDATION = vqPending.length;
 
                 filtersEl.innerHTML = defs.map(d => {
                     const isAct = activeCat === d.key;
@@ -11992,7 +11996,7 @@
                 }).join('');
 
                 const filtered = activeCat === 'ALL' ? items : items.filter(it => it.category === activeCat);
-                if (!filtered.length) {
+                if (!filtered.length && !(activeCat === 'VALIDATION' && vqList.length) && !(activeCat === 'ALL' && vqPending.length)) {
                     bodyEl.innerHTML = `
                         <div class="py-12 text-center px-4">
                             <div class="w-12 h-12 rounded-2xl bg-[#110f10] text-white flex items-center justify-center mx-auto mb-3">
@@ -12006,6 +12010,7 @@
                 }
 
                 const catIcon = {
+                    VALIDATION: { ico: 'fa-solid fa-scale-balanced', color: 'text-white' },
                     STOCK: { ico: 'fa-solid fa-box-open', color: 'text-[#ea580c]' },
                     DETTES: { ico: 'fa-solid fa-calendar-days', color: 'text-white' },
                     FLASH: { ico: 'fa-solid fa-bolt', color: 'text-[#ea580c]' },
@@ -12021,6 +12026,29 @@
                 });
 
                 let html = '';
+                const showVq = (activeCat === 'VALIDATION') ? vqList : (activeCat === 'ALL' ? vqPending : []);
+                if (showVq.length) {
+                    html += `<div class="px-3.5 sm:px-1 pt-2 pb-1.5 text-xs font-bold text-[#110f10]">Questions du comptable (Oui / Non)</div>`;
+                    html += `<div class="space-y-2 mb-3">`;
+                    html += showVq.map(q => `
+                        <div class="p-3.5 rounded-2xl bg-white border border-[#e5e7eb] shadow-xs space-y-2">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <div class="text-xs font-black text-[#110f10]">${_escNotif(q.anomalie || 'Validation comptable')}</div>
+                                    <div class="text-xs text-[#374151] mt-0.5">${_escNotif(q.question)}</div>
+                                </div>
+                                ${q.reponse ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${q.reponse === 'OUI' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}">${_escNotif(q.reponse)}</span>` : ''}
+                            </div>
+                            ${!q.reponse ? `
+                                <div class="flex items-center gap-2 pt-1">
+                                    <button type="button" onclick="repondreQuestionComptablePme('${_escNotif(q.id)}', 'OUI')" class="flex-1 py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold cursor-pointer">✓ Oui</button>
+                                    <button type="button" onclick="repondreQuestionComptablePme('${_escNotif(q.id)}', 'NON')" class="flex-1 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-bold cursor-pointer">✕ Non</button>
+                                </div>
+                            ` : ''}
+                        </div>
+                    `).join('');
+                    html += `</div>`;
+                }
                 buckets.forEach((grpItems, grpName) => {
                     if (!grpItems.length) return;
                     html += `<div class="px-3.5 sm:px-1 pt-3 pb-1.5 text-xs font-bold text-[#6b7280]">${grpName}</div>`;
@@ -12059,10 +12087,29 @@
                 bodyEl.innerHTML = html;
             };
 
+            window.repondreQuestionComptablePme = async function (qid, rep) {
+                const ph = _getNotifPhone();
+                if (!ph || !qid) return;
+                try {
+                    const r = await fetch('/api/pme/validation-questions/repondre', {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: ph, question_id: qid, reponse: rep })
+                    });
+                    if (r.ok) { await chargerNotificationsPme(true, false); }
+                } catch (_) { }
+            };
+
             window.chargerNotificationsPme = async function (renderView, triggerToastForNew) {
                 const ph = _getNotifPhone();
                 if (!ph) return;
                 try {
+                    try {
+                        const rq = await fetch('/api/pme/validation-questions?phone=' + encodeURIComponent(ph) + '&_t=' + Date.now(), { cache: 'no-store' });
+                        if (rq.ok) {
+                            const dq = await rq.json();
+                            window._pmeValidationQuestions = Array.isArray(dq.items) ? dq.items : [];
+                        }
+                    } catch (_) { }
                     const resp = await fetch('/api/pme/notifications?phone=' + encodeURIComponent(ph) + '&_t=' + Date.now(), { cache: 'no-store' });
                     if (!resp.ok) return;
                     const data = await resp.json();

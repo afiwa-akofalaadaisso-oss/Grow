@@ -300,6 +300,24 @@
         </form>
     </div>
 
+    <!-- MODALE QUESTION PME (OUI / NON + PUSH) -->
+    <div id="auditQuestionModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <form onsubmit="envoyerQuestionPmeAudit(event)" class="bg-white rounded-xl border border-[#e2e8f0] shadow-xl w-full max-w-md p-5 space-y-3 text-xs">
+            <div class="flex items-center justify-between">
+                <h3 class="text-sm font-bold text-[#0f172a]">Envoyer une question (Oui / Non) à la PME</h3>
+                <button type="button" onclick="document.getElementById('auditQuestionModal').classList.add('hidden')" class="px-2.5 py-1 rounded-lg bg-[#f8fafc] font-semibold cursor-pointer">Fermer</button>
+            </div>
+            <input type="hidden" id="aqTxId"><input type="hidden" id="aqPhone"><input type="hidden" id="aqAnomalie"><input type="hidden" id="aqLibelle"><input type="hidden" id="aqMontant">
+            <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="prefillAq('Doublon')" class="px-2 py-1 rounded bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#0f172a] font-semibold cursor-pointer">Doublon ?</button>
+                <button type="button" onclick="prefillAq('Piece')" class="px-2 py-1 rounded bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#0f172a] font-semibold cursor-pointer">Facture disponible ?</button>
+                <button type="button" onclick="prefillAq('Perso')" class="px-2 py-1 rounded bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#0f172a] font-semibold cursor-pointer">Wave Perso ?</button>
+            </div>
+            <textarea id="aqText" rows="3" required placeholder="Ex: Nous voyons 2 opérations identiques de 150 000 F. S'agit-il bien de 2 opérations différentes ? (Oui / Non)" class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] focus:outline-none focus:bg-[#f1f5f9]"></textarea>
+            <button type="submit" class="w-full py-2.5 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white font-semibold cursor-pointer">Envoyer la notification Push à la PME</button>
+        </form>
+    </div>
+
     <script>
         let _auditPage = 1, _auditTotalPages = 1, _auditFiltre = 'ALL', _auditPhone = '', _searchTimer = null, _blobUrl = '';
         let _items = [], _idx = 0, _playing = false, _playTimer = null;
@@ -452,7 +470,10 @@
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="font-bold text-[#0f172a]">${escHtml(it.libelle)}</div>
-                    ${it.alerte ? `<button type="button" onclick="reglerAlerteAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-3 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-semibold cursor-pointer shrink-0">Régler</button>` : ''}
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="ouvrirQuestionPmeModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.alerte || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-2.5 py-1 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white text-[11px] font-semibold cursor-pointer">Question PME</button>
+                        ${it.alerte ? `<button type="button" onclick="reglerAlerteAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-3 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-semibold cursor-pointer">Régler</button>` : ''}
+                    </div>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-black uppercase text-[#5f5b5d] mb-1">Débit</div>${debLines}</div>
@@ -542,6 +563,41 @@
                     <div class="text-[10.5px] text-[#64748b]">NINEA : ${escHtml(p.ninea || 'Non renseigné')} • ${escHtml(p.regime_fiscal)}</div>
                     <div class="text-[11px] font-semibold text-[#0f172a]">${p.nb_ops} op. • <span class="${p.nb_alertes ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${p.nb_alertes} alerte(s)</span> • ${p.nb_sans_piece} sans pièce</div>
                 </div>`).join('') || '<div class="col-span-full text-center text-[#64748b] py-6">Aucune entreprise trouvée.</div>';
+        }
+        function ouvrirQuestionPmeModal(txId, phone, anomalie, libelle, montant) {
+            document.getElementById('aqTxId').value = txId || '';
+            document.getElementById('aqPhone').value = phone || '';
+            document.getElementById('aqAnomalie').value = anomalie || 'Validation comptable';
+            document.getElementById('aqLibelle').value = libelle || '';
+            document.getElementById('aqMontant').value = String(montant || 0);
+            const txt = anomalie
+                ? `${anomalie} (${libelle} — ${fmtF(montant)}). Confirmez-vous que cette opération est réelle et valide ?`
+                : `Opération ${libelle} (${fmtF(montant)}). Confirmez-vous cette opération ?`;
+            document.getElementById('aqText').value = txt;
+            document.getElementById('auditQuestionModal').classList.remove('hidden');
+        }
+        function prefillAq(kind) {
+            const lib = document.getElementById('aqLibelle').value || 'Opération';
+            const mnt = fmtF(document.getElementById('aqMontant').value || 0);
+            if (kind === 'Doublon') document.getElementById('aqText').value = `Nous voyons deux opérations identiques « ${lib} » de ${mnt}. S'agit-il bien de 2 opérations différentes ?`;
+            else if (kind === 'Piece') document.getElementById('aqText').value = `L'opération « ${lib} » (${mnt}) n'a pas de facture jointe. Avez-vous bien la pièce justificative ?`;
+            else document.getElementById('aqText').value = `Le paiement « ${lib} » (${mnt}) a été fait depuis un compte personnel. Est-ce une avance personnelle à vous rembourser ?`;
+        }
+        async function envoyerQuestionPmeAudit(ev) {
+            ev.preventDefault();
+            const r = await fetch('/api/audit-comptable/question-pme', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    tx_id: document.getElementById('aqTxId').value,
+                    phone: document.getElementById('aqPhone').value,
+                    anomalie: document.getElementById('aqAnomalie').value,
+                    libelle: document.getElementById('aqLibelle').value,
+                    montant_fcfa: Number(document.getElementById('aqMontant').value || 0),
+                    question: document.getElementById('aqText').value,
+                })
+            });
+            if (r.ok) { document.getElementById('auditQuestionModal').classList.add('hidden'); }
         }
         async function reglerAlerteAudit(txId, phone) {
             if (!txId) return;

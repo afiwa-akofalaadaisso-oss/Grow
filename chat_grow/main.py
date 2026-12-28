@@ -11770,6 +11770,58 @@ async def check_and_push_live_alerts_30m():
                     get_ob_fn=get_onboarding_state,
                     update_ob_fn=update_onboarding_state,
                 )
+                # Relance Push persistante tant que la PME n'a pas cliqué / lu les courriers fiscaux ou questions comptables
+                try:
+                    from chat_grow.database import get_sqlite_conn
+                    from chat_grow.notifications_push import envoyer_web_push_entreprise
+                    conn_rp = get_sqlite_conn()
+                    try:
+                        _ensure_courriers_table(conn_rp)
+                        _ensure_audit_pme_questions_table(conn_rp)
+                        unread_cr = conn_rp.execute(
+                            "SELECT id, titre, message FROM courriers_fiscaux_pme WHERE phone = ? AND direction = 'TO_PME' AND COALESCE(lu_pme, 0) = 0 ORDER BY created_at DESC LIMIT 3",
+                            (clean_p,),
+                        ).fetchall()
+                        for r_cr in unread_cr:
+                            await envoyer_web_push_entreprise(
+                                clean_p,
+                                {
+                                    "title": f"Rappel Courrier DGID • {str(r_cr['titre'] or '')[:70]}",
+                                    "body": str(r_cr["message"] or "Ouvrez votre courrier / dossier fiscal dans GROWTH.")[:180],
+                                    "icon": "/static/grow_icon_squircle_hd.png?v=12",
+                                    "badge": "/static/grow_icon_squircle.png?v=12",
+                                    "tag": f"courrier-unread-{r_cr['id']}",
+                                    "category": "ACTUALISATION",
+                                    "action": {"view": "courriers", "courrier_id": r_cr["id"], "label": "Ouvrir Courriers"},
+                                    "url": f"/?phone={clean_p}&view=notifications",
+                                },
+                                get_onboarding_state,
+                                update_onboarding_state,
+                            )
+                        unread_q = conn_rp.execute(
+                            "SELECT id, question, montant_fcfa FROM audit_pme_questions WHERE phone = ? AND COALESCE(lu_pme, 0) = 0 AND COALESCE(reponse, '') = '' ORDER BY created_at DESC LIMIT 3",
+                            (clean_p,),
+                        ).fetchall()
+                        for r_q in unread_q:
+                            await envoyer_web_push_entreprise(
+                                clean_p,
+                                {
+                                    "title": "Validation comptable requise (Oui / Non)",
+                                    "body": str(r_q["question"] or "Merci de confirmer une opération auprès de votre comptable.")[:180],
+                                    "icon": "/static/grow_icon_squircle_hd.png?v=12",
+                                    "badge": "/static/grow_icon_squircle.png?v=12",
+                                    "tag": f"audit-q-unread-{r_q['id']}",
+                                    "category": "VALIDATION",
+                                    "action": {"view": "notifications", "cat": "VALIDATION", "question_id": r_q["id"], "label": "Répondre Oui / Non"},
+                                    "url": f"/?phone={clean_p}&view=notifications",
+                                },
+                                get_onboarding_state,
+                                update_onboarding_state,
+                            )
+                    finally:
+                        conn_rp.close()
+                except Exception:
+                    pass
     except Exception as e_30m:
         print(f"[PUSH LIVE 30M INFO] {e_30m}")
 
@@ -14072,7 +14124,7 @@ async def api_admin_courriers_send(
                 "severity": "INFO",
                 "title": f"Nouveau courrier fiscal • {titre.strip()[:80]}",
                 "body": message.strip()[:180] or "Votre dossier / courrier fiscal est disponible dans Paramètres > Courriers & Dossiers.",
-                "action": {"view": "courriers", "label": "Ouvrir Courriers"},
+                "action": {"view": "courriers", "courrier_id": cid, "label": "Ouvrir Courriers"},
             },
             get_onboarding_state,
             update_onboarding_state,
@@ -14760,6 +14812,149 @@ async def api_audit_comptable_review(request: Request, payload: Dict[str, Any]):
         )
     _AUDIT_FLUX_CACHE["ts"] = 0.0
     return {"status": "ok", "tx_id": tx_id, "statut": statut, "compte_suggere": cpt_sug, "observation": obs, "updated_at": now_iso}
+
+
+def _ensure_audit_pme_questions_table(conn) -> None:
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS audit_pme_questions (
+            id TEXT PRIMARY KEY,
+            tx_id TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL,
+            question TEXT NOT NULL,
+            anomalie TEXT NOT NULL DEFAULT '',
+            montant_fcfa INTEGER NOT NULL DEFAULT 0,
+            libelle TEXT NOT NULL DEFAULT '',
+            reponse TEXT NOT NULL DEFAULT '',
+            lu_pme INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            answered_at TEXT NOT NULL DEFAULT ''
+        )"""
+    )
+    conn.commit()
+
+
+@app.post("/api/audit-comptable/question-pme")
+async def api_audit_comptable_question_pme(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
+    tx_id = str(payload.get("tx_id") or "").strip()
+    question = str(payload.get("question") or "").strip()[:500]
+    anomalie = str(payload.get("anomalie") or "").strip()[:120]
+    libelle = str(payload.get("libelle") or "").strip()[:160]
+    mnt = int(round(float(payload.get("montant_fcfa") or 0)))
+    if not clean_p or not question:
+        raise HTTPException(status_code=400, detail="phone et question requis.")
+    qid = f"aq_{uuid.uuid4().hex[:10]}"
+    now_iso = datetime.utcnow().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_audit_pme_questions_table(conn)
+        conn.execute(
+            """INSERT INTO audit_pme_questions
+            (id, tx_id, phone, question, anomalie, montant_fcfa, libelle, reponse, lu_pme, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, ?)""",
+            (qid, tx_id, clean_p, question, anomalie, mnt, libelle, now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        from chat_grow.notifications_push import enregistrer_et_pousser_notification
+        await enregistrer_et_pousser_notification(
+            clean_p,
+            {
+                "category": "VALIDATION",
+                "severity": "WARNING",
+                "title": "Validation comptable (Oui / Non)",
+                "body": question[:200],
+                "action": {"view": "notifications", "cat": "VALIDATION", "question_id": qid, "tx_id": tx_id, "label": "Répondre Oui / Non"},
+            },
+            get_onboarding_state,
+            update_onboarding_state,
+        )
+    except Exception:
+        pass
+    return {"status": "ok", "id": qid, "tx_id": tx_id, "phone": clean_p, "question": question, "created_at": now_iso}
+
+
+@app.get("/api/audit-comptable/questions")
+async def api_audit_comptable_questions(request: Request, phone: str = ""):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    clean_p = re.sub(r"\D", "", str(phone or ""))
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_audit_pme_questions_table(conn)
+        if clean_p:
+            rows = conn.execute("SELECT * FROM audit_pme_questions WHERE phone = ? ORDER BY created_at DESC LIMIT 100", (clean_p,)).fetchall()
+        else:
+            rows = conn.execute("SELECT * FROM audit_pme_questions ORDER BY created_at DESC LIMIT 200").fetchall()
+        return {"status": "ok", "items": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.get("/api/pme/validation-questions")
+async def api_pme_validation_questions(request: Request, phone: str = ""):
+    clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)
+    if not clean_p:
+        return {"status": "ok", "items": []}
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_audit_pme_questions_table(conn)
+        rows = conn.execute("SELECT * FROM audit_pme_questions WHERE phone = ? ORDER BY created_at DESC LIMIT 50", (clean_p,)).fetchall()
+        return {"status": "ok", "items": [dict(r) for r in rows]}
+    finally:
+        conn.close()
+
+
+@app.post("/api/pme/validation-questions/repondre")
+async def api_pme_validation_questions_repondre(request: Request, payload: Dict[str, Any]):
+    clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(str(payload.get("phone") or ""))
+    qid = str(payload.get("question_id") or "").strip()
+    rep = str(payload.get("reponse") or "").upper().strip()
+    if not clean_p or not qid or rep not in ("OUI", "NON"):
+        raise HTTPException(status_code=400, detail="Paramètres invalides (OUI ou NON requis).")
+    now_iso = datetime.utcnow().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    tx_id = ""
+    try:
+        _ensure_audit_pme_questions_table(conn)
+        row = conn.execute("SELECT * FROM audit_pme_questions WHERE id = ? AND phone = ?", (qid, clean_p)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Question introuvable.")
+        tx_id = str(row["tx_id"] or "")
+        conn.execute(
+            "UPDATE audit_pme_questions SET reponse = ?, lu_pme = 1, answered_at = ? WHERE id = ? AND phone = ?",
+            (rep, now_iso, qid, clean_p),
+        )
+        if tx_id:
+            new_st = "CORRIGE" if rep == "OUI" else "CORRECTION_DEMANDEE"
+            obs_txt = f"Réponse PME ({rep}) à la question : {str(row['question'] or '')[:120]}"
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS audit_supervision_reviews (
+                    tx_id TEXT PRIMARY KEY, phone TEXT NOT NULL DEFAULT '',
+                    statut TEXT NOT NULL DEFAULT 'VALIDE', observation TEXT NOT NULL DEFAULT '',
+                    compte_suggere TEXT NOT NULL DEFAULT '', auteur TEXT NOT NULL DEFAULT 'SUPERVISION_COMPTABLE',
+                    updated_at TEXT NOT NULL
+                )"""
+            )
+            conn.execute(
+                """INSERT INTO audit_supervision_reviews (tx_id, phone, statut, observation, compte_suggere, auteur, updated_at)
+                   VALUES (?, ?, ?, ?, '', 'PME_VALIDATION', ?)
+                   ON CONFLICT(tx_id) DO UPDATE SET statut = excluded.statut, observation = excluded.observation, updated_at = excluded.updated_at""",
+                (tx_id, clean_p, new_st, obs_txt, now_iso),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "id": qid, "tx_id": tx_id, "reponse": rep}
 
 
 @app.get("/api/audit-comptable/piece")
