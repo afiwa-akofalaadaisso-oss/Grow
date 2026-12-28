@@ -65,17 +65,24 @@
     <!-- CONTENU PRINCIPAL -->
     <div id="auditMainBox" class="hidden flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <!-- EN-TÊTE -->
-        <header class="bg-white border-b border-[#e5e7eb] px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h1 class="text-base font-black text-[#110f10]">Supervision Comptable</h1>
-                <p class="text-[11px] text-[#5f5b5d]">Flux automatique multi-entreprises • Débit / Crédit &amp; Pièces justificatives</p>
+        <header class="bg-white border-b border-[#e2e8f0] px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-4 flex-wrap">
+                <div>
+                    <h1 class="text-base font-bold text-[#0f172a]">Supervision Comptable</h1>
+                    <p class="text-[11px] text-[#64748b]">Flux automatique multi-entreprises • Débit / Crédit &amp; Pièces justificatives</p>
+                </div>
+                <div class="relative flex items-center">
+                    <i class="fa-solid fa-magnifying-glass text-[#64748b] text-[11px] absolute left-3 pointer-events-none"></i>
+                    <input id="hdrSearchInput" type="text" oninput="syncHdrSearch(this.value)" placeholder="Rechercher..." class="pl-8 pr-14 py-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] text-xs text-[#0f172a] w-56 sm:w-64 focus:outline-none focus:border-[#4f46e5] focus:bg-white">
+                    <span class="absolute right-2 px-1.5 py-0.5 rounded border border-[#e2e8f0] bg-white text-[10px] text-[#64748b] font-semibold pointer-events-none">Ctrl K</span>
+                </div>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
-                <span id="hdrFluxBadge" class="px-3 py-1.5 rounded-full bg-[#faf8f5] border border-[#e5e7eb] text-[#1e293b] font-bold">Flux actif • 0 op/min</span>
-                <span id="hdrClock" class="px-3 py-1.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#5f5b5d] font-semibold">--</span>
-                <button type="button" onclick="setAuditFiltre('ALERTES'); showAuditSection('supervision');" class="relative px-3 py-1.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#1e293b] font-bold cursor-pointer">
+                <span id="hdrFluxBadge" class="px-3 py-1.5 rounded-full bg-[#f8fafc] border border-[#e2e8f0] text-[#0f172a] font-semibold">Flux actif • 0 op/min</span>
+                <span id="hdrClock" class="px-3 py-1.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-[#64748b] font-medium">--</span>
+                <button type="button" onclick="setAuditFiltre('ALERTES'); showAuditSection('supervision');" class="relative px-3 py-1.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-[#0f172a] font-semibold cursor-pointer">
                     <i class="fa-regular fa-bell"></i>
-                    <span id="hdrBellCount" class="ml-1 px-1.5 py-0.5 rounded-full bg-[#1e293b] text-white text-[10px] font-black">0</span>
+                    <span id="hdrBellCount" class="ml-1 px-1.5 py-0.5 rounded-full bg-[#4f46e5] text-white text-[10px] font-bold">0</span>
                 </button>
             </div>
         </header>
@@ -149,6 +156,7 @@
                                 <div class="font-bold text-sm text-[#0f172a]">Portefeuille en temps réel</div>
                                 <button type="button" onclick="filtrerParEntreprise('')" class="text-[11px] font-semibold text-[#4f46e5] hover:underline cursor-pointer">Toutes</button>
                             </div>
+                            <input id="portefeuilleMiniSearch" type="text" oninput="renderPortefeuilleMini()" placeholder="Rechercher une entreprise..." class="w-full px-2.5 py-1.5 rounded-lg border border-[#e2e8f0] bg-[#f8fafc] text-[11px] text-[#0f172a] focus:outline-none focus:border-[#4f46e5] focus:bg-white">
                             <div id="portefeuilleMiniList" class="divide-y divide-[#f1f5f9] max-h-44 overflow-y-auto"></div>
                         </div>
                     </div>
@@ -500,6 +508,27 @@
             else body.innerHTML = `<iframe src="${_blobUrl}" class="w-full h-full rounded-xl bg-white border-0 p-4"></iframe>`;
             document.getElementById('auditDocModal').classList.remove('hidden');
         }
+        function syncHdrSearch(val) {
+            const inp = document.getElementById('auditSearchInput');
+            if (inp) inp.value = val;
+            debouncedAuditSearch();
+        }
+        document.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
+                e.preventDefault();
+                const h = document.getElementById('hdrSearchInput');
+                if (h) { h.focus(); h.select(); }
+            }
+        });
+        function renderPortefeuilleMini() {
+            const q = (document.getElementById('portefeuilleMiniSearch')?.value || '').trim().toLowerCase();
+            const list = (window._allPortefeuille || []).filter(p => !q || `${p.nom_entreprise} ${p.phone || ''}`.toLowerCase().includes(q));
+            document.getElementById('portefeuilleMiniList').innerHTML = list.map(p => `
+                <button type="button" onclick="filtrerParEntreprise('${escHtml(p.phone)}')" class="w-full flex items-center justify-between py-2.5 px-1 hover:bg-[#f8fafc] cursor-pointer text-left">
+                    <span class="font-medium text-[#4f46e5] truncate">${escHtml(p.nom_entreprise)}</span>
+                    <span class="text-[10.5px] font-semibold text-[#0f172a] shrink-0">${p.nb_ops} op.</span>
+                </button>`).join('') || '<div class="text-[#64748b] py-2 text-center">Aucune PME.</div>';
+        }
         function renderEntreprisesGrid() {
             const q = (document.getElementById('entPortfolioSearch')?.value || '').trim().toLowerCase();
             const list = (window._allPortefeuille || []).filter(p => !q || `${p.nom_entreprise} ${p.ninea || ''} ${p.regime_fiscal || ''} ${p.phone || ''}`.toLowerCase().includes(q));
@@ -553,12 +582,7 @@
 
             const pf = d.portefeuille || [];
             window._allPortefeuille = pf;
-            document.getElementById('portefeuilleMiniList').innerHTML = pf.map(p => `
-                <button type="button" onclick="filtrerParEntreprise('${escHtml(p.phone)}')" class="w-full flex items-center justify-between py-2.5 px-1 hover:bg-[#f8fafc] cursor-pointer text-left">
-                    <span class="font-medium text-[#4f46e5] truncate">${escHtml(p.nom_entreprise)}</span>
-                    <span class="text-[10.5px] font-semibold text-[#0f172a] shrink-0">${p.nb_ops} op.</span>
-                </button>`).join('') || '<div class="text-[#64748b] py-2 text-center">Aucune PME.</div>';
-
+            renderPortefeuilleMini();
             renderEntreprisesGrid();
 
             const totOps = Math.max(1, Number(st.total_ops || 1));
