@@ -252,11 +252,16 @@ def generer_fec_csv(pme: dict, txs: List[dict], preuves_by_tx: Dict[str, dict]) 
         piece_ref = f"PJ-{idx:05d}" if pr.get("url_fichier") else f"DEC-{idx:05d}"
 
         # Ligne 1 (Compte métier) + Ligne 2 (Contrepartie trésorerie) => Partie double équilibrée
+        def _safe_csv(v):
+            if isinstance(v, str) and (v.startswith(("\t", "\r", "\n")) or v.lstrip().startswith(("=", "+", "-", "@"))):
+                return "'" + v
+            return v
+
         if flux == "ENTREE":
-            writer.writerow([j_code, j_lib, ec_num, d_fec, cpt_treso, lib_treso, piece_ref, d_fec, lib, mnt, 0, canal, statut, sha])
-            writer.writerow([j_code, j_lib, ec_num, d_fec, cpt, f"Compte SYSCOHADA {cpt}", piece_ref, d_fec, lib, 0, mnt, canal, statut, sha])
+            writer.writerow([_safe_csv(x) for x in (j_code, j_lib, ec_num, d_fec, cpt_treso, lib_treso, piece_ref, d_fec, lib, mnt, 0, canal, statut, sha)])
+            writer.writerow([_safe_csv(x) for x in (j_code, j_lib, ec_num, d_fec, cpt, f"Compte SYSCOHADA {cpt}", piece_ref, d_fec, lib, 0, mnt, canal, statut, sha)])
         else:
-            writer.writerow([j_code, j_lib, ec_num, d_fec, cpt, f"Compte SYSCOHADA {cpt}", piece_ref, d_fec, lib, mnt, 0, canal, statut, sha])
-            writer.writerow([j_code, j_lib, ec_num, d_fec, cpt_treso, lib_treso, piece_ref, d_fec, lib, 0, mnt, canal, statut, sha])
+            writer.writerow([_safe_csv(x) for x in (j_code, j_lib, ec_num, d_fec, cpt, f"Compte SYSCOHADA {cpt}", piece_ref, d_fec, lib, mnt, 0, canal, statut, sha)])
+            writer.writerow([_safe_csv(x) for x in (j_code, j_lib, ec_num, d_fec, cpt_treso, lib_treso, piece_ref, d_fec, lib, 0, mnt, canal, statut, sha)])
 
     return buf.getvalue()

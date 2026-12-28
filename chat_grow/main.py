@@ -11895,15 +11895,31 @@ async def api_pme_push_toggle(request: Request):
     return {"ok": True, "enabled": enabled, "push_enabled": enabled}
 
 
+def _validate_webpush_endpoint(endpoint_url: str) -> str:
+    """Valide un endpoint WebPush contre les attaques SSRF (HTTPS strict + domaines push officiels)."""
+    from urllib.parse import urlsplit
+    raw = str(endpoint_url or "").strip()
+    u = urlsplit(raw)
+    host = (u.hostname or "").lower()
+    allowed = (
+        host in {"fcm.googleapis.com", "updates.push.services.mozilla.com"}
+        or host.endswith((".push.apple.com", ".notify.windows.com", ".push.services.mozilla.com"))
+    )
+    if u.scheme != "https" or u.port not in (None, 443) or u.username or u.password or not allowed:
+        raise HTTPException(status_code=400, detail="Endpoint WebPush non autorisé.")
+    return raw
+
+
 @app.post("/api/pme/push/subscribe")
 async def api_pme_push_subscribe(request: Request):
     body = await request.json()
-    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    clean_p = getattr(request.state, "pme_phone", None) or re.sub(r"\D", "", str(body.get("phone") or ""))
     if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
         clean_p = "221" + clean_p
     sub = body.get("subscription") or {}
     if not clean_p or not isinstance(sub, dict) or not sub.get("endpoint"):
         return JSONResponse({"ok": False, "error": "Paramètres phone et subscription requis."}, status_code=400)
+    _validate_webpush_endpoint(str(sub.get("endpoint") or ""))
     ua = request.headers.get("user-agent", "")
     nb = await asyncio.to_thread(enregistrer_abonnement_push, clean_p, sub, ua, get_onboarding_state, update_onboarding_state)
     return {"ok": True, "subscriptions_count": nb}
@@ -11912,7 +11928,7 @@ async def api_pme_push_subscribe(request: Request):
 @app.post("/api/pme/push/unsubscribe")
 async def api_pme_push_unsubscribe(request: Request):
     body = await request.json()
-    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    clean_p = getattr(request.state, "pme_phone", None) or re.sub(r"\D", "", str(body.get("phone") or ""))
     if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
         clean_p = "221" + clean_p
     endpoint = str(body.get("endpoint") or "").strip()

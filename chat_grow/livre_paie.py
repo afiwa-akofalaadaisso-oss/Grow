@@ -764,7 +764,12 @@ def generer_csv_etat_social_ipres_css(
     buf = io.StringIO()
     buf.write("\ufeff")
     w = csv.writer(buf, delimiter=";", lineterminator="\n")
-    w.writerow(["Entreprise", etat["nom_entreprise"], "NINEA", etat["ninea"], "Mois", etat["mois"]])
+    def _safe_csv(v):
+        if isinstance(v, str) and (v.startswith(("\t", "\r", "\n")) or v.lstrip().startswith(("=", "+", "-", "@"))):
+            return "'" + v
+        return v
+
+    w.writerow([_safe_csv(x) for x in ("Entreprise", etat["nom_entreprise"], "NINEA", etat["ninea"], "Mois", etat["mois"])])
     w.writerow([])
     w.writerow([
         "Salarie",
@@ -783,7 +788,7 @@ def generer_csv_etat_social_ipres_css(
         "Total_Cotisations_DUS_FCFA",
     ])
     for ln in etat["lignes"]:
-        w.writerow([
+        w.writerow([_safe_csv(x) for x in (
             ln["nom"],
             ln["poste"],
             ln["salaire_brut"],
@@ -798,7 +803,7 @@ def generer_csv_etat_social_ipres_css(
             ln["css_at"],
             ln["css_total"],
             ln["total_cotisations"],
-        ])
+        )])
     tot = etat["totaux"]
     w.writerow([
         "TOTAL",

@@ -399,6 +399,21 @@ class TestAuditComptableSupervision(unittest.TestCase):
             )
             self.assertEqual(r_cross_del.status_code, 403)
 
+        # 9. Anti-SSRF WebPush & Anti-CSV Formula Injection (Round 2 Claude)
+        r_ssrf = pme_client.post(
+            "/api/pme/push/subscribe",
+            json={"phone": "221770001101", "subscription": {"endpoint": "http://169.254.169.254/latest/meta-data/"}},
+            headers={"Origin": "http://testserver"},
+        )
+        self.assertEqual(r_ssrf.status_code, 400)
+        from chat_grow.audit_temporaire import generer_fec_csv
+        csv_out = generer_fec_csv(
+            {"nom_entreprise": "PME Test"},
+            [{"id": "1", "date_operation": "2026-12-28", "type_flux": "ENTREE", "montant_fcfa": 1000, "libelle": "=HYPERLINK(\"https://evil.test\",\"Click\")"}],
+            {},
+        )
+        self.assertIn("'=HYPERLINK(", csv_out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
