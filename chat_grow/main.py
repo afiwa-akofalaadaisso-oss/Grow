@@ -14520,6 +14520,20 @@ async def api_audit_comptable_flux(
         ops_last_60s = 0
         now_dt = datetime.now()
         portefeuille_map: Dict[str, Dict[str, Any]] = {}
+        for _e in all_ents:
+            _eph = _normalize_pme_phone_digits(_e.get("telephone_whatsapp") or "")
+            _enom = str(_e.get("nom_entreprise") or _eph or "PME")
+            _ekey = _eph or _enom
+            if _ekey and _ekey not in portefeuille_map:
+                portefeuille_map[_ekey] = {
+                    "phone": _eph,
+                    "nom_entreprise": _enom,
+                    "ninea": str(_e.get("ninea") or ""),
+                    "regime_fiscal": str(_e.get("regime_fiscal") or "CGU"),
+                    "nb_ops": 0,
+                    "nb_alertes": 0,
+                    "nb_sans_piece": 0,
+                }
         alertes_prio: List[Dict[str, Any]] = []
 
         for t in txs:
