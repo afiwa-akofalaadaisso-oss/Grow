@@ -10,8 +10,8 @@
         body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #18181b; }
         * { scrollbar-width: none; -ms-overflow-style: none; }
         *::-webkit-scrollbar { display: none; width: 0; height: 0; }
-        .espresso-side { background: #1e293b; }
-        input[type="checkbox"] { accent-color: #4f46e5; cursor: pointer; }
+        .espresso-side { background: #0f0f10; }
+        input[type="checkbox"] { accent-color: #ca8a04; cursor: pointer; }
         .nav-item.active { background: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 700; }
         @media print { .no-print { display: none !important; } body { background: #fff; } }
     </style>
@@ -30,7 +30,7 @@
             <button type="button" onclick="showTab('dashboard')" data-tab="dashboard" class="nav-item active w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Tableau de bord</button>
             <button type="button" onclick="showTab('collecte')" data-tab="collecte" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Collecte &amp; Courrier</button>
             <button type="button" onclick="showTab('dossiers')" data-tab="dossiers" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Dossiers DGID</button>
-            <button type="button" onclick="showTab('controles')" data-tab="controles" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2"><span>Contrôles &amp; Seuils</span><span id="navSeuilAlertCount" class="hidden px-1.5 py-0.5 rounded-full bg-white text-[#1e293b] text-[10px] font-bold">0</span></button>
+            <button type="button" onclick="showTab('controles')" data-tab="controles" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2"><span>Contrôles &amp; Seuils</span><span id="navSeuilAlertCount" class="hidden px-1.5 py-0.5 rounded-full bg-white text-[#0f0f10] text-[10px] font-bold">0</span></button>
             <button type="button" onclick="showTab('traitement')" data-tab="traitement" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Traitement &amp; Moteur</button>
             <button type="button" onclick="showTab('pieces')" data-tab="pieces" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2"><span>Archive pièces</span><span id="navPiecesCount" class="px-1.5 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-bold">0</span></button>
             <button type="button" onclick="showTab('historique')" data-tab="historique" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer">Historique &amp; Lois</button>
@@ -59,7 +59,7 @@
                     </button>
                     <div id="menuEntDropdown" class="hidden absolute right-0 mt-1.5 w-72 bg-white rounded-xl border border-[#e5e7eb] shadow-lg z-50 p-1.5 space-y-1">
                         <input id="searchEntDropdown" type="text" oninput="renderEntDropdownItems()" placeholder="Rechercher une PME..."
-                            class="w-full px-2.5 py-1.5 rounded-lg bg-[#f8fafc] border border-[#e5e7eb] text-xs text-[#18181b] focus:outline-none focus:border-[#1e293b]">
+                            class="w-full px-2.5 py-1.5 rounded-lg bg-[#f8fafc] border border-[#e5e7eb] text-xs text-[#18181b] focus:outline-none focus:border-[#0f0f10]">
                         <div id="listEntDropdown" class="max-h-60 overflow-y-auto space-y-0.5 text-xs"></div>
                     </div>
                 </div>
@@ -75,14 +75,14 @@
                         <span class="text-[10px] text-[#5f5b5d]">&#9662;</span>
                     </button>
                     <div id="menuAnneeDropdown" class="hidden absolute right-0 mt-1.5 w-40 bg-white rounded-xl border border-[#e5e7eb] shadow-lg z-50 p-1.5 space-y-0.5 text-xs">
-                        <button type="button" onclick="selectAnneeDropdown('2026')" data-yr="2026" class="yr-opt w-full text-left px-3 py-1.5 rounded-lg bg-[#4f46e5] text-white font-semibold cursor-pointer">Exercice 2026</button>
+                        <button type="button" onclick="selectAnneeDropdown('2026')" data-yr="2026" class="yr-opt w-full text-left px-3 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-semibold cursor-pointer">Exercice 2026</button>
                         <button type="button" onclick="selectAnneeDropdown('2025')" data-yr="2025" class="yr-opt w-full text-left px-3 py-1.5 rounded-lg text-[#18181b] hover:bg-[#f8fafc] font-medium cursor-pointer">Exercice 2025</button>
                         <button type="button" onclick="selectAnneeDropdown('2024')" data-yr="2024" class="yr-opt w-full text-left px-3 py-1.5 rounded-lg text-[#18181b] hover:bg-[#f8fafc] font-medium cursor-pointer">Exercice 2024</button>
                     </div>
                 </div>
-                <button type="button" id="btnNotifBell" onclick="ouvrirCourriersDepuisCloche()" title="Messages reçus des PME" class="relative px-3 py-2 rounded-xl bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#1e293b] text-xs font-bold cursor-pointer transition flex items-center gap-1.5">
+                <button type="button" id="btnNotifBell" onclick="ouvrirCourriersDepuisCloche()" title="Messages reçus des PME" class="relative px-3 py-2 rounded-xl bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#0f0f10] text-xs font-bold cursor-pointer transition flex items-center gap-1.5">
                     <i class="fa-regular fa-bell text-sm"></i>
-                    <span id="notifBellCount" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-[#4f46e5] text-white text-[10px] font-black inline-flex items-center justify-center">0</span>
+                    <span id="notifBellCount" class="hidden min-w-[18px] h-[18px] px-1 rounded-full bg-[#eab308] text-[#0f0f10] text-[10px] font-black inline-flex items-center justify-center">0</span>
                 </button>
             </div>
         </header>
@@ -106,7 +106,7 @@
                     <section class="bg-white rounded-xl border border-[#e5e7eb] p-4 flex flex-col justify-between gap-2">
                         <div class="flex items-center justify-between border-b border-[#f1f5f9] pb-2">
                             <span class="text-xs font-semibold text-[#5f5b5d]">Entreprise</span>
-                            <span id="dashValBadge" class="text-[11px] font-semibold text-[#1e293b]">PROPOSÉ</span>
+                            <span id="dashValBadge" class="text-[11px] font-semibold text-[#0f0f10]">PROPOSÉ</span>
                         </div>
                         <div class="text-xs space-y-1.5 pt-1">
                             <div class="text-sm font-bold text-[#18181b]" id="dashEntNom">Sélectionnez une PME</div>
@@ -147,7 +147,7 @@
                             <button type="button" onclick="showTab('validation')" class="w-full py-2 rounded-lg bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#18181b] text-xs font-semibold cursor-pointer">
                                 Valider ce dossier
                             </button>
-                            <button type="button" onclick="showTab('dossiers')" class="w-full py-2.5 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white text-xs font-semibold cursor-pointer">
+                            <button type="button" onclick="showTab('dossiers')" class="w-full py-2.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-xs font-semibold cursor-pointer">
                                 Dossiers DGID &amp; Envoi PME
                             </button>
                         </div>
@@ -159,8 +159,8 @@
                         <span class="font-semibold text-[#18181b]">Portails DGID :</span> dépôt et paiement sous responsabilité du contribuable
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <a href="https://sentax.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#f8fafc] border border-[#e5e7eb] font-semibold text-[#18181b] hover:border-[#1e293b]">SENTAX &nearr;</a>
-                        <a href="https://sen-etafi.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#f8fafc] border border-[#e5e7eb] font-semibold text-[#18181b] hover:border-[#1e293b]">SEN-ETAFI &nearr;</a>
+                        <a href="https://sentax.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#f8fafc] border border-[#e5e7eb] font-semibold text-[#18181b] hover:border-[#0f0f10]">SENTAX &nearr;</a>
+                        <a href="https://sen-etafi.dgid.sn/" target="_blank" rel="noopener" class="px-3 py-1 rounded-lg bg-[#f8fafc] border border-[#e5e7eb] font-semibold text-[#18181b] hover:border-[#0f0f10]">SEN-ETAFI &nearr;</a>
                         <span id="dashConformiteBadge" class="text-[#5f5b5d] font-medium pl-1">Traçabilité active</span>
                     </div>
                 </section>
@@ -174,7 +174,7 @@
                             <span class="text-[10.5px] font-bold uppercase text-[#5f5b5d]">Module 01 • Identification fiscale (CGU vs SMT séparés)</span>
                             <h2 class="text-lg font-black">Fiche Entreprise &amp; Paramètres DGID</h2>
                         </div>
-                        <button type="button" onclick="sauverMetaFiscale()" class="px-4 py-2 rounded-xl bg-[#4f46e5] hover:bg-[#4338ca] text-white text-xs font-semibold cursor-pointer">
+                        <button type="button" onclick="sauverMetaFiscale()" class="px-4 py-2 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-xs font-semibold cursor-pointer">
                             Enregistrer fiche fiscale
                         </button>
                     </div>
@@ -209,14 +209,14 @@
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         <form onsubmit="envoyerCourrierPme(event)" class="p-4 rounded-2xl bg-[#f8fafc] border border-[#e5e7eb] space-y-3">
                             <div class="font-extrabold text-sm text-[#110f10]">Envoyer un courrier / dossier à la PME</div>
-                            <input id="cTitre" type="text" required placeholder="Titre du document (ex: Avis CGU 2026, Quittance...)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 font-semibold text-[#110f10] focus:outline-none focus:border-[#1e293b]">
-                            <textarea id="cMsg" rows="2" oninput="autoGrowFiscalMsg(this)" placeholder="Message d'accompagnement pour le dirigeant..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-[#110f10] focus:outline-none focus:border-[#1e293b] resize-none overflow-hidden"></textarea>
-                            <label for="cFile" class="flex flex-col items-center justify-center gap-1 p-4 rounded-xl border border-dashed border-[#d6d3d1] hover:border-[#1e293b] bg-white cursor-pointer transition text-center">
+                            <input id="cTitre" type="text" required placeholder="Titre du document (ex: Avis CGU 2026, Quittance...)" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 font-semibold text-[#110f10] focus:outline-none focus:border-[#0f0f10]">
+                            <textarea id="cMsg" rows="2" oninput="autoGrowFiscalMsg(this)" placeholder="Message d'accompagnement pour le dirigeant..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3.5 py-2.5 text-[#110f10] focus:outline-none focus:border-[#0f0f10] resize-none overflow-hidden"></textarea>
+                            <label for="cFile" class="flex flex-col items-center justify-center gap-1 p-4 rounded-xl border border-dashed border-[#d6d3d1] hover:border-[#0f0f10] bg-white cursor-pointer transition text-center">
                                 <span id="cFileLabel" class="text-xs font-bold text-[#110f10]">Cliquez pour joindre un fichier (PDF, Excel, Word, Image)</span>
                                 <span class="text-[10.5px] text-[#5f5b5d]">Taille maximale : 10 Mo</span>
                                 <input id="cFile" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.txt" class="hidden" onchange="const f=this.files&&this.files[0]; document.getElementById('cFileLabel').textContent = f ? (f.name + ' (' + Math.max(1, Math.round(f.size/1024)) + ' Ko)') : 'Cliquez pour joindre un fichier (PDF, Excel, Word, Image)';">
                             </label>
-                            <button type="submit" id="btnSendCourrier" class="w-full py-2.5 rounded-xl bg-[#4f46e5] hover:bg-[#4338ca] text-white font-extrabold cursor-pointer transition">
+                            <button type="submit" id="btnSendCourrier" class="w-full py-2.5 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer transition">
                                 Envoyer sur Growth PME
                             </button>
                             <div id="cSendMsg" class="hidden font-bold text-emerald-700 text-center"></div>
@@ -256,7 +256,7 @@
                             <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Archive des pièces justificatives (Art. 24 OHADA)</span>
                             <h2 class="text-lg font-black text-[#110f10]">Toutes les pièces justificatives de l'entreprise</h2>
                         </div>
-                        <span id="piecesJustifCount" class="px-3 py-1 rounded-full bg-[#f8fafc] border border-[#e5e7eb] font-bold text-[#1e293b]">0 pièce(s)</span>
+                        <span id="piecesJustifCount" class="px-3 py-1 rounded-full bg-[#f8fafc] border border-[#e5e7eb] font-bold text-[#0f0f10]">0 pièce(s)</span>
                     </div>
                     <div id="piecesJustifArchiveList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
                 </section>
@@ -270,7 +270,7 @@
                             <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Veille quotidienne du portefeuille • CGI &amp; AUDCIF art. 13</span>
                             <h2 class="text-lg font-black text-[#18181b]">PME dépassant le seuil CGU (50M) ou SMT &rarr; Passage au Réel Normal</h2>
                         </div>
-                        <span id="veilleSeuilsBadge" class="px-2.5 py-1 rounded-lg bg-[#f1f5f9] text-[#1e293b] text-[11px] font-bold">0 alerte</span>
+                        <span id="veilleSeuilsBadge" class="px-2.5 py-1 rounded-lg bg-[#f1f5f9] text-[#0f0f10] text-[11px] font-bold">0 alerte</span>
                     </div>
                     <p class="text-[11.5px] text-[#5f5b5d]">Liste mise à jour automatiquement pour prévenir les PME qui dépassent leur plafond (CGU 50 M FCFA ou SMT : 60 M Négoce / 40 M Artisanat / 30 M Services) afin qu'elles passent au Régime Réel Normal.</p>
                     <div id="veilleSeuilsPortfolioBox" class="space-y-2"></div>
@@ -314,7 +314,7 @@
                         </select>
                         <input id="valParInput" type="text" required placeholder="Nom du responsable / comptable" value="Responsable AUTOENGINE" class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold">
                         <textarea id="valCommentInput" rows="2" placeholder="Observations de revue..." class="w-full bg-white border border-[#e5e7eb] rounded-xl px-3 py-2"></textarea>
-                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#4f46e5] hover:bg-[#4338ca] text-white font-semibold cursor-pointer">Enregistrer la validation (Journal immuable)</button>
+                        <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-semibold cursor-pointer">Enregistrer la validation (Journal immuable)</button>
                         <div id="valMsg" class="hidden font-bold text-emerald-700"></div>
                     </form>
                 </section>
@@ -332,7 +332,7 @@
                             <input id="newDosNom" type="text" required placeholder="Nom du dossier (ex: Dossier fiscal CGU — Exercice 2026)" class="bg-[#f8fafc] border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold min-w-[230px]">
                             <input id="newDosPeriode" type="text" required placeholder="Période (ex: 01/01/2026 - 31/12/2026)" class="bg-[#f8fafc] border border-[#e5e7eb] rounded-xl px-3 py-2 font-bold min-w-[180px]">
                             <input id="newDosAnnee" type="number" value="2026" min="2020" max="2035" class="bg-[#f8fafc] border border-[#e5e7eb] rounded-xl px-2.5 py-2 font-bold w-20">
-                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#4f46e5] hover:bg-[#4338ca] text-white font-semibold cursor-pointer">Créer un dossier</button>
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-semibold cursor-pointer">Créer un dossier</button>
                         </form>
                     </div>
                     <div id="dossiersExplorerGrid" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs"></div>
@@ -341,7 +341,7 @@
                             <div><div class="text-sm font-black" id="batchDosTitle">-</div><div class="text-[11px] text-[#5f5b5d]" id="batchDosSub">-</div></div>
                             <div class="flex flex-wrap items-center gap-2 text-xs">
                                 <div class="flex items-center gap-1 bg-white border border-[#e5e7eb] rounded-xl p-1" id="batchRegimeFilterWrap">
-                                    <button type="button" onclick="setBatchRegimeFilter('ALL')" data-rf="ALL" class="rf-btn px-2.5 py-1 rounded-lg bg-[#4f46e5] text-white text-[11px] font-semibold cursor-pointer">Toutes</button>
+                                    <button type="button" onclick="setBatchRegimeFilter('ALL')" data-rf="ALL" class="rf-btn px-2.5 py-1 rounded-lg bg-[#eab308] text-[#0f0f10] text-[11px] font-semibold cursor-pointer">Toutes</button>
                                     <button type="button" onclick="setBatchRegimeFilter('CGU')" data-rf="CGU" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8fafc] text-[11px] font-semibold cursor-pointer">CGU</button>
                                     <button type="button" onclick="setBatchRegimeFilter('SMT')" data-rf="SMT" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8fafc] text-[11px] font-semibold cursor-pointer">SMT</button>
                                     <button type="button" onclick="setBatchRegimeFilter('REEL_ALERTE')" data-rf="REEL_ALERTE" class="rf-btn px-2.5 py-1 rounded-lg text-[#5f5b5d] hover:bg-[#f8fafc] text-[11px] font-semibold cursor-pointer">Dépassement / Réel</button>
@@ -356,8 +356,8 @@
                         </div>
                         <div id="batchPmeCheckGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1"></div>
                         <div class="flex flex-wrap items-center gap-3 pt-1">
-                            <button type="button" id="btnBatchGen" onclick="executerBatchDossier(false)" class="px-4 py-3 rounded-xl bg-[#4f46e5] text-white text-xs font-extrabold cursor-pointer">1. Générer les PDF (Aperçu)</button>
-                            <button type="button" id="btnBatchSend" onclick="executerBatchDossier(true)" class="flex-1 py-3 px-5 rounded-xl bg-[#4f46e5] hover:bg-[#4338ca] text-white text-sm font-bold cursor-pointer">2. ENVOYER À CHAQUE PME RESPECTIVE SUR GROWTH</button>
+                            <button type="button" id="btnBatchGen" onclick="executerBatchDossier(false)" class="px-4 py-3 rounded-xl bg-[#eab308] text-[#0f0f10] text-xs font-extrabold cursor-pointer">1. Générer les PDF (Aperçu)</button>
+                            <button type="button" id="btnBatchSend" onclick="executerBatchDossier(true)" class="flex-1 py-3 px-5 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-sm font-bold cursor-pointer">2. ENVOYER À CHAQUE PME RESPECTIVE SUR GROWTH</button>
                         </div>
                         <div id="batchResultBox" class="hidden space-y-1.5 max-h-52 overflow-y-auto text-xs pt-2"></div>
                     </div>
@@ -386,7 +386,7 @@
                             <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Menu Transversal • Sources officielles &amp; Versions</span>
                             <h2 class="text-lg font-black">Référentiel Réglementaire GROWTH</h2>
                         </div>
-                        <span id="refVerBadge" class="px-3 py-1 rounded-full bg-[#4f46e5] text-white font-bold">v2026.1</span>
+                        <span id="refVerBadge" class="px-3 py-1 rounded-full bg-[#eab308] text-[#0f0f10] font-bold">v2026.1</span>
                     </div>
                     <div id="referentielList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
                 </section>
@@ -448,7 +448,7 @@
             ).filter(o => !q || o.label.toLowerCase().includes(q));
             box.innerHTML = opts.map(o => {
                 const active = o.phone === curVal;
-                return `<button type="button" data-ph="${escHtml(o.phone)}" data-lbl="${escHtml(o.label)}" onclick="selectEntDropdown(this.dataset.ph, this.dataset.lbl)" class="w-full text-left px-3 py-1.5 rounded-lg truncate cursor-pointer transition ${active ? 'bg-[#4f46e5] text-white font-semibold' : 'text-[#18181b] hover:bg-[#f8fafc] font-medium'}">${escHtml(o.label)}</button>`;
+                return `<button type="button" data-ph="${escHtml(o.phone)}" data-lbl="${escHtml(o.label)}" onclick="selectEntDropdown(this.dataset.ph, this.dataset.lbl)" class="w-full text-left px-3 py-1.5 rounded-lg truncate cursor-pointer transition ${active ? 'bg-[#eab308] text-[#0f0f10] font-semibold' : 'text-[#18181b] hover:bg-[#f8fafc] font-medium'}">${escHtml(o.label)}</button>`;
             }).join('') || '<div class="px-3 py-2 text-[#5f5b5d]">Aucun résultat</div>';
         }
         function selectEntDropdown(ph, lbl) {
@@ -467,7 +467,7 @@
             if (lEl) lEl.textContent = 'Exercice ' + yr;
             document.querySelectorAll('.yr-opt').forEach(b => {
                 const active = b.dataset.yr === String(yr);
-                b.className = 'yr-opt w-full text-left px-3 py-1.5 rounded-lg cursor-pointer ' + (active ? 'bg-[#4f46e5] text-white font-semibold' : 'text-[#18181b] hover:bg-[#f8fafc] font-medium');
+                b.className = 'yr-opt w-full text-left px-3 py-1.5 rounded-lg cursor-pointer ' + (active ? 'bg-[#eab308] text-[#0f0f10] font-semibold' : 'text-[#18181b] hover:bg-[#f8fafc] font-medium');
             });
             document.getElementById('menuAnneeDropdown')?.classList.add('hidden');
             chargerDossier();
@@ -502,7 +502,7 @@
                     </div>
                     <div class="font-extrabold text-[#110f10]">${escHtml(t.reference)}</div>
                     <div class="text-[#5f5b5d]">${escHtml(t.regle)}</div>
-                    <a href="${safeSrc}" target="_blank" rel="noopener noreferrer" class="inline-block text-[11px] font-bold text-[#1e293b] underline">Source officielle &nearr;</a>
+                    <a href="${safeSrc}" target="_blank" rel="noopener noreferrer" class="inline-block text-[11px] font-bold text-[#0f0f10] underline">Source officielle &nearr;</a>
                 </div>`;
             }).join('');
         }
@@ -582,7 +582,7 @@
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
                             ${safeU ? `<button type="button" data-url="${safeU}" data-name="${escHtml(pj.titre || 'piece')}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#110f10] text-[10.5px] font-bold cursor-pointer">Ouvrir</button>` : ''}
-                            ${dlU ? `<button type="button" data-url="${dlU}" data-name="${escHtml(pj.titre || 'piece')}" onclick="telechargerDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1.5 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white text-[10.5px] font-bold cursor-pointer">Télécharger</button>` : ''}
+                            ${dlU ? `<button type="button" data-url="${dlU}" data-name="${escHtml(pj.titre || 'piece')}" onclick="telechargerDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[10.5px] font-bold cursor-pointer">Télécharger</button>` : ''}
                         </div>
                     </div>`;
                 }).join('') : '<div class="col-span-full p-4 rounded-xl border border-[#e5e7eb] bg-[#f8fafc] text-center text-[#5f5b5d]">Aucune pièce justificative archivée pour cette entreprise sur cet exercice.</div>';
@@ -679,7 +679,7 @@
             _allDossiers = d.dossiers || [];
             grid.innerHTML = _allDossiers.length ? _allDossiers.map((dos, idx) => `
                 <button type="button" data-dos-idx="${idx}"
-                    class="dos-folder-btn p-3 rounded-xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] bg-[#f8fafc] hover:border-[#1e293b] text-left cursor-pointer transition flex flex-col items-center text-center gap-1.5">
+                    class="dos-folder-btn p-3 rounded-xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] bg-[#f8fafc] hover:border-[#0f0f10] text-left cursor-pointer transition flex flex-col items-center text-center gap-1.5">
                     <div class="text-[10.5px] font-bold uppercase tracking-wide text-[#5f5b5d]">Dossier</div>
                     <div class="font-black text-[#110f10] truncate w-full">${escHtml(dos.nom)}</div>
                     <div class="text-[10.5px] text-[#5f5b5d] truncate w-full">${escHtml(dos.periode)} (${escHtml(dos.annee)})</div>
@@ -727,7 +727,7 @@
             _batchRegimeFilter = rf || 'ALL';
             document.querySelectorAll('.rf-btn').forEach(b => {
                 const active = b.dataset.rf === _batchRegimeFilter;
-                b.className = 'rf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ' + (active ? 'bg-[#4f46e5] text-white' : 'text-[#5f5b5d] hover:bg-[#f8fafc]');
+                b.className = 'rf-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer ' + (active ? 'bg-[#eab308] text-[#0f0f10]' : 'text-[#5f5b5d] hover:bg-[#f8fafc]');
             });
             renderBatchPmes();
         }
@@ -750,14 +750,14 @@
             box.innerHTML = alertes.map(e => {
                 const isDep = Boolean(e.alerte_passage_reel);
                 const statusTxt = isDep ? 'Dépassement → Passage Réel Normal requis' : 'Attention : CA >= 80% du seuil';
-                const cardCls = isDep ? 'border-[#d6d3d1] border-l-4 border-l-[#1e293b] bg-[#f8fafc]' : 'border-[#e5e7eb] bg-white';
+                const cardCls = isDep ? 'border-[#d6d3d1] border-l-4 border-l-[#0f0f10] bg-[#f8fafc]' : 'border-[#e5e7eb] bg-white';
                 return `<div class="p-3 rounded-xl border ${cardCls} flex flex-wrap items-center justify-between gap-3">
                     <div class="min-w-0 space-y-0.5">
-                        <div class="font-bold text-[#18181b]">${escHtml(e.nom_entreprise)} <span class="text-[10.5px] font-semibold px-2 py-0.5 rounded bg-[#f1f5f9] text-[#1e293b] ml-1">${escHtml(e.regime_fiscal || 'CGU')} / ${escHtml(e.systeme_comptable || 'SMT')}</span></div>
+                        <div class="font-bold text-[#18181b]">${escHtml(e.nom_entreprise)} <span class="text-[10.5px] font-semibold px-2 py-0.5 rounded bg-[#f1f5f9] text-[#0f0f10] ml-1">${escHtml(e.regime_fiscal || 'CGU')} / ${escHtml(e.systeme_comptable || 'SMT')}</span></div>
                         <div class="text-[11px] text-[#5f5b5d]">CA annuel : <strong class="text-[#18181b]">${fmtF(e.ca_annuel_fcfa)}</strong> • Seuil SMT : ${fmtF(e.seuil_smt_fcfa)} • Seuil CGU : ${fmtF(e.seuil_cgu_fcfa)}</div>
-                        <div class="text-[11px] font-semibold text-[#1e293b]">${escHtml(statusTxt)}</div>
+                        <div class="text-[11px] font-semibold text-[#0f0f10]">${escHtml(statusTxt)}</div>
                     </div>
-                    <button type="button" data-ph="${escHtml(e.phone)}" data-nom="${escHtml(e.nom_entreprise)}" data-ca="${fmtF(e.ca_annuel_fcfa)}" onclick="aviserPassageReelCourrier(this.dataset.ph, this.dataset.nom, this.dataset.ca)" class="px-3 py-1.5 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white text-[11px] font-semibold cursor-pointer shrink-0">Aviser par Courrier</button>
+                    <button type="button" data-ph="${escHtml(e.phone)}" data-nom="${escHtml(e.nom_entreprise)}" data-ca="${fmtF(e.ca_annuel_fcfa)}" onclick="aviserPassageReelCourrier(this.dataset.ph, this.dataset.nom, this.dataset.ca)" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[11px] font-semibold cursor-pointer shrink-0">Aviser par Courrier</button>
                 </div>`;
             }).join('');
         }
@@ -798,7 +798,7 @@
                 <label class="flex items-center gap-2 p-2 rounded-xl bg-white border ${alreadySent ? 'border-emerald-300 bg-emerald-50/30' : 'border-[#e5e7eb]'} text-xs cursor-pointer">
                     <input type="checkbox" class="batch-pme-chk" value="${escHtml(e.phone)}" onchange="majBatchCount()">
                     <span class="font-bold text-[#110f10] truncate">${escHtml(e.nom_entreprise)}</span>
-                    <span class="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-[#f1f5f9] text-[#1e293b] shrink-0">${escHtml(regTag)}</span>
+                    <span class="text-[9.5px] font-semibold px-1.5 py-0.5 rounded bg-[#f1f5f9] text-[#0f0f10] shrink-0">${escHtml(regTag)}</span>
                     ${alreadySent ? '<span class="text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">Déjà envoyé</span>' : ''}
                     <span class="text-[10px] text-[#5f5b5d] ml-auto shrink-0">${escHtml(e.ninea || String(e.phone || '').slice(-4))}</span>
                 </label>`;
@@ -826,7 +826,7 @@
                     box.innerHTML = `<div class="p-3 rounded-xl bg-white border border-[#e5e7eb] font-bold">Traitement en cours : ${doneCnt} / ${phones.length} PME...</div>` +
                         allItems.map(it => {
                             const safeFileUrl = (it.file_url && String(it.file_url).startsWith('/')) ? escHtml(it.file_url) : '';
-                            return `<div class="p-2.5 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-black">${escHtml(it.nom_entreprise || it.phone)}</span> <span class="text-[#5f5b5d] ml-2">CA : ${fmtF(it.ca_annuel)} • Résultat : ${fmtF(it.resultat_net)}</span></div><div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${safeFileUrl ? `<button type="button" data-url="${safeFileUrl}" data-name="${escHtml(it.file_name || ('Etats_Financiers_' + (it.nom_entreprise || 'PME') + '.pdf'))}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-[10.5px] cursor-pointer">PDF</button>` : ''}</div></div>`;
+                            return `<div class="p-2.5 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-between gap-2"><div class="min-w-0"><span class="font-black">${escHtml(it.nom_entreprise || it.phone)}</span> <span class="text-[#5f5b5d] ml-2">CA : ${fmtF(it.ca_annuel)} • Résultat : ${fmtF(it.resultat_net)}</span></div><div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${safeFileUrl ? `<button type="button" data-url="${safeFileUrl}" data-name="${escHtml(it.file_name || ('Etats_Financiers_' + (it.nom_entreprise || 'PME') + '.pdf'))}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10.5px] cursor-pointer">PDF</button>` : ''}</div></div>`;
                         }).join('');
                     const r = await fetch(`/api/admin/fiscal-dossiers/${encodeURIComponent(_activeBatchDossier.id)}/generer-et-envoyer`, {
                         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phones: chunkPhones, send_now: sendNow }),
@@ -843,7 +843,7 @@
                     return `
                     <div class="p-2.5 rounded-xl bg-white border border-[#e5e7eb] flex items-center justify-between gap-2">
                         <div class="min-w-0"><span class="font-black">${escHtml(it.nom_entreprise || it.phone)}</span> <span class="text-[#5f5b5d] ml-2">CA : ${fmtF(it.ca_annuel)} • Résultat : ${fmtF(it.resultat_net)}</span></div>
-                        <div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${safeFileUrl ? `<button type="button" data-url="${safeFileUrl}" data-name="${escHtml(it.file_name || ('Etats_Financiers_' + (it.nom_entreprise || 'PME') + '.pdf'))}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white font-bold text-[10.5px] cursor-pointer">PDF</button>` : ''}</div>
+                        <div class="flex items-center gap-2 shrink-0">${it.sent ? '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Envoyé</span>' : ''}${safeFileUrl ? `<button type="button" data-url="${safeFileUrl}" data-name="${escHtml(it.file_name || ('Etats_Financiers_' + (it.nom_entreprise || 'PME') + '.pdf'))}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10.5px] cursor-pointer">PDF</button>` : ''}</div>
                     </div>`;
                 }).join('');
                 if (sendNow) {
@@ -994,8 +994,8 @@
                     const safeUrl = (it.file_url && String(it.file_url).startsWith('/')) ? escHtml(it.file_url) : '';
                     const itPh = String(it.phone || '').replace(/\D/g, '');
                     const pmeName = entByPhone[itPh] || itPh;
-                    const pmeLbl = !ph && itPh ? `<span class="inline-block px-2 py-0.5 rounded bg-[#f1f5f9] text-[#1e293b] text-[10px] font-bold mr-1.5">${escHtml(pmeName)}</span>` : '';
-                    const cardCls = isUnread ? 'border-[#d6d3d1] border-l-4 border-l-[#1e293b] bg-[#f8fafc]' : 'border-[#e5e7eb] bg-white';
+                    const pmeLbl = !ph && itPh ? `<span class="inline-block px-2 py-0.5 rounded bg-[#f1f5f9] text-[#0f0f10] text-[10px] font-bold mr-1.5">${escHtml(pmeName)}</span>` : '';
+                    const cardCls = isUnread ? 'border-[#d6d3d1] border-l-4 border-l-[#0f0f10] bg-[#f8fafc]' : 'border-[#e5e7eb] bg-white';
                     const fullMsg = String(it.message || '');
                     const preview = fullMsg.length > 90 ? fullMsg.slice(0, 90) + '...' : fullMsg;
                     const isExpanded = _courrierExpandedKeys.has(key);
@@ -1006,12 +1006,12 @@
                             <div class="min-w-0 flex-1">
                                 <div class="font-bold text-[#110f10] flex items-center flex-wrap gap-1">
                                     <span>${pmeLbl}${escHtml(it.titre)}</span>
-                                    ${!isOut ? `<button type="button" id="courrierUnreadTag-${idx}" data-key="${escHtml(key)}" data-id="${escHtml(it.id || '')}" data-unread="${isUnread ? '1' : '0'}" onclick="toggleCourrierReadState(event, this)" title="Cliquer pour basculer Lu / Non lu" class="text-[10px] font-semibold px-2 py-0.5 rounded cursor-pointer transition ${isUnread ? 'bg-[#4f46e5] text-white' : 'bg-[#f1f5f9] hover:bg-[#e7e2dc] text-[#5f5b5d]'}">${isUnread ? 'Non lu' : 'Lu'}</button>` : ''}
+                                    ${!isOut ? `<button type="button" id="courrierUnreadTag-${idx}" data-key="${escHtml(key)}" data-id="${escHtml(it.id || '')}" data-unread="${isUnread ? '1' : '0'}" onclick="toggleCourrierReadState(event, this)" title="Cliquer pour basculer Lu / Non lu" class="text-[10px] font-semibold px-2 py-0.5 rounded cursor-pointer transition ${isUnread ? 'bg-[#eab308] text-[#0f0f10]' : 'bg-[#f1f5f9] hover:bg-[#e7e2dc] text-[#5f5b5d]'}">${isUnread ? 'Non lu' : 'Lu'}</button>` : ''}
                                 </div>
                                 <div class="text-[11px] text-[#5f5b5d] mt-0.5 truncate">${preview ? escHtml(preview) + ' ' : ''}<span class="opacity-70">(${dateFull || dateShort})</span></div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0" onclick="event.stopPropagation()">
-                                ${safeUrl ? `<button type="button" data-url="${safeUrl}" data-name="${escHtml(it.file_name || 'document.pdf')}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white text-[10.5px] font-bold cursor-pointer">Ouvrir</button>` : ''}
+                                ${safeUrl ? `<button type="button" data-url="${safeUrl}" data-name="${escHtml(it.file_name || 'document.pdf')}" onclick="ouvrirDocumentFiscal(event, this.dataset.url, this.dataset.name)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[10.5px] font-bold cursor-pointer">Ouvrir</button>` : ''}
                             </div>
                         </div>
                         <div id="courrierDetail-${idx}" class="${isExpanded ? '' : 'hidden'} px-3 pb-3 pt-2 border-t border-[#e5e7eb] text-[11px] text-[#18181b] space-y-1.5 bg-[#f8fafc]/50 rounded-b-xl">
@@ -1029,7 +1029,7 @@
                     const isOpen = Boolean(_courrierOpenState[grp]);
                     return `<div class="rounded-xl border border-[#e5e7eb] bg-[#f8fafc]/40 overflow-hidden">
                         <button type="button" onclick="toggleCourrierGroup('${grp}')" class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-[#18181b] bg-white hover:bg-[#f8fafc] cursor-pointer">
-                            <span><span id="courrierGroupArrow-${grp}" class="inline-block w-4 text-[#1e293b]">${isOpen ? '▾' : '▸'}</span> ${escHtml(label)} (${list.length})</span>
+                            <span><span id="courrierGroupArrow-${grp}" class="inline-block w-4 text-[#0f0f10]">${isOpen ? '▾' : '▸'}</span> ${escHtml(label)} (${list.length})</span>
                             <span class="text-[10.5px] font-normal text-[#5f5b5d]">Cliquer pour afficher / masquer</span>
                         </button>
                         <div id="courrierGroupList-${grp}" class="${isOpen ? '' : 'hidden'} p-2.5 space-y-2 border-t border-[#e5e7eb]">
@@ -1139,7 +1139,7 @@
                             <div class="px-4 py-3 border-b border-[#e5e7eb] flex items-center justify-between gap-3">
                                 <span id="fiscalDocModalTitle" class="text-xs font-bold text-[#18181b] truncate">Document</span>
                                 <div class="flex items-center gap-2 shrink-0">
-                                    <a id="fiscalDocModalDl" href="#" download="document.pdf" class="px-3 py-1.5 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white text-xs font-semibold">Télécharger</a>
+                                    <a id="fiscalDocModalDl" href="#" download="document.pdf" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-xs font-semibold">Télécharger</a>
                                     <button type="button" onclick="fermerApercuDocFiscal()" class="px-3 py-1.5 rounded-lg bg-[#f1f5f9] hover:bg-[#e7e2dc] text-[#18181b] text-xs font-semibold cursor-pointer">Fermer</button>
                                 </div>
                             </div>

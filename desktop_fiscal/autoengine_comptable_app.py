@@ -135,11 +135,11 @@ _SETUP_HTML = """<!DOCTYPE html>
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; background:#faf8f5; color:#110f10; display:flex; align-items:center; justify-content:center; height:100vh; margin:0; }
   .card { background:#fff; border:1px solid #e5e7eb; border-radius:18px; padding:28px; width:420px; box-shadow:0 12px 30px rgba(43,27,14,.08); }
-  h1 { margin:0 0 6px; font-size:18px; color:#1e293b; }
+  h1 { margin:0 0 6px; font-size:18px; color:#0f0f10; }
   p { margin:0 0 18px; font-size:12.5px; color:#5f5b5d; }
   label { display:block; font-size:11px; font-weight:700; text-transform:uppercase; color:#5f5b5d; margin:12px 0 4px; }
   input { width:100%; box-sizing:border-box; padding:10px 12px; border:1px solid #d6d3d1; border-radius:10px; font-size:13px; }
-  button { margin-top:18px; width:100%; padding:12px; border:0; border-radius:10px; background:#1e293b; color:#fff; font-weight:700; font-size:13px; cursor:pointer; }
+  button { margin-top:18px; width:100%; padding:12px; border:0; border-radius:10px; background:#eab308; color:#0f0f10; font-weight:700; font-size:13px; cursor:pointer; }
   .err { margin-top:10px; color:#b91c1c; font-size:12px; font-weight:600; display:none; }
 </style></head><body>
 <form class="card" onsubmit="saveSetup(event)">
