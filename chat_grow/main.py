@@ -33676,8 +33676,84 @@ GROWTH_APK_RELEASE_URL = os.getenv(
 
 @app.get("/confidentialite", response_class=HTMLResponse)
 @app.get("/privacy", response_class=HTMLResponse)
-async def page_confidentialite(request: Request):
-    return templates.TemplateResponse("confidentialite.html", {"request": request})
+async def page_confidentialite():
+    html_path = os.path.join(TEMPLATES_DIR, "confidentialite.html")
+    with open(html_path, "r", encoding="utf-8") as f:
+        return HTMLResponse(f.read(), headers=_NO_STORE_HEADERS)
+
+
+@app.get("/cgu", response_class=HTMLResponse)
+@app.get("/mentions-legales", response_class=HTMLResponse)
+async def page_cgu():
+    html_path = os.path.join(TEMPLATES_DIR, "cgu.html")
+    with open(html_path, "r", encoding="utf-8") as f:
+        return HTMLResponse(f.read(), headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/pme/mes-donnees")
+async def api_pme_mes_donnees(request: Request, phone: str = ""):
+    """Droit d'accès et de portabilité CDP (Loi 2008-12 Sénégal) : export JSON complet de l'entreprise."""
+    clean_p = _resolve_authorized_export_phone(request, phone)
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="Numéro PME requis.")
+    from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+    ent = await asyncio.to_thread(get_entreprise_by_phone_resilient, clean_p) or {}
+    ent_id = str(ent.get("id") or "")
+    txs = await asyncio.to_thread(get_transactions_resilient, ent_id) if ent_id else []
+    ob = await asyncio.to_thread(get_onboarding_state, clean_p, False) or {}
+    safe_ent = {k: v for k, v in ent.items() if "pin" not in k.lower() and "password" not in k.lower() and "secret" not in k.lower()}
+    payload = {
+        "norme": "Loi 2008-12 CDP Senegal - Droit d'acces et de portabilite",
+        "exported_at": datetime.utcnow().isoformat() + "Z",
+        "phone": clean_p,
+        "entreprise": safe_ent,
+        "consentement_cdp": ob.get("consentement_cdp") or {},
+        "transactions_count": len(txs),
+        "transactions": txs,
+    }
+    _log_audit_immuable(clean_p, datetime.now().year, "PME_TITULAIRE", "CDP_EXPORT_DONNEES", f"phone:{clean_p}", "", json.dumps({"count": len(txs)}), "CDP_LOI_2008_12")
+    raw_json = json.dumps(payload, ensure_ascii=False, indent=2, default=str).encode("utf-8")
+    return Response(
+        content=raw_json,
+        media_type="application/json; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="Growth_Mes_Donnees_{clean_p}.json"',
+            "X-Content-Type-Options": "nosniff",
+            **_NO_STORE_HEADERS,
+        },
+    )
+
+
+@app.post("/api/pme/consentement-cdp")
+async def api_pme_consentement_cdp(request: Request, payload: Dict[str, Any]):
+    """Enregistre le consentement horodaté CGU & Politique de confidentialité (CDP Sénégal)."""
+    clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(str(payload.get("phone") or ""))
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="Numéro PME requis.")
+    accepte = bool(payload.get("accepte", True))
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    rec = {"accepte": accepte, "version": "2026-12", "accepted_at": now_iso}
+    await asyncio.to_thread(update_onboarding_state, clean_p, "consentement_cdp", rec)
+    _log_audit_immuable(clean_p, datetime.now().year, "PME_TITULAIRE", "CDP_CONSENTEMENT", f"phone:{clean_p}", "", json.dumps(rec), "CDP_LOI_2008_12")
+    return {"status": "ok", "consentement_cdp": rec}
+
+
+@app.post("/api/pme/demande-suppression")
+async def api_pme_demande_suppression(request: Request, payload: Dict[str, Any]):
+    """Enregistre une demande traçable de suppression des données personnelles (hors conservation légale OHADA 10 ans)."""
+    clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(str(payload.get("phone") or ""))
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="Numéro PME requis.")
+    motif = str(payload.get("motif") or "Demande de suppression de compte (CDP)").strip()[:300]
+    now_iso = datetime.utcnow().isoformat() + "Z"
+    rec = {"statut": "EN_COURS", "motif": motif, "requested_at": now_iso}
+    await asyncio.to_thread(update_onboarding_state, clean_p, "demande_suppression_cdp", rec)
+    _log_audit_immuable(clean_p, datetime.now().year, "PME_TITULAIRE", "CDP_DEMANDE_SUPPRESSION", f"phone:{clean_p}", "", json.dumps(rec, ensure_ascii=False), "CDP_LOI_2008_12")
+    return {
+        "status": "ok",
+        "message": "Demande de suppression enregistrée (traitement sous 48h ouvrées, hors écritures comptables soumises à l'obligation légale OHADA de 10 ans).",
+        "demande": rec,
+    }
 
 
 GROWTH_PLAY_STORE_URL = os.getenv("GROWTH_PLAY_URL", "").strip()

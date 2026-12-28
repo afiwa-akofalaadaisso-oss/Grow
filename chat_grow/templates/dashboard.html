@@ -1728,6 +1728,73 @@
                 </div>
             </div>
 
+            <!-- Bloc 5 : Normes, Confidentialité & Mes Données (CDP Sénégal) -->
+            <div class="bg-white rounded-3xl border border-[#e5e7eb] overflow-hidden shadow-2xs">
+                <div class="px-4 py-3 border-b border-[#f1f5f9] flex items-center justify-between">
+                    <span class="text-sm font-black text-[#110f10]">Normes, Confidentialité &amp; Mes Données</span>
+                    <span class="px-2 py-0.5 rounded-full bg-[#fefce8] border border-[#fde047] text-[#854d0e] text-[10px] font-bold">Loi 2008-12 CDP</span>
+                </div>
+                <div class="divide-y divide-[#f1f5f9]">
+                    <a href="/confidentialite" target="_blank" rel="noopener"
+                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-shield-halved text-[#5f5b5d] w-5 text-center"></i>
+                            <span class="text-xs font-bold text-[#110f10]">Politique de confidentialité (CDP Sénégal)</span>
+                        </div>
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px] text-slate-400"></i>
+                    </a>
+                    <a href="/cgu" target="_blank" rel="noopener"
+                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-scale-balanced text-[#5f5b5d] w-5 text-center"></i>
+                            <span class="text-xs font-bold text-[#110f10]">Conditions d'utilisation &amp; Mentions légales</span>
+                        </div>
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px] text-slate-400"></i>
+                    </a>
+                    <button type="button" onclick="exporterMesDonneesCdp()"
+                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-[#faf8f5] transition text-left cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-download text-[#5f5b5d] w-5 text-center"></i>
+                            <div>
+                                <div class="text-xs font-bold text-[#110f10]">Télécharger mes données (Export CDP)</div>
+                                <div class="text-[11px] text-[#5f5b5d]">Droit d'accès et de portabilité (JSON)</div>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-[11px] text-slate-400"></i>
+                    </button>
+                    <button type="button" onclick="demanderSuppressionDonneesCdp()"
+                        class="w-full px-4 py-3.5 flex items-center justify-between hover:bg-rose-50 transition text-left cursor-pointer">
+                        <div class="flex items-center gap-3">
+                            <i class="fa-solid fa-user-slash text-rose-600 w-5 text-center"></i>
+                            <div>
+                                <div class="text-xs font-bold text-rose-600">Demander la suppression de mes données</div>
+                                <div class="text-[11px] text-[#5f5b5d]">Hors conservation légale comptable OHADA (10 ans)</div>
+                            </div>
+                        </div>
+                        <i class="fa-solid fa-chevron-right text-[11px] text-slate-400"></i>
+                    </button>
+                </div>
+            </div>
+            <script>
+            async function exporterMesDonneesCdp() {
+                const ph = (typeof getActivePhone === 'function' ? getActivePhone() : '') || localStorage.getItem('growth_active_phone') || '';
+                if (!ph) { alert('Aucun compte actif détecté.'); return; }
+                window.open('/api/pme/mes-donnees?phone=' + encodeURIComponent(ph), '_blank');
+            }
+            async function demanderSuppressionDonneesCdp() {
+                const ph = (typeof getActivePhone === 'function' ? getActivePhone() : '') || localStorage.getItem('growth_active_phone') || '';
+                if (!ph) { alert('Aucun compte actif détecté.'); return; }
+                if (!confirm('Confirmez-vous la demande de suppression de vos données personnelles (hors écritures comptables soumises à conservation légale de 10 ans) ?')) return;
+                const r = await fetch('/api/pme/demande-suppression', {
+                    method: 'POST', credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone: ph, motif: 'Demande depuis Paramètres PME' })
+                });
+                const d = await r.json().catch(() => ({}));
+                alert(d.message || (r.ok ? 'Demande enregistrée.' : 'Erreur lors de la demande.'));
+            }
+            </script>
+
             <!-- Bloc 1 : Identité Entreprise (intégré ici au lieu de flotter en haut) -->
             <div class="bg-white rounded-3xl border border-[#e5e7eb] overflow-hidden shadow-2xs">
                 <div class="px-4 py-3.5 border-b border-[#f1f5f9] flex items-center justify-between">

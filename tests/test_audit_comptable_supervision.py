@@ -435,6 +435,46 @@ class TestAuditComptableSupervision(unittest.TestCase):
         with open(wf_path, "r", encoding="utf-8") as f:
             self.assertNotIn("get_public_url(", f.read())
 
+    def test_07_normes_et_confiance_cdp_cgu_export_suppression(self):
+        anon = TestClient(m.app)
+        for path in ("/confidentialite", "/cgu", "/mentions-legales"):
+            r = anon.get(path)
+            self.assertEqual(r.status_code, 200, f"{path} doit répondre 200")
+            self.assertIn("2008-12", r.text)
+
+        # Routes CDP protégées contre accès anonyme
+        self.assertIn(anon.get("/api/pme/mes-donnees?phone=221770001101").status_code, (401, 403))
+        self.assertIn(anon.post("/api/pme/consentement-cdp", json={"phone": "221770001101", "accepte": True}).status_code, (401, 403))
+        self.assertIn(anon.post("/api/pme/demande-suppression", json={"phone": "221770001101"}).status_code, (401, 403))
+
+        # Avec session PME valide
+        self._seed_isolated_portfolio(extra_ops=0)
+        pme_cli = TestClient(m.app)
+        pme_cli.cookies.set("growth_pme_auth", m._sign_pme_session_token("221770001101"))
+        with patch.object(m, "get_supabase", return_value=None), \
+             patch.object(db, "get_supabase_client", return_value=None):
+            r_exp = pme_cli.get("/api/pme/mes-donnees?phone=221770001101")
+            self.assertEqual(r_exp.status_code, 200)
+            self.assertIn("attachment;", r_exp.headers.get("content-disposition", ""))
+            self.assertEqual(r_exp.headers.get("x-content-type-options"), "nosniff")
+            self.assertEqual(r_exp.json()["phone"], "221770001101")
+
+            r_cons = pme_cli.post(
+                "/api/pme/consentement-cdp",
+                json={"phone": "221770001101", "accepte": True},
+                headers={"Origin": "http://testserver"},
+            )
+            self.assertEqual(r_cons.status_code, 200)
+            self.assertTrue(r_cons.json()["consentement_cdp"]["accepte"])
+
+            r_del = pme_cli.post(
+                "/api/pme/demande-suppression",
+                json={"phone": "221770001101", "motif": "Test CDP"},
+                headers={"Origin": "http://testserver"},
+            )
+            self.assertEqual(r_del.status_code, 200)
+            self.assertEqual(r_del.json()["demande"]["statut"], "EN_COURS")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
