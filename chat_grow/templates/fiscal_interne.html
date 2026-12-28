@@ -12,7 +12,7 @@
         *::-webkit-scrollbar { display: none; width: 0; height: 0; }
         .espresso-side { background: #0f0f10; }
         input[type="checkbox"] { accent-color: #ca8a04; cursor: pointer; }
-        .nav-item.active { background: rgba(255, 255, 255, 0.14); color: #fff; font-weight: 700; }
+        .nav-item.active { background: rgba(234, 179, 8, 0.16); border-left: 3px solid #eab308; color: #ffffff; font-weight: 700; }
         @media print { .no-print { display: none !important; } body { background: #fff; } }
     </style>
 </head>
@@ -237,7 +237,7 @@
                             <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 04 • Traçabilité Opération par Opération</span>
                             <h2 class="text-lg font-black">Source &rarr; Pièce &rarr; Classification SYSCOHADA &rarr; Règle</h2>
                         </div>
-                        <button type="button" onclick="showTab('moteur')" class="px-3 py-1.5 rounded-lg bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#18181b] font-semibold cursor-pointer">Voir Moteur CGU / SMT / Bilan</button>
+                        <button type="button" onclick="showTab('moteur')" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-semibold cursor-pointer">Voir Moteur CGU / SMT / Bilan</button>
                     </div>
                     <div class="overflow-x-auto border border-[#e5e7eb] rounded-xl max-h-[420px]">
                         <table class="w-full text-left text-[11px]">
@@ -372,7 +372,7 @@
                             <span class="text-[10.5px] font-black uppercase text-[#5f5b5d]">Module 09 • Journal d'Audit Immuable (Loi transactions élec. art. 37)</span>
                             <h2 class="text-lg font-black">Traçabilité complète (Utilisateur • Date • Action • Avant / Après • Règle)</h2>
                         </div>
-                        <button type="button" onclick="showTab('referentiel')" class="px-3 py-1.5 rounded-lg bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e5e7eb] text-[#18181b] font-semibold cursor-pointer">Voir Référentiel réglementaire</button>
+                        <button type="button" onclick="showTab('referentiel')" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-semibold cursor-pointer">Voir Référentiel réglementaire</button>
                     </div>
                     <div id="auditJournalList" class="space-y-2 max-h-[460px] overflow-y-auto"></div>
                 </section>
@@ -552,15 +552,18 @@
                 (d.section_d_sentax.echeances_cles || []).map(ec => `<div class="flex justify-between p-2.5 rounded-xl bg-[#f8fafc] border border-[#e5e7eb]"><strong>${escHtml(ec.echeance)}</strong><span>${escHtml(ec.objet)}</span></div>`).join('');
 
             // Module 04 Traitement
-            document.getElementById('traitementTableBody').innerHTML = (d.tracabilite_operations || []).map(op => `
-                <tr>
-                    <td class="p-2.5 whitespace-nowrap">${escHtml(op.date)}</td>
-                    <td class="p-2.5 font-bold">${escHtml(op.libelle)}</td>
-                    <td class="p-2.5">${escHtml(op.source_paiement)}</td>
-                    <td class="p-2.5">${escHtml(op.classement)}</td>
-                    <td class="p-2.5 text-[#5f5b5d]">${escHtml(op.regle_appliquee)}</td>
-                    <td class="p-2.5 text-right font-black">${fmtF(op.montant_fcfa)}</td>
-                </tr>`).join('') || '<tr><td colspan="6" class="p-4 text-center text-[#5f5b5d]">Aucune opération sur cet exercice.</td></tr>';
+            document.getElementById('traitementTableBody').innerHTML = (d.tracabilite_operations || []).map(op => {
+                const isIn = String(op.type_flux || '').toUpperCase() === 'ENTREE' || String(op.type_flux || '').toUpperCase() === 'RECETTE' || String(op.classement || '').toLowerCase().includes('vente') || String(op.classement || '').toLowerCase().includes('recette');
+                const mntCls = isIn ? 'text-[#16a34a]' : 'text-[#dc2626]';
+                return `<tr class="hover:bg-[#f8fafc] transition">
+                    <td class="p-2.5 whitespace-nowrap text-[#64748b]">${escHtml(op.date)}</td>
+                    <td class="p-2.5 font-semibold text-[#0f172a]">${escHtml(op.libelle)}</td>
+                    <td class="p-2.5"><span class="px-2 py-0.5 rounded-full bg-[#f8fafc] border border-[#e2e8f0] text-[#475569] font-semibold text-[10px]">${escHtml(op.source_paiement)}</span></td>
+                    <td class="p-2.5 font-bold text-[#ca8a04]">${escHtml(op.classement)}</td>
+                    <td class="p-2.5 text-[#64748b]">${escHtml(op.regle_appliquee)}</td>
+                    <td class="p-2.5 text-right font-black whitespace-nowrap ${mntCls}">${fmtF(op.montant_fcfa)}</td>
+                </tr>`;
+            }).join('') || '<tr><td colspan="6" class="p-4 text-center text-[#5f5b5d]">Aucune opération sur cet exercice.</td></tr>';
 
             // Archive des pièces justificatives (Onglet Archive pièces)
             const piecesList = d.pieces_justificatives || [];

@@ -12364,10 +12364,10 @@ async def serve_fiscal_interne(request: Request):
     return HTMLResponse(
         """<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
         <title>Accès Restreint • Fiscal Interne AUTOENGINE</title>
-        <style>body{font-family:system-ui,sans-serif;background:#110f10;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
-        form{background:#1c1917;border:1px solid #432a14;border-radius:20px;padding:28px;max-width:360px;width:92%;text-align:center}
-        input{width:100%;padding:12px;border-radius:10px;border:1px solid #44403c;background:#0c0a09;color:#fff;margin:12px 0;box-sizing:border-box}
-        button{width:100%;padding:12px;border-radius:10px;border:none;background:#c2410c;color:#fff;font-weight:800;cursor:pointer}</style></head>
+        <style>body{font-family:system-ui,sans-serif;background:#0f0f10;color:#fff;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0}
+        form{background:#18181b;border:1px solid #27272a;border-radius:20px;padding:28px;max-width:360px;width:92%;text-align:center}
+        input{width:100%;padding:12px;border-radius:10px;border:1px solid #3f3f46;background:#09090b;color:#fff;margin:12px 0;box-sizing:border-box}
+        button{width:100%;padding:12px;border-radius:10px;border:none;background:#eab308;color:#0f0f10;font-weight:800;cursor:pointer}</style></head>
         <body><form method="POST" action="/fiscal-interne"><h2 style="margin:0 0 6px;">Accès Réservé AUTOENGINE</h2>
         <p style="font-size:12px;color:#a8a29e;margin:0 0 10px;">Module Fiscal Interne (SENTAX &amp; SEN-ETAFI)</p>
         <input type="password" name="key" placeholder="Clé d'accès Créateur" required autofocus>
