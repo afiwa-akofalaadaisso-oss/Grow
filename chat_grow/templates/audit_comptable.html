@@ -354,8 +354,8 @@
                 <input id="etMontant" type="number" min="0" step="1" required class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] font-semibold focus:outline-none focus:bg-[#f1f5f9]">
             </div>
             <div>
-                <label class="text-[10.5px] font-bold text-[#64748b] uppercase block mb-1">Motif de modification</label>
-                <input id="etMotif" type="text" value="Correction imputation comptable" class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] focus:outline-none focus:bg-[#f1f5f9]">
+                <label class="text-[10.5px] font-bold text-[#64748b] uppercase block mb-1">Motif obligatoire de modification <span class="text-[#dc2626]">*</span></label>
+                <input id="etMotif" type="text" required minlength="5" placeholder="Expliquez pourquoi vous modifiez cette écriture (min. 5 caractères)..." class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] font-medium focus:outline-none focus:bg-[#f1f5f9]">
             </div>
             <button type="submit" class="w-full py-2.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer">Enregistrer la modification</button>
         </form>
@@ -697,11 +697,18 @@
             document.getElementById('etCompte').value = compte || '';
             document.getElementById('etLibelle').value = libelle || '';
             document.getElementById('etMontant').value = String(montant || 0);
+            document.getElementById('etMotif').value = '';
             setEtTypeFlux(typeFlux || 'DEPENSE');
             document.getElementById('auditTxEditModal').classList.remove('hidden');
         }
         async function sauverEditTxAudit(ev) {
             ev.preventDefault();
+            const motifVal = (document.getElementById('etMotif').value || '').trim();
+            if (motifVal.length < 5) {
+                alert('Veuillez préciser le motif exact de votre modification (minimum 5 caractères).');
+                document.getElementById('etMotif').focus();
+                return;
+            }
             const r = await fetch('/api/audit-comptable/tx/update', {
                 method: 'POST', credentials: 'include',
                 headers: { 'Content-Type': 'application/json' },
@@ -712,10 +719,14 @@
                     libelle: document.getElementById('etLibelle').value,
                     type_flux: document.getElementById('etTypeFlux').value || 'DEPENSE',
                     montant_fcfa: Number(document.getElementById('etMontant').value || 0),
-                    motif: document.getElementById('etMotif').value || 'Correction comptable',
+                    motif: motifVal,
                 })
             });
             if (r.ok) { document.getElementById('auditTxEditModal').classList.add('hidden'); await chargerFluxAudit(true); }
+            else {
+                const d = await r.json().catch(() => ({}));
+                alert(d.detail || 'Impossible d\'enregistrer la modification.');
+            }
         }
         async function annulerDerniereModifAudit() {
             const r = await fetch('/api/audit-comptable/undo', { method: 'POST', credentials: 'include' });

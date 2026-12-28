@@ -15274,9 +15274,11 @@ async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any
         t_flux = "DEPENSE"
     elif t_flux == "ENTREE":
         t_flux = "RECETTE"
-    motif = str(payload.get("motif") or "Correction comptable").strip()[:240]
+    motif = str(payload.get("motif") or "").strip()[:240]
     if not tx_id:
         raise HTTPException(status_code=400, detail="tx_id requis.")
+    if len(motif) < 5:
+        raise HTTPException(status_code=400, detail="Le motif de modification est obligatoire (min. 5 caractères).")
     now_iso = datetime.utcnow().isoformat()
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
