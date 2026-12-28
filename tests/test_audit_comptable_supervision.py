@@ -294,6 +294,49 @@ class TestAuditComptableSupervision(unittest.TestCase):
         r_pme_rep = anon_client.post("/api/pme/validation-questions/repondre", json={"phone": "221770001101", "question_id": "aq_1", "reponse": "OUI"})
         self.assertIn(r_pme_rep.status_code, (401, 403))
 
+        # 4. CSRF sur cookie growth_audit_auth + rate-limit login (429)
+        m._AUDIT_LOGIN_ATTEMPTS.clear()
+        csrf_client = TestClient(m.app)
+        r_login = csrf_client.post("/api/audit-comptable/login", json={"key": os.environ["AUDIT_COMPTABLE_KEY"]})
+        self.assertEqual(r_login.status_code, 200)
+        r_csrf_bad = csrf_client.post(
+            "/api/audit-comptable/review",
+            json={"tx_id": "tx-sup-001", "statut": "VALIDE"},
+            headers={"Origin": "https://evil.attacker.example"},
+        )
+        self.assertEqual(r_csrf_bad.status_code, 403)
+
+        rl_client = TestClient(m.app)
+        for _ in range(10):
+            r_bad = rl_client.post("/api/audit-comptable/login", json={"key": "WRONG_KEY"})
+            self.assertEqual(r_bad.status_code, 403)
+        r_429 = rl_client.post("/api/audit-comptable/login", json={"key": os.environ["AUDIT_COMPTABLE_KEY"]})
+        self.assertEqual(r_429.status_code, 429)
+        m._AUDIT_LOGIN_ATTEMPTS.clear()
+
+        # 5. IDOR upload-piece : question_id d'une autre PME -> 404 avant toute écriture fichier
+        self._seed_isolated_portfolio(extra_ops=0)
+        conn = sqlite3.connect(self.tmp_db)
+        m._ensure_audit_pme_questions_table(conn)
+        conn.execute(
+            "INSERT OR REPLACE INTO audit_pme_questions (id, phone, tx_id, libelle, montant_fcfa, question, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("aq_beta_only", "221770001102", "tx-sup-002", "Facture Beta", 50000, "Piece ?", "2026-12-28T00:00:00"),
+        )
+        conn.commit()
+        conn.close()
+        alpha_tok = m._sign_pme_session_token("221770001101")
+        pme_client = TestClient(m.app)
+        pme_client.cookies.set("growth_pme_auth", alpha_tok)
+        with patch.object(m, "_save_courrier_upload") as mock_save:
+            r_idor = pme_client.post(
+                "/api/pme/validation-questions/upload-piece",
+                data={"phone": "221770001101", "question_id": "aq_beta_only"},
+                files={"file": ("facture.pdf", b"%PDF-1.4 test content" * 10, "application/pdf")},
+                headers={"Origin": "http://testserver"},
+            )
+            self.assertEqual(r_idor.status_code, 404)
+            mock_save.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

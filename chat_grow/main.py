@@ -8153,9 +8153,13 @@ def _is_csrf_origin_allowed(request: Request) -> bool:
     """Contrôle strict de l'en-tête Origin : obligatoire sur toute mutation authentifiée par cookie."""
     if request.method not in ("POST", "PUT", "PATCH", "DELETE"):
         return True
-    if request.headers.get("X-Growth-Token") or request.headers.get("X-Creator-Key"):
+    if request.headers.get("X-Growth-Token") or request.headers.get("X-Creator-Key") or request.headers.get("X-Audit-Key"):
         return True
-    if not (request.cookies.get("growth_pme_auth") or request.cookies.get("growth_partner_auth")):
+    if not (
+        request.cookies.get("growth_pme_auth")
+        or request.cookies.get("growth_partner_auth")
+        or request.cookies.get("growth_audit_auth")
+    ):
         return True
     sec_fetch = (request.headers.get("sec-fetch-site") or "").strip().lower()
     if sec_fetch == "cross-site":
@@ -14403,7 +14407,11 @@ def check_audit_comptable_access(request: Request) -> bool:
         return True
     ck = (request.cookies.get("growth_audit_auth") or "").strip()
     exp_tok = _sign_audit_cookie_token(expected_key)
-    return bool(ck and hmac.compare_digest(ck, exp_tok))
+    if not (ck and hmac.compare_digest(ck, exp_tok)):
+        return False
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not _is_csrf_origin_allowed(request):
+        return False
+    return True
 
 
 @app.get("/audit-comptable", response_class=HTMLResponse)
@@ -14415,8 +14423,24 @@ async def page_audit_comptable():
         return HTMLResponse(f.read(), headers=_NO_STORE_HEADERS)
 
 
+_AUDIT_LOGIN_ATTEMPTS: Dict[str, List[float]] = {}
+
+
+def _audit_login_client_ip(request: Request) -> str:
+    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    if fwd:
+        return fwd
+    return getattr(request.client, "host", None) or "unknown"
+
+
 @app.post("/api/audit-comptable/login")
 async def api_audit_comptable_login(request: Request, payload: Dict[str, Any]):
+    ip = _audit_login_client_ip(request)
+    now_ts = time.time()
+    recent = [t for t in _AUDIT_LOGIN_ATTEMPTS.get(ip, []) if (now_ts - t) < 300.0]
+    _AUDIT_LOGIN_ATTEMPTS[ip] = recent
+    if len(recent) >= 10:
+        raise HTTPException(status_code=429, detail="Trop de tentatives de connexion. Réessayez dans 5 minutes.")
     got_k = str(payload.get("key") or "").strip()
     expected_audit = _audit_comptable_secret_key()
     expected_creator = (os.getenv("CREATOR_KEY") or "").strip()
@@ -14430,7 +14454,10 @@ async def api_audit_comptable_login(request: Request, payload: Dict[str, Any]):
     else:
         tok = ""
     if not ok:
+        recent.append(now_ts)
+        _AUDIT_LOGIN_ATTEMPTS[ip] = recent
         raise HTTPException(status_code=403, detail="Code d'accès Audit invalide.")
+    _AUDIT_LOGIN_ATTEMPTS.pop(ip, None)
     resp = JSONResponse({"status": "ok"}, headers=_NO_STORE_HEADERS)
     is_https = (request.url.scheme == "https") or ("render.com" in (request.headers.get("host") or ""))
     resp.set_cookie(
@@ -15045,24 +15072,24 @@ async def api_pme_validation_questions_upload_piece(
     qid = str(question_id or "").strip()
     if not clean_p or not qid or not file or not file.filename:
         raise HTTPException(status_code=400, detail="phone, question_id et fichier requis.")
-    ent_id_c = _resolve_entreprise_id_for_phone(clean_p)
-    up = await _save_courrier_upload(file, clean_p=clean_p, ent_id=ent_id_c, courrier_id=f"pq_{qid[:8]}")
-    file_url = str(up.get("file_url") or "").strip()
-    fsize = int(up.get("file_size") or 0)
-    mime = str(up.get("mime_type") or "")
-    conforme = 1 if (file_url and fsize >= 100 and (mime.startswith("image/") or "pdf" in mime)) else 0
     now_iso = datetime.utcnow().isoformat()
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     tx_id = ""
     try:
         _ensure_audit_pme_questions_table(conn)
-        row = conn.execute("SELECT * FROM audit_pme_questions WHERE id = ? AND phone = ?", (qid, clean_p)).fetchone()
+        row = conn.execute("SELECT id, tx_id, libelle, montant_fcfa FROM audit_pme_questions WHERE id = ? AND phone = ?", (qid, clean_p)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Question introuvable.")
         tx_id = str(row["tx_id"] or "")
         lib = str(row["libelle"] or file.filename or "Pièce justificative")
         mnt = int(row["montant_fcfa"] or 0)
+        ent_id_c = _resolve_entreprise_id_for_phone(clean_p)
+        up = await _save_courrier_upload(file, clean_p=clean_p, ent_id=ent_id_c, courrier_id=f"pq_{qid[:8]}")
+        file_url = str(up.get("file_url") or "").strip()
+        fsize = int(up.get("file_size") or 0)
+        mime = str(up.get("mime_type") or "")
+        conforme = 1 if (file_url and fsize >= 100 and (mime.startswith("image/") or "pdf" in mime)) else 0
         conn.execute(
             "UPDATE audit_pme_questions SET reponse = 'PIECE_UPLOADEE', lu_pme = 1, piece_url = ?, answered_at = ? WHERE id = ? AND phone = ?",
             (file_url, now_iso, qid, clean_p),
