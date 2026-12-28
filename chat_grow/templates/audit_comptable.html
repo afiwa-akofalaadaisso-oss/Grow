@@ -164,11 +164,10 @@
                     </div>
                     <div class="bg-white rounded-xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-4 space-y-2.5">
                         <div class="font-bold text-sm text-[#0f172a]">Actions rapides (opération affichée)</div>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                            <button type="button" onclick="quickAction('detail')" class="p-3 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-semibold text-center cursor-pointer"><i class="fa-solid fa-magnifying-glass block text-sm mb-1 text-[#0f172a]"></i>Consulter</button>
+                        <div class="grid grid-cols-3 gap-2 pt-1">
                             <button type="button" onclick="quickAction('piece')" class="p-3 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-semibold text-center cursor-pointer"><i class="fa-solid fa-file-pdf block text-sm mb-1 text-[#0f172a]"></i>Voir pièce</button>
+                            <button type="button" onclick="if(_items[_idx]) reglerAlerteAudit(_items[_idx].id, _items[_idx].phone)" class="p-3 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold text-center cursor-pointer"><i class="fa-solid fa-check-double block text-sm mb-1"></i>Régler</button>
                             <button type="button" onclick="quickAction('valider')" class="p-3 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-semibold text-center cursor-pointer"><i class="fa-solid fa-check block text-sm mb-1"></i>Valider</button>
-                            <button type="button" onclick="quickAction('corriger')" class="p-3 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-semibold text-center cursor-pointer"><i class="fa-solid fa-rotate block text-sm mb-1 text-[#0f172a]"></i>Correction</button>
                         </div>
                     </div>
                     <div class="bg-white rounded-xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-4 space-y-1.5">
@@ -510,7 +509,7 @@
             const it = _items[_idx];
             if (pos) pos.textContent = `${_idx + 1} / ${_items.length}`;
             const alertBanner = it.alerte
-                ? `<div class="p-2.5 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] font-semibold flex items-center justify-between gap-2"><span><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Anomalie détectée : ${escHtml(it.alerte)}</span><div class="flex items-center gap-1.5"><button type="button" onclick="reglerAlerteAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-2.5 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[10.5px] font-semibold cursor-pointer">Régler</button><button type="button" onclick="quickAction('corriger')" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[10.5px] font-semibold cursor-pointer">Traiter</button></div></div>`
+                ? `<div class="p-2.5 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] font-semibold flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation"></i><span>Anomalie détectée : ${escHtml(it.alerte)}</span></div>`
                 : '';
             const debLines = (it.lignes_debit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#dc2626] mt-0.5">${fmtF(l.montant)}</div>`).join('');
             const credLines = (it.lignes_credit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#16a34a] mt-0.5">${fmtF(l.montant)}</div>`).join('');
@@ -525,10 +524,7 @@
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="font-bold text-[#0f172a]">${escHtml(it.libelle)}</div>
-                    <div class="flex items-center gap-1.5 shrink-0">
-                        <button type="button" onclick="ouvrirQuestionPmeModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.alerte || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[11px] font-semibold cursor-pointer">Question PME</button>
-                        ${it.alerte ? `<button type="button" onclick="reglerAlerteAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-3 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-semibold cursor-pointer">Régler</button>` : ''}
-                    </div>
+                    <button type="button" onclick="ouvrirQuestionPmeModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.alerte || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[11px] font-semibold cursor-pointer shrink-0">Question PME</button>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-black uppercase text-[#5f5b5d] mb-1">Débit</div>${debLines}</div>
