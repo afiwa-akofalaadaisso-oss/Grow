@@ -66,16 +66,9 @@
     <div id="auditMainBox" class="hidden flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <!-- EN-TÊTE -->
         <header class="bg-white border-b border-[#e2e8f0] px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-4 flex-wrap">
-                <div>
-                    <h1 class="text-base font-bold text-[#0f172a]">Supervision Comptable</h1>
-                    <p class="text-[11px] text-[#64748b]">Flux automatique multi-entreprises • Débit / Crédit &amp; Pièces justificatives</p>
-                </div>
-                <div class="relative flex items-center">
-                    <i class="fa-solid fa-magnifying-glass text-[#64748b] text-[11px] absolute left-3 pointer-events-none"></i>
-                    <input id="hdrSearchInput" type="text" oninput="syncHdrSearch(this.value)" placeholder="Rechercher..." class="pl-8 pr-14 py-1.5 rounded-lg bg-[#f8fafc] text-xs text-[#0f172a] w-56 sm:w-64 focus:outline-none focus:bg-[#f1f5f9]">
-                    <span class="absolute right-2 px-1.5 py-0.5 rounded border border-[#e2e8f0] bg-white text-[10px] text-[#64748b] font-semibold pointer-events-none">Ctrl K</span>
-                </div>
+            <div>
+                <h1 class="text-base font-bold text-[#0f172a]">Supervision Comptable</h1>
+                <p class="text-[11px] text-[#64748b]">Flux automatique multi-entreprises • Débit / Crédit &amp; Pièces justificatives</p>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs">
                 <span id="hdrFluxBadge" class="px-3 py-1.5 rounded-full bg-[#f8fafc] border border-[#e2e8f0] text-[#0f172a] font-semibold">Flux actif • 0 op/min</span>
@@ -508,18 +501,6 @@
             else body.innerHTML = `<iframe src="${_blobUrl}" class="w-full h-full rounded-xl bg-white border-0 p-4"></iframe>`;
             document.getElementById('auditDocModal').classList.remove('hidden');
         }
-        function syncHdrSearch(val) {
-            const inp = document.getElementById('auditSearchInput');
-            if (inp) inp.value = val;
-            debouncedAuditSearch();
-        }
-        document.addEventListener('keydown', (e) => {
-            if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
-                e.preventDefault();
-                const h = document.getElementById('hdrSearchInput');
-                if (h) { h.focus(); h.select(); }
-            }
-        });
         function renderPortefeuilleMini() {
             const q = (document.getElementById('portefeuilleMiniSearch')?.value || '').trim().toLowerCase();
             const list = (window._allPortefeuille || []).filter(p => !q || `${p.nom_entreprise} ${p.phone || ''}`.toLowerCase().includes(q));
