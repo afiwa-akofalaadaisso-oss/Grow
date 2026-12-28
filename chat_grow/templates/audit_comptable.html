@@ -378,9 +378,29 @@
             const b = document.getElementById('btnPlayerToggle');
             if (b) b.textContent = 'Démarrer (1/s)';
         }
-        function stepPlayer(delta) {
+        async function stepPlayer(delta) {
             if (!_items.length) return;
-            _idx = (_idx + delta + _items.length) % _items.length;
+            const nextIdx = _idx + delta;
+            if (nextIdx >= _items.length) {
+                if (_auditPage < _auditTotalPages) {
+                    _auditPage += 1;
+                    _idx = 0;
+                    await chargerFluxAudit(true);
+                    return;
+                }
+                _idx = 0;
+            } else if (nextIdx < 0) {
+                if (_auditPage > 1) {
+                    _auditPage -= 1;
+                    await chargerFluxAudit(true);
+                    _idx = Math.max(0, _items.length - 1);
+                    renderPlayer();
+                    return;
+                }
+                _idx = _items.length - 1;
+            } else {
+                _idx = nextIdx;
+            }
             renderPlayer();
         }
         function updatePlayerSpeed() {

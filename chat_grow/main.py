@@ -14586,14 +14586,13 @@ async def api_audit_comptable_flux(
             seen_dup.add(dup_key)
             if alerte:
                 nb_alertes += 1
-                if len(alertes_prio) < 25:
-                    alertes_prio.append({
-                        "id": tid,
-                        "nom_entreprise": nom_ent,
-                        "titre": alerte,
-                        "heure": dt_full[11:16] or dt_full,
-                        "montant_fcfa": mnt,
-                    })
+                alertes_prio.append({
+                    "id": tid,
+                    "nom_entreprise": nom_ent,
+                    "titre": alerte,
+                    "heure": dt_full[11:16] or dt_full,
+                    "montant_fcfa": mnt,
+                })
 
             rev = reviews_map.get(tid) or {}
             rev_st = str(rev.get("statut") or "")
