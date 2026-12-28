@@ -12040,9 +12040,13 @@
                                 ${q.reponse ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${q.reponse === 'OUI' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}">${_escNotif(q.reponse)}</span>` : ''}
                             </div>
                             ${!q.reponse ? `
-                                <div class="flex items-center gap-2 pt-1">
+                                <div class="flex flex-wrap items-center gap-2 pt-1">
                                     <button type="button" onclick="repondreQuestionComptablePme('${_escNotif(q.id)}', 'OUI')" class="flex-1 py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold cursor-pointer">✓ Oui</button>
                                     <button type="button" onclick="repondreQuestionComptablePme('${_escNotif(q.id)}', 'NON')" class="flex-1 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-bold cursor-pointer">✕ Non</button>
+                                    <label class="py-2 px-3 rounded-xl bg-[#110f10] hover:bg-[#27272a] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
+                                        <i class="fa-solid fa-paperclip"></i><span>Joindre la pièce</span>
+                                        <input type="file" accept="image/*,.pdf" class="hidden" onchange="uploaderPieceQuestionPme('${_escNotif(q.id)}', this)">
+                                    </label>
                                 </div>
                             ` : ''}
                         </div>
@@ -12085,6 +12089,20 @@
                     html += `</div>`;
                 });
                 bodyEl.innerHTML = html;
+            };
+
+            window.uploaderPieceQuestionPme = async function (qid, inputEl) {
+                const ph = _getNotifPhone();
+                const file = inputEl && inputEl.files && inputEl.files[0];
+                if (!ph || !qid || !file) return;
+                const fd = new FormData();
+                fd.append('phone', ph);
+                fd.append('question_id', qid);
+                fd.append('file', file);
+                try {
+                    const r = await fetch('/api/pme/validation-questions/upload-piece', { method: 'POST', body: fd });
+                    if (r.ok) { await chargerNotificationsPme(true, false); }
+                } catch (_) { }
             };
 
             window.repondreQuestionComptablePme = async function (qid, rep) {

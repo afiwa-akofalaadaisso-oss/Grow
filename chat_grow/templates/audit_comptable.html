@@ -50,6 +50,7 @@
             <button type="button" onclick="showAuditSection('supervision')" data-sec="supervision" class="nav-item active w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2"><i class="fa-solid fa-scale-balanced w-4"></i><span>Supervision Comptable</span></button>
             <button type="button" onclick="showAuditSection('entreprises')" data-sec="entreprises" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2"><i class="fa-solid fa-building w-4"></i><span>Entreprises</span></button>
             <button type="button" onclick="showAuditSection('documents')" data-sec="documents" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2"><i class="fa-solid fa-file-invoice w-4"></i><span>Documents</span></button>
+            <button type="button" onclick="showAuditSection('regles'); chargerNotifsComptable(true);" data-sec="regles" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2"><span class="flex items-center gap-2"><i class="fa-solid fa-circle-check w-4"></i><span>Réglés &amp; Pièces reçues</span></span><span id="navReglesBadge" class="hidden px-1.5 py-0.5 rounded-full bg-[#eab308] text-[#0f0f10] text-[10px] font-black">0</span></button>
             <button type="button" onclick="showAuditSection('rapports')" data-sec="rapports" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2"><i class="fa-solid fa-chart-pie w-4"></i><span>Rapports</span></button>
             <button type="button" onclick="showAuditSection('aide')" data-sec="aide" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2"><i class="fa-solid fa-circle-question w-4"></i><span>Aide</span></button>
         </nav>
@@ -233,6 +234,20 @@
                 <section class="bg-white rounded-xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-5 space-y-3 text-xs">
                     <h2 class="text-base font-bold text-[#0f172a]">Justificatifs récents du portefeuille</h2>
                     <div id="docsPortefeuilleList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+                </section>
+            </div>
+
+            <!-- SECTION RÉGLÉS & PIÈCES REÇUES -->
+            <div id="sec-regles" class="sec-pane hidden space-y-4">
+                <section class="bg-white rounded-xl border border-[#e2e8f0] shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-5 space-y-3 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-base font-bold text-[#0f172a]">Réglés &amp; Pièces justificatives reçues</h2>
+                            <p class="text-[11px] text-[#64748b]">Suivi en direct des pièces uploadées par les PME, alertes de conformité et réponses Oui/Non.</p>
+                        </div>
+                        <button type="button" onclick="chargerNotifsComptable(true)" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-semibold cursor-pointer">Tout marquer vu</button>
+                    </div>
+                    <div id="reglesNotifsList" class="divide-y divide-[#f1f5f9]"></div>
                 </section>
             </div>
 
@@ -770,6 +785,44 @@
                     <td class="p-2.5 text-right whitespace-nowrap">${rvB} <button type="button" onclick="_idx=${i}; renderPlayer(); quickAction('detail');" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer">Contrôler</button> <button type="button" title="Modifier l'écriture" onclick="ouvrirEditTxModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.compte_syscohada || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-pen"></i></button> <button type="button" title="Supprimer définitivement (doublon)" onclick="supprimerTxAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-2 py-1 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-trash"></i></button></td>
                 </tr>`;
             }).join('') || '<tr><td colspan="8" class="p-6 text-center text-[#5f5b5d]">Aucune opération pour ce filtre.</td></tr>';
+            chargerNotifsComptable(false);
+        }
+        async function chargerNotifsComptable(markRead) {
+            try {
+                if (markRead) {
+                    await fetch('/api/audit-comptable/notifications/mark-read', { method: 'POST', credentials: 'include' });
+                }
+                const rn = await fetch('/api/audit-comptable/notifications', { credentials: 'include' });
+                if (!rn.ok) return;
+                const dn = await rn.json();
+                const b = document.getElementById('navReglesBadge');
+                const uc = Number(dn.unread_count || 0);
+                if (b) {
+                    b.textContent = String(uc);
+                    b.classList.toggle('hidden', uc <= 0);
+                }
+                const box = document.getElementById('reglesNotifsList');
+                if (box) {
+                    const items = dn.items || [];
+                    box.innerHTML = items.map(n => `
+                        <div class="py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded text-[10px] font-bold ${n.conforme ? 'bg-[#ecfdf5] text-[#15803d]' : 'bg-[#fef2f2] text-[#dc2626]'}">${escHtml(n.kind)}</span>
+                                    <span class="font-bold text-[#0f172a]">${escHtml(n.nom_entreprise || n.phone)}</span>
+                                    <span class="text-[10.5px] text-[#64748b]">${escHtml((n.created_at || '').slice(0, 16).replace('T', ' '))}</span>
+                                </div>
+                                <div class="text-xs font-semibold text-[#0f172a] mt-1">${escHtml(n.libelle || '')} • ${fmtF(n.montant_fcfa || 0)}</div>
+                                <div class="text-[11px] text-[#64748b]">${escHtml(n.message || '')}</div>
+                            </div>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                ${n.piece_url ? `<button type="button" data-url="${escHtml(n.piece_url)}" data-title="${escHtml(n.libelle || 'Pièce')}" onclick="ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-semibold text-[11px] cursor-pointer">Ouvrir la pièce</button>` : ''}
+                                ${n.tx_id ? `<button type="button" onclick="showAuditSection('supervision'); jumpToOpId('${escHtml(n.tx_id)}');" class="px-2.5 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Vérifier dans le flux</button>` : ''}
+                            </div>
+                        </div>
+                    `).join('') || '<div class="py-6 text-center text-[#64748b]">Aucune pièce reçue ou réponse PME pour le moment.</div>';
+                }
+            } catch (_) { }
         }
         chargerFluxAudit(true);
         setInterval(() => chargerFluxAudit(false), 15000);

@@ -14536,6 +14536,19 @@ async def api_audit_comptable_flux(
                             tx_preuve_map[tk] = uv
             except Exception:
                 pass
+        try:
+            conn_pq = get_sqlite_conn()
+            try:
+                _ensure_audit_pme_questions_table(conn_pq)
+                for rp_q in conn_pq.execute("SELECT tx_id, piece_url FROM audit_pme_questions WHERE COALESCE(piece_url, '') <> '' AND COALESCE(tx_id, '') <> ''").fetchall():
+                    tk_q = str(rp_q["tx_id"] or "").strip()
+                    uv_q = str(rp_q["piece_url"] or "").strip()
+                    if tk_q and uv_q and tk_q not in tx_preuve_map:
+                        tx_preuve_map[tk_q] = uv_q
+            finally:
+                conn_pq.close()
+        except Exception:
+            pass
 
         seen_dup = set()
         reviews_map: Dict[str, Dict[str, Any]] = {}
@@ -14830,7 +14843,61 @@ def _ensure_audit_pme_questions_table(conn) -> None:
             answered_at TEXT NOT NULL DEFAULT ''
         )"""
     )
+    try:
+        conn.execute("ALTER TABLE audit_pme_questions ADD COLUMN piece_url TEXT NOT NULL DEFAULT ''")
+        conn.commit()
+    except Exception:
+        pass
+
+
+def _ensure_audit_comptable_notifs_table(conn) -> None:
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS audit_comptable_notifications (
+            id TEXT PRIMARY KEY,
+            kind TEXT NOT NULL DEFAULT 'REGLE',
+            tx_id TEXT NOT NULL DEFAULT '',
+            phone TEXT NOT NULL DEFAULT '',
+            nom_entreprise TEXT NOT NULL DEFAULT '',
+            libelle TEXT NOT NULL DEFAULT '',
+            montant_fcfa INTEGER NOT NULL DEFAULT 0,
+            piece_url TEXT NOT NULL DEFAULT '',
+            conforme INTEGER NOT NULL DEFAULT 1,
+            message TEXT NOT NULL DEFAULT '',
+            lu_comptable INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        )"""
+    )
     conn.commit()
+
+
+def _push_audit_comptable_notif(
+    conn,
+    kind: str,
+    tx_id: str,
+    phone: str,
+    libelle: str,
+    montant_fcfa: int,
+    message: str,
+    piece_url: str = "",
+    conforme: int = 1,
+) -> str:
+    _ensure_audit_comptable_notifs_table(conn)
+    nid = f"an_{uuid.uuid4().hex[:10]}"
+    now_iso = datetime.utcnow().isoformat()
+    ent_n = ""
+    try:
+        ent_o = get_entreprise_by_phone_resilient(phone) or {}
+        ent_n = str(ent_o.get("nom_entreprise") or phone)
+    except Exception:
+        ent_n = phone
+    conn.execute(
+        """INSERT INTO audit_comptable_notifications
+        (id, kind, tx_id, phone, nom_entreprise, libelle, montant_fcfa, piece_url, conforme, message, lu_comptable, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
+        (nid, kind, tx_id, phone, ent_n, libelle[:160], int(montant_fcfa or 0), piece_url, int(conforme), message[:300], now_iso),
+    )
+    conn.commit()
+    return nid
 
 
 @app.post("/api/audit-comptable/question-pme")
@@ -14950,11 +15017,118 @@ async def api_pme_validation_questions_repondre(request: Request, payload: Dict[
                    ON CONFLICT(tx_id) DO UPDATE SET statut = excluded.statut, observation = excluded.observation, updated_at = excluded.updated_at""",
                 (tx_id, clean_p, new_st, obs_txt, now_iso),
             )
+        _push_audit_comptable_notif(
+            conn,
+            "PME_REPONSE",
+            tx_id,
+            clean_p,
+            str(row["libelle"] or "Validation comptable"),
+            int(row["montant_fcfa"] or 0),
+            f"La PME a répondu {rep} : {str(row['question'] or '')[:140]}",
+            conforme=1 if rep == "OUI" else 0,
+        )
         conn.commit()
     finally:
         conn.close()
     _AUDIT_FLUX_CACHE["ts"] = 0.0
     return {"status": "ok", "id": qid, "tx_id": tx_id, "reponse": rep}
+
+
+@app.post("/api/pme/validation-questions/upload-piece")
+async def api_pme_validation_questions_upload_piece(
+    request: Request,
+    phone: str = Form(...),
+    question_id: str = Form(...),
+    file: UploadFile = File(...),
+):
+    clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)
+    qid = str(question_id or "").strip()
+    if not clean_p or not qid or not file or not file.filename:
+        raise HTTPException(status_code=400, detail="phone, question_id et fichier requis.")
+    ent_id_c = _resolve_entreprise_id_for_phone(clean_p)
+    up = await _save_courrier_upload(file, clean_p=clean_p, ent_id=ent_id_c, courrier_id=f"pq_{qid[:8]}")
+    file_url = str(up.get("file_url") or "").strip()
+    fsize = int(up.get("file_size") or 0)
+    mime = str(up.get("mime_type") or "")
+    conforme = 1 if (file_url and fsize >= 100 and (mime.startswith("image/") or "pdf" in mime)) else 0
+    now_iso = datetime.utcnow().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    tx_id = ""
+    try:
+        _ensure_audit_pme_questions_table(conn)
+        row = conn.execute("SELECT * FROM audit_pme_questions WHERE id = ? AND phone = ?", (qid, clean_p)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Question introuvable.")
+        tx_id = str(row["tx_id"] or "")
+        lib = str(row["libelle"] or file.filename or "Pièce justificative")
+        mnt = int(row["montant_fcfa"] or 0)
+        conn.execute(
+            "UPDATE audit_pme_questions SET reponse = 'PIECE_UPLOADEE', lu_pme = 1, piece_url = ?, answered_at = ? WHERE id = ? AND phone = ?",
+            (file_url, now_iso, qid, clean_p),
+        )
+        if tx_id:
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS audit_supervision_reviews (
+                    tx_id TEXT PRIMARY KEY, phone TEXT NOT NULL DEFAULT '',
+                    statut TEXT NOT NULL DEFAULT 'VALIDE', observation TEXT NOT NULL DEFAULT '',
+                    compte_suggere TEXT NOT NULL DEFAULT '', auteur TEXT NOT NULL DEFAULT 'SUPERVISION_COMPTABLE',
+                    updated_at TEXT NOT NULL
+                )"""
+            )
+            conn.execute(
+                """INSERT INTO audit_supervision_reviews (tx_id, phone, statut, observation, compte_suggere, auteur, updated_at)
+                   VALUES (?, ?, 'CORRIGE', ?, '', 'PME_PIECE', ?)
+                   ON CONFLICT(tx_id) DO UPDATE SET statut = 'CORRIGE', observation = excluded.observation, updated_at = excluded.updated_at""",
+                (tx_id, clean_p, f"Pièce uploadée par la PME ({file.filename})", now_iso),
+            )
+        _push_audit_comptable_notif(
+            conn,
+            "PIECE_UPLOADEE" if conforme else "CONFORMITE_ALERTE",
+            tx_id,
+            clean_p,
+            lib,
+            mnt,
+            f"Pièce justificative uploadée ({file.filename}) — prête à vérifier dans le flux." if conforme else f"Pièce uploadée ({file.filename}) à vérifier (format/taille suspect).",
+            piece_url=file_url,
+            conforme=conforme,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "id": qid, "tx_id": tx_id, "piece_url": file_url, "conforme": bool(conforme)}
+
+
+@app.get("/api/audit-comptable/notifications")
+async def api_audit_comptable_notifications(request: Request):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_audit_comptable_notifs_table(conn)
+        rows = conn.execute("SELECT * FROM audit_comptable_notifications ORDER BY created_at DESC LIMIT 100").fetchall()
+        items = [dict(r) for r in rows]
+        unread = sum(1 for x in items if not int(x.get("lu_comptable") or 0))
+        return {"status": "ok", "unread_count": unread, "items": items}
+    finally:
+        conn.close()
+
+
+@app.post("/api/audit-comptable/notifications/mark-read")
+async def api_audit_comptable_notifications_mark_read(request: Request):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_audit_comptable_notifs_table(conn)
+        conn.execute("UPDATE audit_comptable_notifications SET lu_comptable = 1 WHERE lu_comptable = 0")
+        conn.commit()
+        return {"status": "ok"}
+    finally:
+        conn.close()
 
 
 def _ensure_audit_undo_table(conn) -> None:
@@ -15187,6 +15361,18 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
                 fname = re.sub(r"[^a-zA-Z0-9._-]+", "_", str(d_txp.get("libelle") or "piece"))[:48]
         finally:
             conn_txp.close()
+    if not raw_url:
+        try:
+            conn_pq2 = get_sqlite_conn()
+            try:
+                _ensure_audit_pme_questions_table(conn_pq2)
+                rp_q2 = conn_pq2.execute("SELECT piece_url FROM audit_pme_questions WHERE tx_id = ? AND COALESCE(piece_url, '') <> '' ORDER BY answered_at DESC LIMIT 1", (tid,)).fetchone()
+                if rp_q2 and rp_q2["piece_url"]:
+                    raw_url = str(rp_q2["piece_url"]).strip()
+            finally:
+                conn_pq2.close()
+        except Exception:
+            pass
     if not raw_url:
         sp_p = get_supabase()
         if sp_p:
