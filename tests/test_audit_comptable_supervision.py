@@ -377,6 +377,28 @@ class TestAuditComptableSupervision(unittest.TestCase):
         self.assertEqual(r_f_429.status_code, 429)
         m._FISCAL_LOGIN_ATTEMPTS.clear()
 
+        # 8. Validation montant non-numérique (400) & garde-fou cross-tenant sur tx/update et tx/delete (403)
+        with patch.object(m, "get_supabase", return_value=None), \
+             patch.object(db, "get_supabase_client", return_value=None):
+            r_bad_mnt = anon_client.post(
+                "/api/audit-comptable/tx/update",
+                json={"tx_id": "tx-sup-001", "phone": "221770001101", "montant_fcfa": "not-a-number"},
+                headers=hdrs_audit,
+            )
+            self.assertEqual(r_bad_mnt.status_code, 400)
+            r_cross_upd = anon_client.post(
+                "/api/audit-comptable/tx/update",
+                json={"tx_id": "tx-sup-003", "phone": "221770001101", "libelle": "Hijack"},
+                headers=hdrs_audit,
+            )
+            self.assertEqual(r_cross_upd.status_code, 403)
+            r_cross_del = anon_client.post(
+                "/api/audit-comptable/tx/delete",
+                json={"tx_id": "tx-sup-003", "phone": "221770001101"},
+                headers=hdrs_audit,
+            )
+            self.assertEqual(r_cross_del.status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

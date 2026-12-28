@@ -12866,6 +12866,19 @@ async def api_admin_dossier_fiscal_piece(request: Request, phone: str = "", ref:
         raise HTTPException(status_code=404, detail="Fichier justificatif absent.")
 
     disp = "attachment" if int(download or 0) == 1 else "inline"
+    if raw_url.startswith("/api/pme/courriers/") and raw_url.endswith("/telecharger"):
+        cid_part = re.sub(r"[^a-zA-Z0-9_-]", "", raw_url[len("/api/pme/courriers/"):-len("/telecharger")].strip("/"))
+        if cid_part:
+            for seg in ([ent_id_str] if ent_id_str else []) + [f"phone_{clean_p}"]:
+                cdir = _safe_join_private(_COURRIER_PRIVATE_DIR, seg, cid_part)
+                if os.path.isdir(cdir):
+                    files_c = [fn for fn in os.listdir(cdir) if os.path.isfile(os.path.join(cdir, fn))]
+                    if files_c:
+                        fpath = _safe_join_private(cdir, files_c[0])
+                        ext = os.path.splitext(fpath)[1].lower()
+                        mime = "application/pdf" if ext == ".pdf" else ("image/png" if ext == ".png" else ("image/jpeg" if ext in (".jpg", ".jpeg") else "application/octet-stream"))
+                        with open(fpath, "rb") as fp:
+                            return _safe_piece_response(fp.read(), mime, fname, ext)
     if raw_url.startswith("/api/pieces/") or raw_url.startswith("/api/pme/pieces/"):
         pid_part = raw_url.rstrip("/").split("/")[-1].split("?")[0]
         rec_p = _fetch_piece_record_by_id(pid_part)
@@ -15179,6 +15192,21 @@ async def api_audit_comptable_notifications_mark_read(request: Request):
         conn.close()
 
 
+def _audit_tx_belongs_to_phone(conn: Any, tx_row: Dict[str, Any], clean_p: str) -> bool:
+    if not clean_p or not tx_row:
+        return True
+    tx_eid = str(tx_row.get("entreprise_id") or "").strip()
+    if not tx_eid:
+        return True
+    ent_r = conn.execute("SELECT id FROM entreprises WHERE telephone_whatsapp = ? LIMIT 1", (clean_p,)).fetchone()
+    if ent_r and ent_r["id"]:
+        return str(ent_r["id"]).strip() == tx_eid
+    ent_res = get_entreprise_by_phone_resilient(clean_p) or {}
+    if ent_res.get("id"):
+        return str(ent_res["id"]).strip() == tx_eid
+    return True
+
+
 def _ensure_audit_undo_table(conn) -> None:
     conn.execute(
         """CREATE TABLE IF NOT EXISTS audit_undo_history (
@@ -15223,6 +15251,8 @@ async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any
         row = conn.execute("SELECT * FROM transactions WHERE id = ? LIMIT 1", (tx_id,)).fetchone()
         if row:
             avant = dict(row)
+            if not _audit_tx_belongs_to_phone(conn, avant, clean_p):
+                raise HTTPException(status_code=403, detail="Écriture hors périmètre de cette entreprise.")
             _push_audit_undo(conn, "UPDATE", tx_id, clean_p, avant)
         sets = ["updated_at = ?"]
         vals: List[Any] = [now_iso]
@@ -15232,9 +15262,13 @@ async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any
         if lib:
             sets.append("libelle = ?")
             vals.append(lib)
+        mnt_f: Optional[float] = None
         if mnt is not None and str(mnt).strip() != "":
             import math as _m_aud
-            mnt_f = float(mnt)
+            try:
+                mnt_f = float(mnt)
+            except (ValueError, TypeError):
+                raise HTTPException(status_code=400, detail="Montant invalide.")
             if not _m_aud.isfinite(mnt_f) or mnt_f < 0:
                 raise HTTPException(status_code=400, detail="Montant invalide.")
             sets.append("montant_fcfa = ?")
@@ -15300,6 +15334,8 @@ async def api_audit_comptable_tx_delete(request: Request, payload: Dict[str, Any
         row = conn.execute("SELECT * FROM transactions WHERE id = ? LIMIT 1", (tx_id,)).fetchone()
         if row:
             avant = dict(row)
+            if not _audit_tx_belongs_to_phone(conn, avant, clean_p):
+                raise HTTPException(status_code=403, detail="Écriture hors périmètre de cette entreprise.")
             _push_audit_undo(conn, "DELETE", tx_id, clean_p, avant)
         conn.execute("DELETE FROM transactions WHERE id = ?", (tx_id,))
         conn.execute("DELETE FROM audit_supervision_reviews WHERE tx_id = ?", (tx_id,))
@@ -15474,6 +15510,19 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
                 pass
     if not raw_url:
         raise HTTPException(status_code=404, detail="Pièce justificative introuvable.")
+    if raw_url.startswith("/api/pme/courriers/") and raw_url.endswith("/telecharger"):
+        cid_part = re.sub(r"[^a-zA-Z0-9_-]", "", raw_url[len("/api/pme/courriers/"):-len("/telecharger")].strip("/"))
+        if cid_part:
+            for seg in ([ent_id_str] if ent_id_str else []) + [f"phone_{clean_p}"]:
+                cdir = _safe_join_private(_COURRIER_PRIVATE_DIR, seg, cid_part)
+                if os.path.isdir(cdir):
+                    files_c = [fn for fn in os.listdir(cdir) if os.path.isfile(os.path.join(cdir, fn))]
+                    if files_c:
+                        fpath = _safe_join_private(cdir, files_c[0])
+                        ext = os.path.splitext(fpath)[1].lower()
+                        mime = "application/pdf" if ext == ".pdf" else ("image/png" if ext == ".png" else ("image/jpeg" if ext in (".jpg", ".jpeg") else "application/octet-stream"))
+                        with open(fpath, "rb") as fp:
+                            return _safe_piece_response(fp.read(), mime, fname, ext)
     if raw_url.startswith("/api/pieces/") or raw_url.startswith("/api/pme/pieces/"):
         pid_part = raw_url.rstrip("/").split("/")[-1].split("?")[0]
         rec_p = _fetch_piece_record_by_id(pid_part)
