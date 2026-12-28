@@ -271,6 +271,17 @@
         </main>
     </div>
 
+    <!-- MODALE DÉTAIL COMPLET OPÉRATION (AU CLIC SUR UNE LIGNE) -->
+    <div id="auditOpDetailModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onclick="if(event.target===this)this.classList.add('hidden')">
+        <div class="bg-white rounded-xl border border-[#e2e8f0] shadow-2xl w-full max-w-2xl overflow-hidden text-xs">
+            <div class="px-5 py-3 border-b border-[#e2e8f0] flex items-center justify-between bg-[#0f0f10] text-white">
+                <div class="font-bold text-sm flex items-center gap-2"><i class="fa-solid fa-file-invoice text-[#eab308]"></i><span>Détail complet de l'opération</span></div>
+                <button type="button" onclick="document.getElementById('auditOpDetailModal').classList.add('hidden')" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer">Fermer</button>
+            </div>
+            <div id="auditOpDetailBody" class="p-5 space-y-3"></div>
+        </div>
+    </div>
+
     <!-- MODALE PIÈCE -->
     <div id="auditDocModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden border border-[#e5e7eb]">
@@ -608,6 +619,42 @@
                     <div class="text-[11px] font-semibold text-[#0f172a]">${p.nb_ops} op. • <span class="${p.nb_alertes ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${p.nb_alertes} alerte(s)</span> • ${p.nb_sans_piece} sans pièce</div>
                 </div>`).join('') || '<div class="col-span-full text-center text-[#64748b] py-6">Aucune entreprise trouvée.</div>';
         }
+        function ouvrirDetailLigneAudit(idx) {
+            const it = _items[idx];
+            if (!it) return;
+            _idx = idx;
+            pausePlayer();
+            renderPlayer();
+            const debLines = (it.lignes_debit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#dc2626] mt-0.5">${fmtF(l.montant)}</div>`).join('');
+            const credLines = (it.lignes_credit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#16a34a] mt-0.5">${fmtF(l.montant)}</div>`).join('');
+            const alertBox = it.alerte ? `<div class="p-2.5 rounded-lg bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] font-semibold"><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>${escHtml(it.alerte)}</div>` : '';
+            const pieceBtn = it.piece_url
+                ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer"><i class="fa-solid fa-file-pdf mr-1"></i>Ouvrir la pièce justificative</button>`
+                : `<span class="px-2.5 py-1 rounded-lg bg-[#fffbeb] text-[#d97706] font-semibold">Pièce manquante</span>`;
+            document.getElementById('auditOpDetailBody').innerHTML = `
+                ${alertBox}
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold text-sm text-[#0f172a]">${escHtml(it.nom_entreprise)} <span class="px-2 py-0.5 rounded bg-[#f8fafc] border border-[#e2e8f0] text-[10px] ml-1">${escHtml(it.regime_fiscal || 'CGU')}</span></div>
+                    <div class="text-[11px] text-[#64748b]">Réf. ${escHtml(String(it.id || '').slice(0, 14))} • ${escHtml(it.date_heure)}</div>
+                </div>
+                <div class="font-bold text-[#0f172a] text-sm">${escHtml(it.libelle)}</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b] mb-1">Débit</div>${debLines}</div>
+                    <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b] mb-1">Crédit</div>${credLines}</div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#e2e8f0]">
+                    <div class="flex flex-wrap items-center gap-3">${pieceBtn}<span class="text-[#64748b]">Auteur : <strong class="text-[#0f172a]">${escHtml(it.auteur)}</strong></span><span class="text-[#64748b]">Journal : <strong class="text-[#0f172a]">${escHtml(it.journal)}</strong></span></div>
+                    <span class="px-2.5 py-1 rounded bg-[#ecfdf5] text-[#15803d] font-semibold">${it.equilibre_ok ? 'Équilibre débit / crédit OK' : 'Déséquilibre détecté'}</span>
+                </div>
+                ${it.review_observation ? `<div class="p-2.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-[#0f172a]"><strong>Observation :</strong> ${escHtml(it.review_observation)}</div>` : ''}
+                <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#e2e8f0]">
+                    <button type="button" onclick="document.getElementById('auditOpDetailModal').classList.add('hidden'); ouvrirQuestionPmeModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.alerte || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Question PME</button>
+                    <button type="button" onclick="document.getElementById('auditOpDetailModal').classList.add('hidden'); ouvrirEditTxModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.compte_syscohada || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Modifier</button>
+                    ${it.alerte ? `<button type="button" onclick="document.getElementById('auditOpDetailModal').classList.add('hidden'); reglerAlerteAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-3 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold cursor-pointer">Régler</button>` : ''}
+                    <button type="button" onclick="document.getElementById('auditOpDetailModal').classList.add('hidden'); quickAction('valider')" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer">Valider</button>
+                </div>`;
+            document.getElementById('auditOpDetailModal').classList.remove('hidden');
+        }
         function ouvrirEditTxModal(txId, phone, compte, libelle, montant) {
             document.getElementById('etTxId').value = txId || '';
             document.getElementById('etPhone').value = phone || '';
@@ -771,10 +818,10 @@
             const REV_LBL = { 'VALIDE': ['Validée', 'bg-emerald-50 text-emerald-700 border border-emerald-200'], 'MAUVAISE_IMPUTATION': ['Imputation', 'bg-red-50 text-red-700 border border-red-200'], 'CORRECTION_DEMANDEE': ['Correction', 'bg-amber-50 text-amber-700 border border-amber-200'], 'CORRIGE': ['Corrigée', 'bg-indigo-50 text-indigo-700 border border-indigo-200'] };
             document.getElementById('auditTableBody').innerHTML = _items.map((it, i) => {
                 const stB = it.alerte ? `<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200 font-bold text-[10px]">${escHtml(it.alerte)}</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[10px]">OK</span>`;
-                const pB = it.piece_url ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10px] cursor-pointer">Ouvrir</button>` : `<span class="text-[10px] text-[#d97706] font-semibold">Manquante</span>`;
+                const pB = it.piece_url ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="event.stopPropagation(); ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10px] cursor-pointer">Ouvrir</button>` : `<span class="text-[10px] text-[#d97706] font-semibold">Manquante</span>`;
                 const rv = REV_LBL[it.review_statut];
                 const rvB = rv ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${rv[1]}">${escHtml(rv[0])}</span>` : '';
-                return `<tr class="hover:bg-[#f8fafc]">
+                return `<tr onclick="ouvrirDetailLigneAudit(${i})" class="hover:bg-[#f8fafc] cursor-pointer">
                     <td class="p-2.5 whitespace-nowrap text-[#64748b]">${escHtml(it.date_heure)}</td>
                     <td class="p-2.5 font-bold text-[#0f172a]">${escHtml(it.nom_entreprise)}</td>
                     <td class="p-2.5"><div class="font-semibold text-[#0f172a]">${escHtml(it.libelle)}</div><div class="text-[10px] text-[#64748b]">${escHtml(it.journal)}</div></td>
@@ -782,7 +829,7 @@
                     <td class="p-2.5 text-right font-black whitespace-nowrap ${it.debit_fcfa ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${fmtF(it.debit_fcfa || it.credit_fcfa)}</td>
                     <td class="p-2.5 text-center">${pB}</td>
                     <td class="p-2.5">${stB}</td>
-                    <td class="p-2.5 text-right whitespace-nowrap">${rvB} <button type="button" onclick="_idx=${i}; renderPlayer(); quickAction('detail');" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer">Contrôler</button> <button type="button" title="Modifier l'écriture" onclick="ouvrirEditTxModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.compte_syscohada || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-pen"></i></button> <button type="button" title="Supprimer définitivement (doublon)" onclick="supprimerTxAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-2 py-1 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-trash"></i></button></td>
+                    <td class="p-2.5 text-right whitespace-nowrap">${rvB} <button type="button" onclick="event.stopPropagation(); _idx=${i}; renderPlayer(); quickAction('detail');" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer">Contrôler</button> <button type="button" title="Modifier l'écriture" onclick="event.stopPropagation(); ouvrirEditTxModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.compte_syscohada || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-pen"></i></button> <button type="button" title="Supprimer définitivement (doublon)" onclick="event.stopPropagation(); supprimerTxAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-2 py-1 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-trash"></i></button></td>
                 </tr>`;
             }).join('') || '<tr><td colspan="8" class="p-6 text-center text-[#5f5b5d]">Aucune opération pour ce filtre.</td></tr>';
             chargerNotifsComptable(false);
