@@ -437,7 +437,7 @@
             const it = _items[_idx];
             if (pos) pos.textContent = `${_idx + 1} / ${_items.length}`;
             const alertBanner = it.alerte
-                ? `<div class="p-2.5 rounded-xl bg-[#faf8f5] border border-[#e5e7eb] text-[#1e293b] font-bold flex items-center justify-between"><span><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Anomalie détectée : ${escHtml(it.alerte)}</span><button type="button" onclick="quickAction('corriger')" class="px-2.5 py-1 rounded-lg bg-[#1e293b] text-white text-[10.5px] font-bold cursor-pointer">Traiter</button></div>`
+                ? `<div class="p-2.5 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] font-semibold flex items-center justify-between gap-2"><span><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Anomalie détectée : ${escHtml(it.alerte)}</span><div class="flex items-center gap-1.5"><button type="button" onclick="reglerAlerteAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-2.5 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[10.5px] font-semibold cursor-pointer">Régler</button><button type="button" onclick="quickAction('corriger')" class="px-2.5 py-1 rounded-lg bg-[#4f46e5] hover:bg-[#4338ca] text-white text-[10.5px] font-semibold cursor-pointer">Traiter</button></div></div>`
                 : '';
             const debLines = (it.lignes_debit || []).map(l => `<div class="font-bold text-[#4f46e5]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#dc2626] mt-0.5">${fmtF(l.montant)}</div>`).join('');
             const credLines = (it.lignes_credit || []).map(l => `<div class="font-bold text-[#4f46e5]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#16a34a] mt-0.5">${fmtF(l.montant)}</div>`).join('');
@@ -450,7 +450,10 @@
                     <div class="font-black text-sm text-[#110f10]">${escHtml(it.nom_entreprise)} <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[10px] font-bold ml-1">${escHtml(it.regime_fiscal || 'CGU')}</span></div>
                     <div class="text-[11px] text-[#5f5b5d]">Réf. ${escHtml(String(it.id || '').slice(0, 12))} • ${escHtml(it.date_heure)}</div>
                 </div>
-                <div class="font-bold text-[#110f10]">${escHtml(it.libelle)}</div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="font-bold text-[#0f172a]">${escHtml(it.libelle)}</div>
+                    ${it.alerte ? `<button type="button" onclick="reglerAlerteAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-3 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-semibold cursor-pointer shrink-0">Régler</button>` : ''}
+                </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-black uppercase text-[#5f5b5d] mb-1">Débit</div>${debLines}</div>
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-black uppercase text-[#5f5b5d] mb-1">Crédit</div>${credLines}</div>
@@ -540,6 +543,15 @@
                     <div class="text-[11px] font-semibold text-[#0f172a]">${p.nb_ops} op. • <span class="${p.nb_alertes ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${p.nb_alertes} alerte(s)</span> • ${p.nb_sans_piece} sans pièce</div>
                 </div>`).join('') || '<div class="col-span-full text-center text-[#64748b] py-6">Aucune entreprise trouvée.</div>';
         }
+        async function reglerAlerteAudit(txId, phone) {
+            if (!txId) return;
+            const r = await fetch('/api/audit-comptable/review', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ tx_id: txId, phone: phone || '', statut: 'CORRIGE', compte_suggere: '', observation: 'Alerte réglée par le comptable' })
+            });
+            if (r.ok) { await chargerFluxAudit(true); }
+        }
         function jumpToOpId(id) {
             const idx = _items.findIndex(x => x.id === id);
             if (idx >= 0) { _idx = idx; pausePlayer(); renderPlayer(); }
@@ -576,10 +588,13 @@
             const prios = d.alertes_prioritaires || [];
             document.getElementById('prioCount').textContent = String(st.nb_alertes || prios.length);
             document.getElementById('prioAlertsList').innerHTML = prios.map(al => `
-                <button type="button" onclick="jumpToOpId('${escHtml(al.id)}')" class="w-full text-left py-2.5 px-1 hover:bg-[#f8fafc] cursor-pointer">
-                    <div class="font-semibold text-[#dc2626]">${escHtml(al.titre)} <span class="text-[#64748b] font-normal float-right">${escHtml(al.heure)}</span></div>
-                    <div class="text-[10.5px] text-[#64748b] truncate">${escHtml(al.nom_entreprise)} • ${fmtF(al.montant_fcfa)}</div>
-                </button>`).join('') || '<div class="text-[#64748b] py-3 text-center">Aucune alerte prioritaire.</div>';
+                <div onclick="jumpToOpId('${escHtml(al.id)}')" class="w-full flex items-center justify-between gap-2 py-2.5 px-1 hover:bg-[#f8fafc] cursor-pointer">
+                    <div class="min-w-0 flex-1">
+                        <div class="font-semibold text-[#dc2626] flex items-center justify-between gap-2"><span>${escHtml(al.titre)}</span><span class="text-[#64748b] font-normal text-[10px]">${escHtml(al.heure)}</span></div>
+                        <div class="text-[10.5px] text-[#64748b] truncate">${escHtml(al.nom_entreprise)} • ${fmtF(al.montant_fcfa)}</div>
+                    </div>
+                    <button type="button" onclick="event.stopPropagation(); reglerAlerteAudit('${escHtml(al.id)}', '${escHtml(al.phone || '')}')" class="px-2.5 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[10px] font-semibold shrink-0 cursor-pointer">Régler</button>
+                </div>`).join('') || '<div class="text-[#64748b] py-3 text-center">Aucune alerte prioritaire.</div>';
 
             const pf = d.portefeuille || [];
             window._allPortefeuille = pf;

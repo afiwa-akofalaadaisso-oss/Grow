@@ -14584,18 +14584,21 @@ async def api_audit_comptable_flux(
             elif mnt >= 500_000 and not has_piece:
                 alerte = "Montant élevé sans pièce"
             seen_dup.add(dup_key)
+            rev = reviews_map.get(tid) or {}
+            rev_st = str(rev.get("statut") or "")
+            if rev_st in ("VALIDE", "CORRIGE"):
+                alerte = ""
             if alerte:
                 nb_alertes += 1
                 alertes_prio.append({
                     "id": tid,
+                    "phone": ph,
                     "nom_entreprise": nom_ent,
                     "titre": alerte,
                     "heure": dt_full[11:16] or dt_full,
                     "montant_fcfa": mnt,
                 })
 
-            rev = reviews_map.get(tid) or {}
-            rev_st = str(rev.get("statut") or "")
             if rev_st in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE"):
                 nb_corrections += 1
             elif rev_st == "VALIDE":
