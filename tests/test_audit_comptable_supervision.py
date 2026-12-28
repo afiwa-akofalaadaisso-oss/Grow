@@ -276,6 +276,10 @@ class TestAuditComptableSupervision(unittest.TestCase):
         self.assertIn("1 s", html)
         self.assertIn("/api/audit-comptable/flux", html)
         self.assertIn("/api/audit-comptable/review", html)
+        self.assertIn("Voir ds journal", html)
+        self.assertIn("Voir dans le lecteur", html)
+        self.assertIn("btnEtDebit", html)
+        self.assertIn("btnEtCredit", html)
 
     def test_06_security_pentest_xss_auth_and_pme_isolation(self):
         # 1. Aucune interpolation JS directe dans onclick="${escHtml(...)}" sur audit_comptable.html

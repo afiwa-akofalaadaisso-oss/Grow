@@ -15267,6 +15267,13 @@ async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any
     cpt = str(payload.get("compte_syscohada") or "").strip()[:80]
     lib = str(payload.get("libelle") or "").strip()[:200]
     mnt = payload.get("montant_fcfa")
+    t_flux = str(payload.get("type_flux") or "").strip().upper()
+    if t_flux and t_flux not in ("DEPENSE", "RECETTE", "ENTREE", "SORTIE"):
+        raise HTTPException(status_code=400, detail="type_flux invalide (DEPENSE ou RECETTE).")
+    if t_flux == "SORTIE":
+        t_flux = "DEPENSE"
+    elif t_flux == "ENTREE":
+        t_flux = "RECETTE"
     motif = str(payload.get("motif") or "Correction comptable").strip()[:240]
     if not tx_id:
         raise HTTPException(status_code=400, detail="tx_id requis.")
@@ -15289,6 +15296,9 @@ async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any
         if lib:
             sets.append("libelle = ?")
             vals.append(lib)
+        if t_flux:
+            sets.append("type_flux = ?")
+            vals.append(t_flux)
         mnt_f: Optional[float] = None
         if mnt is not None and str(mnt).strip() != "":
             import math as _m_aud
@@ -15326,6 +15336,8 @@ async def api_audit_comptable_tx_update(request: Request, payload: Dict[str, Any
             upd_sp["compte_syscohada"] = cpt
         if lib:
             upd_sp["libelle"] = lib
+        if t_flux:
+            upd_sp["type_flux"] = t_flux
         if mnt is not None and str(mnt).strip() != "":
             upd_sp["montant_fcfa"] = float(mnt)
         _sync_supabase_record(
@@ -15407,8 +15419,8 @@ async def api_audit_comptable_undo(request: Request):
         now_iso = datetime.utcnow().isoformat()
         if act == "UPDATE" and tx_id and snap:
             conn.execute(
-                "UPDATE transactions SET compte_syscohada = ?, libelle = ?, montant_fcfa = ?, updated_at = ? WHERE id = ?",
-                (snap.get("compte_syscohada"), snap.get("libelle"), float(snap.get("montant_fcfa") or 0), now_iso, tx_id),
+                "UPDATE transactions SET compte_syscohada = ?, libelle = ?, type_flux = COALESCE(?, type_flux), montant_fcfa = ?, updated_at = ? WHERE id = ?",
+                (snap.get("compte_syscohada"), snap.get("libelle"), snap.get("type_flux"), float(snap.get("montant_fcfa") or 0), now_iso, tx_id),
             )
             conn.execute("DELETE FROM audit_supervision_reviews WHERE tx_id = ?", (tx_id,))
         elif act == "DELETE" and tx_id and snap:

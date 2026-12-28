@@ -333,7 +333,14 @@
                 <h3 class="text-sm font-bold text-[#0f172a]">Modifier l'écriture comptable</h3>
                 <button type="button" onclick="document.getElementById('auditTxEditModal').classList.add('hidden')" class="px-2.5 py-1 rounded-lg bg-[#f8fafc] font-semibold cursor-pointer">Fermer</button>
             </div>
-            <input type="hidden" id="etTxId"><input type="hidden" id="etPhone">
+            <input type="hidden" id="etTxId"><input type="hidden" id="etPhone"><input type="hidden" id="etTypeFlux" value="DEPENSE">
+            <div>
+                <label class="text-[10.5px] font-bold text-[#64748b] uppercase block mb-1">Sens de l'écriture (Débit / Crédit)</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="btnEtDebit" onclick="setEtTypeFlux('DEPENSE')" class="py-2 rounded-lg font-bold border border-[#cbd5e1] cursor-pointer transition">Débit (Sortie)</button>
+                    <button type="button" id="btnEtCredit" onclick="setEtTypeFlux('RECETTE')" class="py-2 rounded-lg font-bold border border-[#cbd5e1] cursor-pointer transition">Crédit (Entrée)</button>
+                </div>
+            </div>
             <div>
                 <label class="text-[10.5px] font-bold text-[#64748b] uppercase block mb-1">Compte SYSCOHADA</label>
                 <input id="etCompte" type="text" required placeholder="Ex: 601 - Achats, 455 - Compte courant..." class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] font-semibold focus:outline-none focus:bg-[#f1f5f9]">
@@ -524,7 +531,10 @@
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="font-bold text-[#0f172a]">${escHtml(it.libelle)}</div>
-                    <button type="button" onclick="ouvrirQuestionPmeCurrent()" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[11px] font-semibold cursor-pointer shrink-0">Question PME</button>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="voirDansJournalCurrent()" class="px-2.5 py-1 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] text-[#0f172a] text-[11px] font-semibold cursor-pointer"><i class="fa-solid fa-table-list mr-1"></i>Voir ds journal</button>
+                        <button type="button" onclick="ouvrirQuestionPmeCurrent()" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-[11px] font-semibold cursor-pointer">Question PME</button>
+                    </div>
                 </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-black uppercase text-[#5f5b5d] mb-1">Débit</div>${debLines}</div>
@@ -644,6 +654,7 @@
                 </div>
                 ${it.review_observation ? `<div class="p-2.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-[#0f172a]"><strong>Observation :</strong> ${escHtml(it.review_observation)}</div>` : ''}
                 <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#e2e8f0]">
+                    <button type="button" onclick="const d=window._auditDetailItem; if(!d)return; document.getElementById('auditOpDetailModal').classList.add('hidden'); voirDansLecteurById(d.id);" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer"><i class="fa-solid fa-crosshairs mr-1"></i>Voir dans le lecteur</button>
                     <button type="button" onclick="const d=window._auditDetailItem; if(!d)return; document.getElementById('auditOpDetailModal').classList.add('hidden'); ouvrirQuestionPmeModal(d.id, d.phone||'', d.alerte||'', d.libelle||'', Number(d.debit_fcfa||d.credit_fcfa||0));" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Question PME</button>
                     <button type="button" onclick="const d=window._auditDetailItem; if(!d)return; document.getElementById('auditOpDetailModal').classList.add('hidden'); ouvrirEditTxModal(d.id, d.phone||'', d.compte_syscohada||'', d.libelle||'', Number(d.debit_fcfa||d.credit_fcfa||0));" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Modifier</button>
                     ${it.alerte ? `<button type="button" onclick="const d=window._auditDetailItem; if(!d)return; document.getElementById('auditOpDetailModal').classList.add('hidden'); reglerAlerteAudit(d.id, d.phone||'');" class="px-3 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold cursor-pointer">Régler</button>` : ''}
@@ -659,19 +670,34 @@
         function ouvrirEditTxByTableIdx(idx) {
             const it = (window._tableItems && window._tableItems[idx]) || _items[idx];
             if (!it) return;
-            ouvrirEditTxModal(it.id, it.phone || '', it.compte_syscohada || '', it.libelle || '', Number(it.debit_fcfa || it.credit_fcfa || 0));
+            ouvrirEditTxModal(it.id, it.phone || '', it.compte_syscohada || '', it.libelle || '', Number(it.debit_fcfa || it.credit_fcfa || 0), Number(it.debit_fcfa || 0) > 0 ? 'DEPENSE' : 'RECETTE');
         }
         function supprimerTxByTableIdx(idx) {
             const it = (window._tableItems && window._tableItems[idx]) || _items[idx];
             if (!it) return;
             supprimerTxAudit(it.id, it.phone || '');
         }
-        function ouvrirEditTxModal(txId, phone, compte, libelle, montant) {
+        function setEtTypeFlux(flux) {
+            const val = (flux === 'RECETTE') ? 'RECETTE' : 'DEPENSE';
+            document.getElementById('etTypeFlux').value = val;
+            const bDeb = document.getElementById('btnEtDebit');
+            const bCred = document.getElementById('btnEtCredit');
+            if (bDeb && bCred) {
+                bDeb.className = val === 'DEPENSE'
+                    ? 'py-2 rounded-lg font-bold bg-[#dc2626] text-white border border-[#dc2626] cursor-pointer transition'
+                    : 'py-2 rounded-lg font-bold bg-white text-[#0f172a] border border-[#cbd5e1] hover:bg-[#f1f5f9] cursor-pointer transition';
+                bCred.className = val === 'RECETTE'
+                    ? 'py-2 rounded-lg font-bold bg-[#16a34a] text-white border border-[#16a34a] cursor-pointer transition'
+                    : 'py-2 rounded-lg font-bold bg-white text-[#0f172a] border border-[#cbd5e1] hover:bg-[#f1f5f9] cursor-pointer transition';
+            }
+        }
+        function ouvrirEditTxModal(txId, phone, compte, libelle, montant, typeFlux) {
             document.getElementById('etTxId').value = txId || '';
             document.getElementById('etPhone').value = phone || '';
             document.getElementById('etCompte').value = compte || '';
             document.getElementById('etLibelle').value = libelle || '';
             document.getElementById('etMontant').value = String(montant || 0);
+            setEtTypeFlux(typeFlux || 'DEPENSE');
             document.getElementById('auditTxEditModal').classList.remove('hidden');
         }
         async function sauverEditTxAudit(ev) {
@@ -684,6 +710,7 @@
                     phone: document.getElementById('etPhone').value,
                     compte_syscohada: document.getElementById('etCompte').value,
                     libelle: document.getElementById('etLibelle').value,
+                    type_flux: document.getElementById('etTypeFlux').value || 'DEPENSE',
                     montant_fcfa: Number(document.getElementById('etMontant').value || 0),
                     motif: document.getElementById('etMotif').value || 'Correction comptable',
                 })
@@ -750,10 +777,46 @@
             });
             if (r.ok) { await chargerFluxAudit(true); }
         }
+        function highlightJournalRow(txId) {
+            if (!txId) return false;
+            const rows = document.querySelectorAll('#auditTableBody tr[data-txid]');
+            for (const tr of rows) {
+                if (tr.dataset.txid === txId) {
+                    tr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    tr.classList.add('ring-2', 'ring-[#eab308]', 'bg-[#fefce8]');
+                    setTimeout(() => tr.classList.remove('ring-2', 'ring-[#eab308]', 'bg-[#fefce8]'), 3500);
+                    return true;
+                }
+            }
+            return false;
+        }
+        async function voirDansJournalCurrent() {
+            const it = _items[_idx];
+            if (!it) return;
+            showAuditSection('supervision');
+            if (highlightJournalRow(it.id)) return;
+            const srch = document.getElementById('auditSearchInput');
+            if (srch) srch.value = it.libelle || '';
+            _auditFiltre = 'ALL';
+            _auditPhone = '';
+            _auditPage = 1;
+            await chargerFluxAudit(false);
+            highlightJournalRow(it.id);
+        }
+        function voirDansLecteurById(txId) {
+            showAuditSection('supervision');
+            const idx = _items.findIndex(x => x.id === txId);
+            if (idx >= 0) {
+                _idx = idx;
+                pausePlayer();
+                renderPlayer();
+                const pc = document.getElementById('playerCard');
+                if (pc) pc.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
         function jumpToOpId(id) {
-            const idx = _items.findIndex(x => x.id === id);
-            if (idx >= 0) { _idx = idx; pausePlayer(); renderPlayer(); }
-            else setAuditFiltre('ALERTES');
+            voirDansLecteurById(id);
+            highlightJournalRow(id);
         }
         async function chargerFluxAudit(force) {
             if (!force && _playing) return;
@@ -836,7 +899,7 @@
                 const pB = it.piece_url ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="event.stopPropagation(); ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10px] cursor-pointer">Ouvrir</button>` : `<span class="text-[10px] text-[#d97706] font-semibold">Manquante</span>`;
                 const rv = REV_LBL[it.review_statut];
                 const rvB = rv ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${rv[1]}">${escHtml(rv[0])}</span>` : '';
-                return `<tr onclick="ouvrirDetailLigneAudit(${i})" class="hover:bg-[#f8fafc] cursor-pointer">
+                return `<tr data-txid="${escHtml(it.id)}" onclick="ouvrirDetailLigneAudit(${i})" class="hover:bg-[#f8fafc] cursor-pointer transition">
                     <td class="p-2.5 whitespace-nowrap text-[#64748b]">${escHtml(it.date_heure)}</td>
                     <td class="p-2.5 font-bold text-[#0f172a]">${escHtml(it.nom_entreprise)}</td>
                     <td class="p-2.5"><div class="font-semibold text-[#0f172a]">${escHtml(it.libelle)}</div><div class="text-[10px] text-[#64748b]">${escHtml(it.journal)}</div></td>
