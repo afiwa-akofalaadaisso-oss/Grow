@@ -12052,11 +12052,11 @@
                             </div>
                             ${!q.reponse ? `
                                 <div class="flex flex-wrap items-center gap-2 pt-1">
-                                    <button type="button" onclick="repondreQuestionComptablePme('${_escNotif(q.id)}', 'OUI')" class="flex-1 py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold cursor-pointer">✓ Oui</button>
-                                    <button type="button" onclick="repondreQuestionComptablePme('${_escNotif(q.id)}', 'NON')" class="flex-1 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-bold cursor-pointer">✕ Non</button>
+                                    <button type="button" data-qid="${_escNotif(q.id)}" onclick="repondreQuestionComptablePme(this.dataset.qid, 'OUI')" class="flex-1 py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-bold cursor-pointer">✓ Oui</button>
+                                    <button type="button" data-qid="${_escNotif(q.id)}" onclick="repondreQuestionComptablePme(this.dataset.qid, 'NON')" class="flex-1 py-2 rounded-xl bg-[#dc2626] hover:bg-[#b91c1c] text-white text-xs font-bold cursor-pointer">✕ Non</button>
                                     <label class="py-2 px-3 rounded-xl bg-[#110f10] hover:bg-[#27272a] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-1.5">
                                         <i class="fa-solid fa-paperclip"></i><span>Joindre la pièce</span>
-                                        <input type="file" accept="image/*,.pdf" class="hidden" onchange="uploaderPieceQuestionPme('${_escNotif(q.id)}', this)">
+                                        <input type="file" accept="image/*,.pdf" class="hidden" data-qid="${_escNotif(q.id)}" onchange="uploaderPieceQuestionPme(this.dataset.qid, this)">
                                     </label>
                                 </div>
                             ` : ''}

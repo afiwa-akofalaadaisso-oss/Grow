@@ -600,7 +600,7 @@
             const q = (document.getElementById('portefeuilleMiniSearch')?.value || '').trim().toLowerCase();
             const list = (window._allPortefeuille || []).filter(p => !q || `${p.nom_entreprise} ${p.phone || ''}`.toLowerCase().includes(q));
             document.getElementById('portefeuilleMiniList').innerHTML = list.map(p => `
-                <button type="button" onclick="filtrerParEntreprise('${escHtml(p.phone)}')" class="w-full flex items-center justify-between py-2.5 px-1 hover:bg-[#f8fafc] cursor-pointer text-left">
+                <button type="button" data-ph="${escHtml(p.phone)}" onclick="filtrerParEntreprise(this.dataset.ph)" class="w-full flex items-center justify-between py-2.5 px-1 hover:bg-[#f8fafc] cursor-pointer text-left">
                     <span class="font-medium text-[#ca8a04] truncate">${escHtml(p.nom_entreprise)}</span>
                     <span class="text-[10.5px] font-semibold text-[#0f172a] shrink-0">${p.nb_ops} op.</span>
                 </button>`).join('') || '<div class="text-[#64748b] py-2 text-center">Aucune PME.</div>';
@@ -609,7 +609,7 @@
             const q = (document.getElementById('entPortfolioSearch')?.value || '').trim().toLowerCase();
             const list = (window._allPortefeuille || []).filter(p => !q || `${p.nom_entreprise} ${p.ninea || ''} ${p.regime_fiscal || ''} ${p.phone || ''}`.toLowerCase().includes(q));
             document.getElementById('entreprisesFullGrid').innerHTML = list.map(p => `
-                <div onclick="filtrerParEntreprise('${escHtml(p.phone)}')" class="p-4 rounded-xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:shadow-md cursor-pointer space-y-1 transition">
+                <div data-ph="${escHtml(p.phone)}" onclick="filtrerParEntreprise(this.dataset.ph)" class="p-4 rounded-xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.06)] hover:shadow-md cursor-pointer space-y-1 transition">
                     <div class="font-bold text-[#ca8a04]">${escHtml(p.nom_entreprise)}</div>
                     <div class="text-[10.5px] text-[#64748b]">NINEA : ${escHtml(p.ninea || 'Non renseigné')} • ${escHtml(p.regime_fiscal)}</div>
                     <div class="text-[11px] font-semibold text-[#0f172a]">${p.nb_ops} op. • <span class="${p.nb_alertes ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${p.nb_alertes} alerte(s)</span> • ${p.nb_sans_piece} sans pièce</div>
@@ -626,6 +626,7 @@
             const pieceBtn = it.piece_url
                 ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer"><i class="fa-solid fa-file-pdf mr-1"></i>Ouvrir la pièce justificative</button>`
                 : `<span class="px-2.5 py-1 rounded-lg bg-[#fffbeb] text-[#d97706] font-semibold">Pièce manquante</span>`;
+            window._auditDetailItem = it;
             document.getElementById('auditOpDetailBody').innerHTML = `
                 ${alertBox}
                 <div class="flex flex-wrap items-center justify-between gap-2">
@@ -643,9 +644,9 @@
                 </div>
                 ${it.review_observation ? `<div class="p-2.5 rounded-lg bg-[#f8fafc] border border-[#e2e8f0] text-[#0f172a]"><strong>Observation :</strong> ${escHtml(it.review_observation)}</div>` : ''}
                 <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#e2e8f0]">
-                    <button type="button" onclick="document.getElementById('auditOpDetailModal').classList.add('hidden'); ouvrirQuestionPmeModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.alerte || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Question PME</button>
-                    <button type="button" onclick="document.getElementById('auditOpDetailModal').classList.add('hidden'); ouvrirEditTxModal('${escHtml(it.id)}', '${escHtml(it.phone || '')}', '${escHtml(it.compte_syscohada || '')}', '${escHtml(it.libelle || '')}', ${Number(it.debit_fcfa || it.credit_fcfa || 0)})" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Modifier</button>
-                    ${it.alerte ? `<button type="button" onclick="document.getElementById('auditOpDetailModal').classList.add('hidden'); reglerAlerteAudit('${escHtml(it.id)}', '${escHtml(it.phone || '')}')" class="px-3 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold cursor-pointer">Régler</button>` : ''}
+                    <button type="button" onclick="const d=window._auditDetailItem; if(!d)return; document.getElementById('auditOpDetailModal').classList.add('hidden'); ouvrirQuestionPmeModal(d.id, d.phone||'', d.alerte||'', d.libelle||'', Number(d.debit_fcfa||d.credit_fcfa||0));" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Question PME</button>
+                    <button type="button" onclick="const d=window._auditDetailItem; if(!d)return; document.getElementById('auditOpDetailModal').classList.add('hidden'); ouvrirEditTxModal(d.id, d.phone||'', d.compte_syscohada||'', d.libelle||'', Number(d.debit_fcfa||d.credit_fcfa||0));" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Modifier</button>
+                    ${it.alerte ? `<button type="button" onclick="const d=window._auditDetailItem; if(!d)return; document.getElementById('auditOpDetailModal').classList.add('hidden'); reglerAlerteAudit(d.id, d.phone||'');" class="px-3 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold cursor-pointer">Régler</button>` : ''}
                     <button type="button" onclick="document.getElementById('auditOpDetailModal').classList.add('hidden'); quickAction('valider')" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer">Valider</button>
                 </div>`;
             document.getElementById('auditOpDetailModal').classList.remove('hidden');
@@ -878,7 +879,7 @@
                             </div>
                             <div class="flex items-center gap-1.5 shrink-0">
                                 ${n.piece_url ? `<button type="button" data-url="${escHtml(n.piece_url)}" data-title="${escHtml(n.libelle || 'Pièce')}" onclick="ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-semibold text-[11px] cursor-pointer">Ouvrir la pièce</button>` : ''}
-                                ${n.tx_id ? `<button type="button" onclick="showAuditSection('supervision'); jumpToOpId('${escHtml(n.tx_id)}');" class="px-2.5 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Vérifier dans le flux</button>` : ''}
+                                ${n.tx_id ? `<button type="button" data-txid="${escHtml(n.tx_id)}" onclick="showAuditSection('supervision'); jumpToOpId(this.dataset.txid);" class="px-2.5 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Vérifier dans le flux</button>` : ''}
                             </div>
                         </div>
                     `).join('') || '<div class="py-6 text-center text-[#64748b]">Aucune pièce reçue ou réponse PME pour le moment.</div>';

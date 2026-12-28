@@ -337,6 +337,46 @@ class TestAuditComptableSupervision(unittest.TestCase):
             self.assertEqual(r_idor.status_code, 404)
             mock_save.assert_not_called()
 
+        # 6. Anti-XSS pièce justificative (HTML/SVG forcé en attachment + nosniff) & isolation tx_id
+        conn = sqlite3.connect(self.tmp_db)
+        conn.execute(
+            "INSERT OR REPLACE INTO audit_pme_questions (id, phone, tx_id, libelle, montant_fcfa, question, piece_url, answered_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            ("aq_xss_1", "221770001101", "tx-xss-001", "Test XSS", 1000, "Piece ?", "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==", "2026-12-28T01:00:00", "2026-12-28T00:00:00"),
+        )
+        conn.commit()
+        conn.close()
+        hdrs_audit = {"X-Audit-Key": os.environ["AUDIT_COMPTABLE_KEY"]}
+        with patch.object(m, "get_supabase", return_value=None), \
+             patch.object(db, "get_supabase_client", return_value=None):
+            r_xss = anon_client.get("/api/audit-comptable/piece?phone=221770001101&tx_id=aq_xss_1_not_found", headers=hdrs_audit)
+            self.assertEqual(r_xss.status_code, 404)
+            r_html_piece = anon_client.get("/api/audit-comptable/piece?phone=221770001101&tx_id=tx-xss-001", headers=hdrs_audit)
+            self.assertEqual(r_html_piece.status_code, 200)
+            self.assertEqual(r_html_piece.headers.get("content-type"), "application/octet-stream")
+            self.assertIn("attachment;", r_html_piece.headers.get("content-disposition", ""))
+            self.assertEqual(r_html_piece.headers.get("x-content-type-options"), "nosniff")
+            # Isolation cross-tenant : phone Alpha ne peut pas lire tx_id de Beta (tx-sup-003)
+            r_cross_piece = anon_client.get("/api/audit-comptable/piece?phone=221770001101&tx_id=tx-sup-003", headers=hdrs_audit)
+            self.assertEqual(r_cross_piece.status_code, 404)
+
+        # 7. Portail Fiscal : CSRF sur cookie growth_creator_auth + rate-limit /fiscal-interne (429)
+        m._FISCAL_LOGIN_ATTEMPTS.clear()
+        f_client = TestClient(m.app)
+        f_client.cookies.set("growth_creator_auth", m.CREATOR_SECURITY_KEY)
+        r_f_csrf = f_client.post(
+            "/api/admin/dossier-fiscal/meta",
+            json={"phone": "221770001101"},
+            headers={"Origin": "https://evil.attacker.example"},
+        )
+        self.assertEqual(r_f_csrf.status_code, 403)
+        f_rl_client = TestClient(m.app)
+        for _ in range(10):
+            r_f_bad = f_rl_client.post("/fiscal-interne", data={"key": "WRONG_CREATOR_KEY"})
+            self.assertEqual(r_f_bad.status_code, 403)
+        r_f_429 = f_rl_client.post("/fiscal-interne", data={"key": m.CREATOR_SECURITY_KEY})
+        self.assertEqual(r_f_429.status_code, 429)
+        m._FISCAL_LOGIN_ATTEMPTS.clear()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

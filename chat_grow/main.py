@@ -8159,6 +8159,7 @@ def _is_csrf_origin_allowed(request: Request) -> bool:
         request.cookies.get("growth_pme_auth")
         or request.cookies.get("growth_partner_auth")
         or request.cookies.get("growth_audit_auth")
+        or request.cookies.get("growth_creator_auth")
     ):
         return True
     sec_fetch = (request.headers.get("sec-fetch-site") or "").strip().lower()
@@ -12298,11 +12299,20 @@ def _creator_key_matches(candidate: Optional[str]) -> bool:
     cand_s = str(candidate)
     return any(hmac.compare_digest(cand_s, valid_k) for valid_k in VALID_CREATOR_KEYS)
 
+_FISCAL_LOGIN_ATTEMPTS: Dict[str, List[float]] = {}
+
+
 def check_creator_access(request: Request) -> bool:
     """Contrôle d'accès souverain pour les opérations critiques de Direction / Créateur."""
-    auth_cookie = request.cookies.get("growth_creator_auth")
     auth_header = request.headers.get("X-Creator-Key")
-    return _creator_key_matches(auth_cookie) or _creator_key_matches(auth_header)
+    if _creator_key_matches(auth_header):
+        return True
+    auth_cookie = request.cookies.get("growth_creator_auth")
+    if not _creator_key_matches(auth_cookie):
+        return False
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not _is_csrf_origin_allowed(request):
+        return False
+    return True
 
 
 @app.api_route("/fiscal-interne", methods=["GET", "POST"], response_class=HTMLResponse)
@@ -12310,18 +12320,29 @@ async def serve_fiscal_interne(request: Request):
     """Logiciel interne privé AUTOENGINE : Préparation automatisée des dossiers fiscaux DGID (CGU, SMT, SENTAX, SEN-ETAFI)."""
     key_received = None
     if request.method == "POST":
+        ip = _audit_login_client_ip(request)
+        now_ts = time.time()
+        recent = [t for t in _FISCAL_LOGIN_ATTEMPTS.get(ip, []) if (now_ts - t) < 300.0]
+        _FISCAL_LOGIN_ATTEMPTS[ip] = recent
+        if len(recent) >= 10:
+            raise HTTPException(status_code=429, detail="Trop de tentatives de connexion. Réessayez dans 5 minutes.")
         try:
             form_data = await request.form()
             key_received = form_data.get("key")
         except Exception:
             pass
+        if key_received is not None and not _creator_key_matches(key_received):
+            recent.append(now_ts)
+            _FISCAL_LOGIN_ATTEMPTS[ip] = recent
     if check_creator_access(request) or _creator_key_matches(key_received):
+        if key_received is not None:
+            _FISCAL_LOGIN_ATTEMPTS.pop(_audit_login_client_ip(request), None)
         html_path = os.path.join(TEMPLATES_DIR, "fiscal_interne.html")
         if os.path.exists(html_path):
             with open(html_path, "r", encoding="utf-8") as f:
                 resp = HTMLResponse(content=f.read(), headers=_NO_STORE_HEADERS)
                 is_https = (request.headers.get("x-forwarded-proto") == "https" or request.url.scheme == "https")
-                resp.set_cookie("growth_creator_auth", CREATOR_SECURITY_KEY, max_age=86400 * 30, httponly=True, samesite="lax", secure=is_https)
+                resp.set_cookie("growth_creator_auth", CREATOR_SECURITY_KEY, max_age=86400 * 30, httponly=True, samesite="strict", secure=is_https)
                 return resp
         return HTMLResponse("<h1>Module Fiscal Interne en cours d'initialisation</h1>", status_code=200)
     return HTMLResponse(
@@ -15370,6 +15391,37 @@ async def api_audit_comptable_undo(request: Request):
     return {"status": "ok", "undone_action": act, "tx_id": tx_id}
 
 
+_SAFE_INLINE_PIECE_MIMES = {
+    "application/pdf",
+    "image/png",
+    "image/jpeg",
+    "image/jpg",
+    "image/webp",
+    "text/plain",
+}
+
+
+def _safe_piece_response(raw_bytes: bytes, mime_type: str, fname: str, ext: str = "") -> Response:
+    base_mime = (mime_type or "application/octet-stream").split(";")[0].strip().lower()
+    if base_mime in _SAFE_INLINE_PIECE_MIMES:
+        disp = "inline"
+        out_mime = base_mime
+    else:
+        disp = "attachment"
+        out_mime = "application/octet-stream"
+    if not ext:
+        ext = ".pdf" if "pdf" in out_mime else (".png" if "png" in out_mime else (".jpg" if "jpeg" in out_mime or "jpg" in out_mime else (".webp" if "webp" in out_mime else (".txt" if out_mime == "text/plain" else ".bin"))))
+    return Response(
+        content=raw_bytes,
+        media_type=out_mime,
+        headers={
+            "Content-Disposition": f'{disp}; filename="{fname}{ext}"',
+            "X-Content-Type-Options": "nosniff",
+            **_NO_STORE_HEADERS,
+        },
+    )
+
+
 @app.get("/api/audit-comptable/piece")
 async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: str = ""):
     if not check_audit_comptable_access(request):
@@ -15382,16 +15434,17 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
     fname = "piece_audit"
     from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient, get_sqlite_conn
     ent = get_entreprise_by_phone_resilient(clean_p) or {}
-    txs = get_transactions_resilient(str(ent.get("id") or "")) if ent.get("id") else []
+    ent_id_str = str(ent.get("id") or "")
+    txs = get_transactions_resilient(ent_id_str) if ent_id_str else []
     for t in txs:
         if str(t.get("id") or "") == tid:
             raw_url = str(t.get("justificatif_url") or "").strip()
             fname = re.sub(r"[^a-zA-Z0-9._-]+", "_", str(t.get("libelle") or "piece"))[:48]
             break
-    if not raw_url:
+    if not raw_url and ent_id_str:
         conn_txp = get_sqlite_conn()
         try:
-            row_txp = conn_txp.execute("SELECT * FROM transactions WHERE id = ? LIMIT 1", (tid,)).fetchone()
+            row_txp = conn_txp.execute("SELECT * FROM transactions WHERE id = ? AND entreprise_id = ? LIMIT 1", (tid, ent_id_str)).fetchone()
             if row_txp:
                 d_txp = dict(row_txp)
                 raw_url = str(d_txp.get("justificatif_url") or "").strip()
@@ -15403,7 +15456,7 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
             conn_pq2 = get_sqlite_conn()
             try:
                 _ensure_audit_pme_questions_table(conn_pq2)
-                rp_q2 = conn_pq2.execute("SELECT piece_url FROM audit_pme_questions WHERE tx_id = ? AND COALESCE(piece_url, '') <> '' ORDER BY answered_at DESC LIMIT 1", (tid,)).fetchone()
+                rp_q2 = conn_pq2.execute("SELECT piece_url FROM audit_pme_questions WHERE tx_id = ? AND phone = ? AND COALESCE(piece_url, '') <> '' ORDER BY answered_at DESC LIMIT 1", (tid, clean_p)).fetchone()
                 if rp_q2 and rp_q2["piece_url"]:
                     raw_url = str(rp_q2["piece_url"]).strip()
             finally:
@@ -15427,13 +15480,11 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
         if not rec_p:
             raise HTTPException(status_code=404, detail="Pièce privée introuvable.")
         raw_p, mime_p = await asyncio.to_thread(_read_piece_file_bytes, rec_p)
-        ext_p = ".pdf" if "pdf" in mime_p else (".png" if "png" in mime_p else (".jpg" if "jpeg" in mime_p else ""))
-        return Response(content=raw_p, media_type=mime_p or "application/octet-stream", headers={"Content-Disposition": f'inline; filename="{fname}{ext_p}"', **_NO_STORE_HEADERS})
+        return _safe_piece_response(raw_p, mime_p, fname)
     if raw_url.startswith("data:") and ";base64," in raw_url:
         hdr, b64 = raw_url.split(";base64,", 1)
         mime = hdr[5:] or "application/octet-stream"
-        ext = ".txt" if "text/plain" in mime else (".png" if "png" in mime else (".pdf" if "pdf" in mime else ".bin"))
-        return Response(content=base64.b64decode(b64), media_type=mime, headers={"Content-Disposition": f'inline; filename="{fname}{ext}"', **_NO_STORE_HEADERS})
+        return _safe_piece_response(base64.b64decode(b64), mime, fname)
     if raw_url.startswith("/static/"):
         rel = raw_url[len("/static/"):].lstrip("/\\")
         full = os.path.realpath(os.path.join(STATIC_DIR, rel))
@@ -15442,7 +15493,7 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
         ext = os.path.splitext(full)[1].lower()
         mime = "application/pdf" if ext == ".pdf" else ("image/png" if ext == ".png" else ("image/jpeg" if ext in (".jpg", ".jpeg") else "application/octet-stream"))
         with open(full, "rb") as fp:
-            return Response(content=fp.read(), media_type=mime, headers={"Content-Disposition": f'inline; filename="{fname}{ext}"', **_NO_STORE_HEADERS})
+            return _safe_piece_response(fp.read(), mime, fname, ext)
     if raw_url.startswith("https://"):
         import urllib.parse as _up
         sp_host = (_up.urlparse(os.getenv("SUPABASE_URL") or "").hostname or "").lower()
@@ -15454,8 +15505,7 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
             if rr.status_code != 200:
                 raise HTTPException(status_code=404, detail="Pièce distante introuvable.")
             mime = rr.headers.get("content-type", "application/octet-stream")
-            ext = ".pdf" if "pdf" in mime else (".png" if "png" in mime else (".jpg" if "jpeg" in mime else ""))
-            return Response(content=rr.content, media_type=mime, headers={"Content-Disposition": f'inline; filename="{fname}{ext}"', **_NO_STORE_HEADERS})
+            return _safe_piece_response(rr.content, mime, fname)
     raise HTTPException(status_code=404, detail="Format non supporté.")
 
 
