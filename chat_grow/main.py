@@ -2802,7 +2802,7 @@ def _inscrire_paiement_partiel_carnet_au_journal(
         flux = "ENTREE"
         lib = f"{prefix} créance client - {tiers_nom}{motif_s}"
     try:
-        save_transaction_resilient({
+        tx_carnet = save_transaction_resilient({
             "entreprise_id": entreprise_id,
             "date_operation": datetime.now().strftime("%Y-%m-%d"),
             "libelle": lib,
@@ -2813,6 +2813,24 @@ def _inscrire_paiement_partiel_carnet_au_journal(
             "source_paiement": src_p,
             "statut_validation": "VALIDE_PME",
         })
+        tx_carnet_id = (tx_carnet or {}).get("id")
+        if flux == "ENTREE" and typ != "DETTE_FOURNISSEUR" and mnt_t > 0:
+            threading.Thread(
+                target=_auto_archiver_piece_vente_sync,
+                kwargs={
+                    "clean_phone": "",
+                    "entreprise_id": entreprise_id,
+                    "ob_state": None,
+                    "libelle": lib,
+                    "montant_fcfa": mnt_t,
+                    "source_paiement": src_p,
+                    "compte_syscohada": cpt,
+                    "date_operation": datetime.now().strftime("%Y-%m-%d"),
+                    "client_nom": tiers_nom,
+                    "transaction_id": tx_carnet_id,
+                },
+                daemon=True,
+            ).start()
         invalidate_dashboard_cache(entreprise_id=entreprise_id)
         return True
     except Exception as e_jp:
@@ -5506,7 +5524,7 @@ def _validate_justificatif_bytes(filename: str, raw_bytes: bytes, declared_mime:
 
 _PIECES_BUCKET_NAME = "pieces-privees"
 _PIECES_PRIVATE_DIR = os.path.join(BASE_DIR, "private_storage", "pieces")
-_PIECES_ALLOWED_CATEGORIES = {"kyc", "docs_etat", "releves", "justificatifs", "patrimoine", "tableaux_hd"}
+_PIECES_ALLOWED_CATEGORIES = {"kyc", "docs_etat", "releves", "justificatifs", "patrimoine", "tableaux_hd", "ventes_factures"}
 _PIECES_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{8,64}$")
 
 
@@ -5518,6 +5536,7 @@ def _store_piece_private_bytes(
     categorie: str,
     piece_id: str = "",
     expected_sha256: str = "",
+    annee: str = "",
 ) -> Dict[str, Any]:
     """Stocke une pièce sensible dans le bucket privé `pieces-privees` (sans get_public_url) avec vérification SHA-256 et fallback privé hors /static."""
     cat = str(categorie or "").strip().lower()
@@ -5540,7 +5559,12 @@ def _store_piece_private_bytes(
         raise HTTPException(status_code=400, detail="Identifiant de pièce invalide.")
 
     rand_hex = uuid.uuid4().hex[:12]
-    storage_path = f"{owner_seg}/{cat}/{pid}_{rand_hex}{ext}"
+    annee_seg = str(annee or "").strip()
+    if re.match(r"^\d{4}$", annee_seg):
+        storage_path = f"{owner_seg}/{annee_seg}/{cat}/{pid}_{rand_hex}{ext}"
+    else:
+        annee_seg = ""
+        storage_path = f"{owner_seg}/{cat}/{pid}_{rand_hex}{ext}"
 
     sp = get_supabase()
     storage_bucket = "local_private"
@@ -5569,7 +5593,10 @@ def _store_piece_private_bytes(
             print(f"[STORAGE SYNC ERR] op=pieces-privees.upload type={type(exc).__name__}")
 
     if not storage_cloud_ok:
-        local_dest = _safe_join_private(_PIECES_PRIVATE_DIR, owner_seg, cat, f"{pid}_{rand_hex}{ext}")
+        if annee_seg:
+            local_dest = _safe_join_private(_PIECES_PRIVATE_DIR, owner_seg, annee_seg, cat, f"{pid}_{rand_hex}{ext}")
+        else:
+            local_dest = _safe_join_private(_PIECES_PRIVATE_DIR, owner_seg, cat, f"{pid}_{rand_hex}{ext}")
         os.makedirs(os.path.dirname(local_dest), exist_ok=True)
         with open(local_dest, "wb") as f_out:
             f_out.write(raw_bytes)
@@ -5791,6 +5818,7 @@ def _archive_piece_private_and_record(
     metadata_ocr: Optional[Dict[str, Any]] = None,
     piece_id: str = "",
     expected_sha256: str = "",
+    annee: str = "",
 ) -> Dict[str, Any]:
     """Stocke une pièce dans `pieces-privees` (ou fallback privé) et synchronise `preuves_numeriques` et `preuves_documents`."""
     stored = _store_piece_private_bytes(
@@ -5801,6 +5829,7 @@ def _archive_piece_private_and_record(
         categorie=categorie,
         piece_id=piece_id,
         expected_sha256=expected_sha256,
+        annee=annee,
     )
     pid = stored["piece_id"]
     protected_url = stored["url_fichier"]
@@ -5999,6 +6028,74 @@ def _archive_media_private_url(
     except Exception as exc_pm:
         print(f"[PRIVATE MEDIA ARCHIVE ERR] cat={categorie} type={type(exc_pm).__name__}")
         return ""
+
+
+def _auto_archiver_piece_vente_sync(
+    *,
+    clean_phone: str,
+    entreprise_id: str,
+    ob_state: Optional[Dict[str, Any]],
+    libelle: str,
+    montant_fcfa: int,
+    source_paiement: str,
+    compte_syscohada: str,
+    date_operation: str = "",
+    client_nom: str = "",
+    transaction_id: Optional[str] = None,
+) -> None:
+    """Génère et archive automatiquement la facture/reçu PDF pour toute vente ou encaissement."""
+    if not entreprise_id or int(montant_fcfa or 0) <= 0:
+        return
+    try:
+        from chat_grow.dictionnaire_pieces import generer_et_archiver_piece_vente_auto
+        res_doc = generer_et_archiver_piece_vente_auto(
+            clean_phone=clean_phone,
+            entreprise_id=entreprise_id,
+            ob_state=ob_state,
+            libelle=libelle,
+            montant_fcfa=montant_fcfa,
+            source_paiement=source_paiement,
+            compte_syscohada=compte_syscohada,
+            date_operation=date_operation,
+            client_nom=client_nom,
+            transaction_id=transaction_id,
+            archive_fn=_archive_piece_private_and_record,
+        )
+        url_doc = str(res_doc.get("url_fichier") or "").strip()
+        if url_doc and transaction_id:
+            sp_u = get_supabase()
+            if sp_u and not str(transaction_id).startswith("loc_"):
+                try:
+                    sp_u.table("transactions").update({"justificatif_url": url_doc}).eq("id", str(transaction_id)).execute()
+                except Exception:
+                    pass
+            try:
+                from chat_grow.database import get_sqlite_conn
+                conn_u = get_sqlite_conn()
+                try:
+                    conn_u.execute("UPDATE transactions SET justificatif_url = ? WHERE id = ?", (url_doc, str(transaction_id)))
+                    conn_u.commit()
+                finally:
+                    conn_u.close()
+            except Exception:
+                pass
+            invalidate_dashboard_cache(entreprise_id=entreprise_id)
+    except Exception as exc_av:
+        print(f"[AUTO ARCHIVE VENTE ERR] tx={transaction_id} err={exc_av}")
+
+
+@app.get("/api/comptable/dictionnaire-pieces")
+async def api_comptable_dictionnaire_pieces(request: Request, categorie: str = "", q: str = ""):
+    """Retourne le Dictionnaire officiel des Pièces Justificatives pour le Portail Comptable."""
+    is_admin = check_creator_access(request)
+    is_cab = bool(_verify_cabinet_session_for_phone(request, ""))
+    if not is_admin and not is_cab:
+        tok = _extract_pme_token_from_request(request)
+        if not (tok and _extract_verified_pme_phone(tok)):
+            raise HTTPException(status_code=401, detail="Authentification requise.")
+    from chat_grow.dictionnaire_pieces import lister_dictionnaire_pieces
+    items = lister_dictionnaire_pieces(categorie=categorie, query=q)
+    return {"status": "ok", "total": len(items), "items": items}
 
 
 @app.post("/api/upload-justificatif")
@@ -6737,7 +6834,7 @@ async def api_comptable_pmes(request: Request):
                     preuve_url_c = rju_c
 
             src_c = str(tx.get("source_paiement") or "WAVE").upper()
-            is_pdf_c = preuve_url_c.lower().endswith(".pdf") or ".pdf?" in preuve_url_c.lower() or preuve_type_c in ["DOCUMENT_PDF", "RELEVE_PDF"]
+            is_pdf_c = preuve_url_c.lower().endswith(".pdf") or ".pdf?" in preuve_url_c.lower() or preuve_type_c in ["DOCUMENT_PDF", "RELEVE_PDF", "FACTURE_VENTE_AUTO", "RECU_ENCAISSEMENT_AUTO"]
             is_vente_c = (flux == "ENTREE" or cpt.startswith("7")) and not is_virement and not is_solde_init
             statut_v = str(tx.get("statut_validation") or "VALIDE_PME").upper()
             is_val_c = statut_v in ["VALIDE_PME", "VALIDE_COMPTABLE"]
@@ -6795,10 +6892,14 @@ async def api_comptable_pmes(request: Request):
             else:
                 orig_c = "FLUX_AUTO"
 
+            from chat_grow.dictionnaire_pieces import resoudre_piece_dictionnaire
+            _p_dict_c = resoudre_piece_dictionnaire(cpt, flux, src_c)
+            _annee_c = str(d_op[:4] if len(d_op) >= 4 and d_op[:4].isdigit() else (d_fr[-4:] if len(d_fr) >= 4 and d_fr[-4:].isdigit() else datetime.now().strftime("%Y")))
             ecritures_fmt.append({
                 "id": str(tx.get("id") or f"tx_{idx_t+1}"),
-                "ref": f"PC-2026-{idx_t+1:03d}",
+                "ref": f"PC-{_annee_c}-{idx_t+1:03d}",
                 "date": d_fr,
+                "annee": _annee_c,
                 "heure": heure_t,
                 "libelle": tx.get("libelle") or "Opération",
                 "compte": cpt,
@@ -6810,6 +6911,9 @@ async def api_comptable_pmes(request: Request):
                 "preuve_type": preuve_type_c,
                 "ligne_releve": ligne_rel_c,
                 "origine_preuve": orig_c,
+                "piece_dictionnaire": _p_dict_c.get("piece_justificative") or "",
+                "piece_dictionnaire_code": _p_dict_c.get("code") or "",
+                "piece_producteur": _p_dict_c.get("producteur") or "",
                 "ref_operateur": "" if src_c in ["ESPECES", "CASH", "CAISSE"] else extraire_vraie_ref_operateur(tx.get("reference_externe") or "", tx.get("libelle") or ""),
                 "hash_preuve": preuve_hash_c,
                 "statut": "validee" if is_val_c else "attente",
@@ -11331,7 +11435,7 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         src_code = str(tx.get("source_paiement") or source).upper()
         statut_tx_v = str(tx.get("statut_validation") or "VALIDE_PME").upper()
         is_en_attente_tx = statut_tx_v in ["EN_ATTENTE_PREUVE", "EN_ATTENTE_JUSTIFICATIF"]
-        is_pdf_url = preuve_url.lower().endswith(".pdf") or ".pdf?" in preuve_url.lower() or preuve_type in ["DOCUMENT_PDF", "RELEVE_PDF"]
+        is_pdf_url = preuve_url.lower().endswith(".pdf") or ".pdf?" in preuve_url.lower() or preuve_type in ["DOCUMENT_PDF", "RELEVE_PDF", "FACTURE_VENTE_AUTO", "RECU_ENCAISSEMENT_AUTO"]
         is_hist_releve_d = False
         try:
             op_d_d = str(tx.get("date_operation") or "")[:10]
@@ -11379,10 +11483,16 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
         else:
             origine_preuve = "FLUX_AUTO"
 
+        from chat_grow.dictionnaire_pieces import resoudre_piece_dictionnaire
+        _flx_d_dict = str(tx.get("type_flux") or ("ENTREE" if is_vente else "SORTIE")).upper()
+        _p_dict_d = resoudre_piece_dictionnaire(str(tx.get("compte_syscohada") or ""), _flx_d_dict, src_code)
+        _op_d_raw = str(tx.get("date_operation") or "")[:10]
+        _annee_d = _op_d_raw[:4] if len(_op_d_raw) >= 4 and _op_d_raw[:4].isdigit() else (date_fr[-4:] if len(date_fr) >= 4 and date_fr[-4:].isdigit() else datetime.now().strftime("%Y"))
         formatted_ecritures.append({
             "id": tx.get("id") or f"ec_{idx+1}",
             "ref": ref_seq,
             "date": date_fr,
+            "annee": _annee_d,
             "heure": heure,
             "libelle": clean_lib,
             "compte": cpt_full,
@@ -11396,6 +11506,9 @@ async def api_pme_journal_data(request: Request, phone: str = ""):
             "justificatif_url": preuve_url,
             "preuve_type": preuve_type,
             "ligne_releve": ligne_releve,
+            "piece_dictionnaire": _p_dict_d.get("piece_justificative") or "",
+            "piece_dictionnaire_code": _p_dict_d.get("code") or "",
+            "piece_producteur": _p_dict_d.get("producteur") or "",
             "ref_operateur": "" if src_code in ["ESPECES", "CASH", "CAISSE"] else extraire_vraie_ref_operateur(tx.get("reference_externe") or "", clean_lib),
             "origine_preuve": origine_preuve,
             "hash_preuve": preuve_hash
@@ -19933,6 +20046,23 @@ def finaliser_operation_locale(sender_phone: str, user_text: str, op_loc: dict, 
                 "statut_validation": statut_val_loc_eff
             })
             tx_saved_val_id = (tx_v or {}).get("id")
+            if (est_vente_entree or cpt_loc == "4191") and cpt_loc not in ("585", "104", "455") and src_loc != "PATRIMOINE" and mnt_loc > 0:
+                threading.Thread(
+                    target=_auto_archiver_piece_vente_sync,
+                    kwargs={
+                        "clean_phone": re.sub(r"\D", "", str(sender_phone or "")),
+                        "entreprise_id": str(ent_id),
+                        "ob_state": ob_loc_f,
+                        "libelle": lib_final,
+                        "montant_fcfa": mnt_loc,
+                        "source_paiement": src_loc,
+                        "compte_syscohada": cpt_loc,
+                        "date_operation": str((tx_v or {}).get("date_operation") or datetime.now().strftime("%Y-%m-%d"))[:10],
+                        "client_nom": str(op_loc.get("client_nom") or "Client comptoir"),
+                        "transaction_id": tx_saved_val_id,
+                    },
+                    daemon=True,
+                ).start()
             invalidate_dashboard_cache(entreprise_id=ent_id)
             if est_vente_entree and cpt_loc == "701" and src_loc in ("WAVE_BUSINESS", "ORANGE_BUSINESS") and mnt_loc > 0:
                 frais_cfg = (ob_loc_f or {}).get("frais_marchand_config") if isinstance(ob_loc_f, dict) else None
@@ -21944,6 +22074,28 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
                 app_chat_skip=in_app_chat,
             )
             fpath, fsha = fpath_pdf, fsha_pdf
+        try:
+            if not is_devis_doc and (fpath_pdf or fpath_img) and os.path.isfile(fpath_pdf or fpath_img):
+                _arc_src_path = fpath_pdf if (fpath_pdf and os.path.isfile(fpath_pdf)) else fpath_img
+                _arc_mime = "application/pdf" if _arc_src_path.lower().endswith(".pdf") else "image/png"
+                _ent_arc_id = _resolve_entreprise_id_for_phone(clean_p) or f"phone_{clean_p}"
+                _annee_arc = datetime.now().strftime("%Y")
+                with open(_arc_src_path, "rb") as _f_arc_r:
+                    _raw_arc_r = _f_arc_r.read()
+                _archive_piece_private_and_record(
+                    raw_bytes=_raw_arc_r,
+                    filename=os.path.basename(_arc_src_path),
+                    mime_type=_arc_mime,
+                    entreprise_id=_ent_arc_id,
+                    categorie="ventes_factures",
+                    type_piece="FACTURE_RECU_VENTE",
+                    type_preuve="FACTURE_VENTE_AUTO" if _arc_mime == "application/pdf" else "PHOTO_RECU",
+                    telephone_whatsapp=clean_p,
+                    metadata_ocr={"recu_numero": recu_num, "client_nom": details_r.get("client_nom") or "", "annee": _annee_arc},
+                    annee=_annee_arc,
+                )
+        except Exception as _e_priv_rc:
+            print(f"Info archivage privé reçu : {_e_priv_rc}")
         try:
             from chat_grow.whatsapp_features import _save_recu_emis_archive_entry
             _dt_now_arc = details_r.get("date_recu") or datetime.now().strftime("%d/%m/%Y %H:%M")

@@ -2583,7 +2583,11 @@
                                 <span id="gedSummaryStats" style="font-weight: 700; color: #334155;">0 pièce</span>
                             </p>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" id="btnToggleDictionnairePieces" onclick="toggleDictionnairePieces()"
+                                style="padding: 7px 13px; border-radius: 9px; border: 1.5px solid #168078; background: #f0fdfa; color: #0f766e; font-size: 12px; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;">
+                                <i class="fa-solid fa-book-bookmark"></i> Dictionnaire des Pièces
+                            </button>
                             <button type="button" id="btnRefreshPieces" onclick="actualiserCabinetDonnees(this, 'pieces')" title="Actualiser les pièces justificatives" style="width: 36px; height: 36px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #ffffff; color: #222222; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; transition: all 0.15s; flex-shrink: 0;" onmouseover="this.style.borderColor='#168078'; this.style.color='#168078'; this.style.background='#f0fdfa';" onmouseout="this.style.borderColor='#cbd5e1'; this.style.color='#222222'; this.style.background='#ffffff';"><i class="fa-solid fa-rotate-right"></i></button>
                             <div style="display: inline-flex; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 9px; padding: 3px;">
                                 <button type="button" id="gedBtnViewGrid" onclick="setGedViewMode('grid')"
@@ -2600,6 +2604,45 @@
 
                     <!-- Panneau dynamique Conformité Juridique, Capital & KYC Gérant -->
                     <div id="gedKycConformiteBar" style="margin-bottom: 14px;"></div>
+
+                    <!-- Dictionnaire officiel des Pièces Justificatives (dépliable pour le comptable) -->
+                    <div id="gedDictionnairePanel" style="display: none; background: #ffffff; border: 1.5px solid #a0d9d2; border-radius: 14px; padding: 16px 18px; margin-bottom: 16px; box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);">
+                        <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;">
+                            <div>
+                                <div style="font-size: 14px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+                                    <i class="fa-solid fa-book-bookmark" style="color: #168078;"></i>
+                                    Dictionnaire des Pièces Justificatives (Référentiel Growth &amp; SYSCOHADA)
+                                </div>
+                                <div style="font-size: 11.5px; color: #64748b; margin-top: 2px;">
+                                    Chaque opération enregistrée par Growth correspond à une pièce justificative précise. Pour les <strong>ventes &amp; encaissements</strong>, Growth génère et archive automatiquement la facture/reçu même sans demande d'impression.
+                                </div>
+                            </div>
+                            <button type="button" onclick="toggleDictionnairePieces()" style="background: #f1f5f9; border: 1px solid #cbd5e1; color: #334155; border-radius: 8px; padding: 5px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;">
+                                Fermer <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px;">
+                            <input type="text" id="gedDictSearchInput" oninput="renderDictionnairePieces()"
+                                placeholder="Rechercher une opération, un compte (701, 601, 411, 244...) ou une pièce..."
+                                style="flex: 1; min-width: 220px; padding: 7px 12px; border: 1px solid #cbd5e1; border-radius: 9px; font-size: 12px; outline: none;">
+                            <div id="gedDictCatPills" style="display: flex; flex-wrap: wrap; gap: 5px;">
+                                <button type="button" class="ged-chip active" data-cat="ALL" onclick="setDictCategory('ALL')">Toutes</button>
+                                <button type="button" class="ged-chip" data-cat="VENTES" onclick="setDictCategory('VENTES')">Ventes &amp; Encaissements</button>
+                                <button type="button" class="ged-chip" data-cat="CHARGES" onclick="setDictCategory('CHARGES')">Achats &amp; Charges</button>
+                                <button type="button" class="ged-chip" data-cat="TIERS" onclick="setDictCategory('TIERS')">Tiers</button>
+                                <button type="button" class="ged-chip" data-cat="PATRIMOINE" onclick="setDictCategory('PATRIMOINE')">Patrimoine</button>
+                                <button type="button" class="ged-chip" data-cat="STOCKS" onclick="setDictCategory('STOCKS')">Stocks</button>
+                                <button type="button" class="ged-chip" data-cat="PAIE" onclick="setDictCategory('PAIE')">Paie</button>
+                                <button type="button" class="ged-chip" data-cat="TRESORERIE_PERSO" onclick="setDictCategory('TRESORERIE_PERSO')">Trésorerie / 104</button>
+                            </div>
+                        </div>
+                        <div id="gedDictTableWrap" style="max-height: 360px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 10px;">
+                            <div style="padding: 20px; text-align: center; color: #64748b; font-size: 12px;">Chargement du dictionnaire...</div>
+                        </div>
+                    </div>
+
+                    <!-- Sélecteur d'archive datée par année (pour l'entreprise active) -->
+                    <div id="gedYearPillsRow" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px;"></div>
 
                     <!-- Barre de recherche & filtres d'audit -->
                     <div class="ged-toolbar">
@@ -7707,14 +7750,30 @@
                 const hasUrl = Boolean(
                     cleanUrl
                     && cleanUrl !== '/static/mock_receipt_photo.png'
-                    && (cleanUrl.startsWith('http://') || cleanUrl.startsWith('https://') || cleanUrl.startsWith('/static/') || cleanUrl.startsWith('data:'))
+                    && (
+                        cleanUrl.startsWith('http://')
+                        || cleanUrl.startsWith('https://')
+                        || cleanUrl.startsWith('/static/')
+                        || cleanUrl.startsWith('/api/pieces/')
+                        || cleanUrl.startsWith('data:')
+                    )
                 );
                 const origCode = (ec.origine_preuve || '').toUpperCase().trim();
-                const isPdfOrig = hasUrl && (cleanUrl.toLowerCase().includes('.pdf') || origCode === 'DOCUMENT_PDF' || origCode === 'RELEVE_PDF');
+                const preuveTypeCode = (ec.preuve_type || '').toUpperCase().trim();
+                const isPdfOrig = hasUrl && (
+                    cleanUrl.toLowerCase().includes('.pdf')
+                    || origCode === 'DOCUMENT_PDF'
+                    || origCode === 'RELEVE_PDF'
+                    || preuveTypeCode === 'DOCUMENT_PDF'
+                    || preuveTypeCode === 'RELEVE_PDF'
+                    || preuveTypeCode === 'FACTURE_VENTE_AUTO'
+                    || preuveTypeCode === 'RECU_ENCAISSEMENT_AUTO'
+                );
                 const isPhoto = hasUrl && !isPdfOrig;
                 const mode = _gedModePaiementLabel(ec.source, ec.libelle);
                 const dtObj = _gedParseDateObj(ec.date);
                 const bucket = _gedPeriodBucket(dtObj);
+                const annee = String(ec.annee || (dtObj ? dtObj.getFullYear() : '') || (String(ec.date || '').match(/\b(20\d{2})\b/) || [])[1] || '2026');
                 const heure = (ec.heure || '').trim();
                 const dateAff = heure ? `${ec.date} à ${heure}` : (ec.date || '');
                 const slug = _gedCleanSlug(ec.libelle);
@@ -7733,8 +7792,10 @@
                     compte: rawCpt,
                     cptPrefix,
                     date: ec.date || '',
+                    annee,
                     heure,
                     dateAff,
+                    dtTime: dtObj ? dtObj.getTime() : 0,
                     bucket,
                     mode,
                     source: ec.source || '',
@@ -7744,6 +7805,9 @@
                     isPhoto,
                     isPdfOrig,
                     origine: origCode,
+                    preuveType: preuveTypeCode,
+                    pieceDictionnaire: ec.piece_dictionnaire || '',
+                    pieceProducteur: ec.piece_producteur || '',
                     ligneReleve: ec.ligne_releve || '',
                     hash: ec.hash_preuve || '',
                     refOp: ec.ref_operateur || '',
@@ -8350,6 +8414,87 @@
             `;
         }
 
+        function setGedYearFilter(yr) {
+            window.GED_YEAR_FILTER = yr || 'all';
+            renderPiecesExplorer();
+        }
+
+        window.GED_DICT_CACHE = null;
+        window.GED_DICT_CAT = 'ALL';
+
+        function toggleDictionnairePieces() {
+            const panel = document.getElementById('gedDictionnairePanel');
+            if (!panel) return;
+            const show = panel.style.display === 'none' || !panel.style.display;
+            panel.style.display = show ? 'block' : 'none';
+            if (show) {
+                if (!window.GED_DICT_CACHE) {
+                    loadDictionnairePieces();
+                } else {
+                    renderDictionnairePieces();
+                }
+            }
+        }
+
+        function setDictCategory(cat) {
+            window.GED_DICT_CAT = cat || 'ALL';
+            document.querySelectorAll('#gedDictCatPills .ged-chip').forEach(btn => {
+                btn.classList.toggle('active', btn.getAttribute('data-cat') === window.GED_DICT_CAT);
+            });
+            renderDictionnairePieces();
+        }
+
+        async function loadDictionnairePieces() {
+            const wrap = document.getElementById('gedDictTableWrap');
+            if (wrap) wrap.innerHTML = '<div style="padding:20px; text-align:center; color:#64748b; font-size:12px;">Chargement du dictionnaire...</div>';
+            try {
+                const resp = await fetch('/api/comptable/dictionnaire-pieces', { credentials: 'include' });
+                if (!resp.ok) throw new Error('HTTP ' + resp.status);
+                const data = await resp.json();
+                window.GED_DICT_CACHE = Array.isArray(data.items) ? data.items : [];
+            } catch (e) {
+                window.GED_DICT_CACHE = [];
+            }
+            renderDictionnairePieces();
+        }
+
+        function renderDictionnairePieces() {
+            const wrap = document.getElementById('gedDictTableWrap');
+            if (!wrap) return;
+            const list = Array.isArray(window.GED_DICT_CACHE) ? window.GED_DICT_CACHE : [];
+            const cat = window.GED_DICT_CAT || 'ALL';
+            const q = ((document.getElementById('gedDictSearchInput') || {}).value || '').trim().toLowerCase();
+            const filtered = list.filter(it => {
+                if (cat !== 'ALL' && it.categorie !== cat) return false;
+                if (q) {
+                    const hay = `${it.code} ${it.categorie_label} ${(it.comptes || []).join(' ')} ${it.operation} ${it.piece_justificative} ${it.regle_syscohada}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+            if (filtered.length === 0) {
+                wrap.innerHTML = '<div style="padding:20px; text-align:center; color:#64748b; font-size:12px;">Aucune règle trouvée pour cette recherche.</div>';
+                return;
+            }
+            let html = '<table class="ged-list-table" style="margin:0;"><thead><tr><th>Comptes</th><th>Opération / Événement Growth</th><th>Pièce justificative attendue</th><th>Origine / Garantie</th></tr></thead><tbody>';
+            filtered.forEach(it => {
+                const cpts = (it.comptes || []).map(c => `<span class="ged-tile-cpt">${_gedEscapeHtml(c)}</span>`).join(' ');
+                const prodBadge = it.producteur === 'AUTO_GROWTH'
+                    ? '<span style="display:inline-block; font-size:10px; font-weight:800; color:#0f766e; background:#f0fdfa; border:1px solid #99f6e4; padding:2px 7px; border-radius:999px;">Garanti Auto Growth</span>'
+                    : (it.producteur === 'HYBRIDE'
+                        ? '<span style="display:inline-block; font-size:10px; font-weight:800; color:#1d4ed8; background:#eff6ff; border:1px solid #bfdbfe; padding:2px 7px; border-radius:999px;">Hybride Growth / Client</span>'
+                        : '<span style="display:inline-block; font-size:10px; font-weight:800; color:#92400e; background:#fffbeb; border:1px solid #fde68a; padding:2px 7px; border-radius:999px;">Fournie par commerçant</span>');
+                html += `<tr>
+                    <td style="white-space:nowrap;">${cpts}</td>
+                    <td><div style="font-weight:700; color:#0f172a; font-size:12px;">${_gedEscapeHtml(it.operation)}</div><div style="font-size:10.5px; color:#64748b; margin-top:2px;">${_gedEscapeHtml(it.regle_syscohada)}</div></td>
+                    <td style="font-weight:700; color:#1e293b; font-size:11.5px;">${_gedEscapeHtml(it.piece_justificative)}</td>
+                    <td style="white-space:nowrap;">${prodBadge}</td>
+                </tr>`;
+            });
+            html += '</tbody></table>';
+            wrap.innerHTML = html;
+        }
+
         function renderPiecesExplorer() {
             const pme = PME_DATABASE[currentPmeKey] || Object.values(PME_DATABASE)[0];
             renderGedKycConformiteBar(pme);
@@ -8364,6 +8509,20 @@
             const pmeLbl = document.getElementById('gedActivePmeLabel');
             if (pmeLbl) pmeLbl.textContent = (pme && pme.nom) ? pme.nom : 'Aucun dossier';
 
+            const yearsSet = new Set(allItems.map(it => it.annee).filter(Boolean));
+            const yearsSorted = Array.from(yearsSet).sort((a, b) => Number(b) - Number(a));
+            const activeYear = window.GED_YEAR_FILTER || 'all';
+            const yearRow = document.getElementById('gedYearPillsRow');
+            if (yearRow) {
+                let yHtml = '<span style="font-size:11px; font-weight:800; color:#475569; margin-right:4px;"><i class="fa-solid fa-box-archive" style="color:#168078;"></i> Archive par an :</span>';
+                yHtml += `<button type="button" class="ged-chip ${activeYear === 'all' ? 'active' : ''}" onclick="setGedYearFilter('all')">Toutes années (${allItems.length})</button>`;
+                yearsSorted.forEach(yr => {
+                    const cnt = allItems.filter(it => it.annee === yr).length;
+                    yHtml += `<button type="button" class="ged-chip ${activeYear === yr ? 'active' : ''}" onclick="setGedYearFilter('${_gedEscapeHtml(yr)}')">Exercice ${_gedEscapeHtml(yr)} (${cnt})</button>`;
+                });
+                yearRow.innerHTML = yHtml;
+            }
+
             const inp = document.getElementById('gedSearchInput');
             const rawQ = (inp ? inp.value : '').trim();
             const clearBtn = document.getElementById('gedSearchClearBtn');
@@ -8376,6 +8535,7 @@
             const filterMode = window.GED_FILTER_MODE || 'all';
 
             const filtered = allItems.filter(it => {
+                if (activeYear !== 'all' && it.annee !== activeYear) return false;
                 if (gedStart || gedEnd) {
                     const dObj = _gedParseDateObj(it.date);
                     if (!dObj) return false;
@@ -8389,7 +8549,7 @@
                 if (filterMode === 'gros' && it.montant < 100000) return false;
                 if (filterMode === 'ouverture' && !it.isOuverture) return false;
                 if (q) {
-                    const hay = `${it.filename} ${it.libelle} ${it.ref} ${it.compte} ${it.mode} ${it.tiers} ${it.refOp} ${it.date} ${it.montantFmt}`.toLowerCase();
+                    const hay = `${it.filename} ${it.libelle} ${it.ref} ${it.compte} ${it.mode} ${it.tiers} ${it.refOp} ${it.date} ${it.annee} ${it.pieceDictionnaire} ${it.montantFmt}`.toLowerCase();
                     const matchTxt = hay.includes(q);
                     const matchNum = qDigits.length >= 2 && String(it.montant).includes(qDigits);
                     if (!matchTxt && !matchNum) return false;
@@ -8418,14 +8578,19 @@
                 return;
             }
 
-            const groups = [
-                { key: 'today', label: "Aujourd'hui", items: [] },
-                { key: 'week', label: 'Cette semaine', items: [] },
-                { key: 'month', label: 'Ce mois-ci', items: [] },
-                { key: 'older', label: 'Plus ancien', items: [] }
-            ];
-            const gMap = { today: groups[0], week: groups[1], month: groups[2], older: groups[3] };
-            filtered.forEach(it => (gMap[it.bucket] || groups[3]).items.push(it));
+            const byYear = {};
+            filtered.forEach(it => {
+                const yr = it.annee || '2026';
+                if (!byYear[yr]) byYear[yr] = [];
+                byYear[yr].push(it);
+            });
+            const groups = Object.keys(byYear)
+                .sort((a, b) => Number(b) - Number(a))
+                .map(yr => ({
+                    key: `yr_${yr}`,
+                    label: `Archive Exercice ${yr} — ${(pme && pme.nom) ? pme.nom : 'Entreprise'}`,
+                    items: byYear[yr].sort((a, b) => (b.dtTime || 0) - (a.dtTime || 0))
+                }));
 
             let html = '';
             groups.forEach(g => {
