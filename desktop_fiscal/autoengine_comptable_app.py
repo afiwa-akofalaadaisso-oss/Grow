@@ -145,9 +145,8 @@ _SETUP_HTML = """<!DOCTYPE html>
 <form class="card" onsubmit="saveSetup(event)">
   <h1>AUTOENGINE • Supervision Comptable</h1>
   <p>Poste de contrôle temps réel multi-entreprises. Saisissez votre clé d'accès comptable.</p>
-  <label>URL du serveur GROWTH</label>
-  <input id="srvUrl" type="url" value="__SERVER_URL__" required>
-  <label>Clé d'accès Comptable (AUDIT_COMPTABLE_KEY)</label>
+  <input id="srvUrl" type="hidden" value="__SERVER_URL__">
+  <label>Clé d'accès Comptable</label>
   <input id="audKey" type="password" placeholder="Clé secrète..." required>
   <button type="submit" id="btnSave">Connecter et chiffrer sur ce PC</button>
   <div id="errBox" class="err"></div>
