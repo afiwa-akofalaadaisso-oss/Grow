@@ -1116,13 +1116,14 @@
             }
         }
 
-        function filterByLineNumber() {
+        function filterByLineNumber(openModal) {
             const val = Number(document.getElementById('searchLigneInput')?.value || 0);
             const rows = document.querySelectorAll('#auditTableBody tr[data-ligne]');
             rows.forEach(tr => {
                 if (!val || Number(tr.dataset.ligne) === val) tr.classList.remove('hidden');
                 else tr.classList.add('hidden');
             });
+            if (!openModal) return;
             const modal = document.getElementById('playerModal');
             if (!modal) return;
             if (val > 0) {
@@ -1188,7 +1189,7 @@
                 crList.innerHTML = cr.map(c => `
                     <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-white">
                         <div><strong class="text-[#dc2626]">Ligne ${c.ligne}</strong> • <strong>${escHtml(c.nom_entreprise)}</strong> (${escHtml(c.libelle)}) — ${escHtml(c.motif)}</div>
-                        <button type="button" data-ln="${c.ligne}" onclick="const inp=document.getElementById('searchLigneInput'); inp.value=this.dataset.ln; filterByLineNumber();" class="px-3 py-1 rounded-lg bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold text-[10.5px] cursor-pointer whitespace-nowrap">Voir Ligne ${c.ligne}</button>
+                        <button type="button" data-ln="${c.ligne}" onclick="const inp=document.getElementById('searchLigneInput'); inp.value=this.dataset.ln; filterByLineNumber(true);" class="px-3 py-1 rounded-lg bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold text-[10.5px] cursor-pointer whitespace-nowrap">Voir Ligne ${c.ligne}</button>
                     </div>`).join('');
             } else {
                 crBox.classList.add('hidden');
