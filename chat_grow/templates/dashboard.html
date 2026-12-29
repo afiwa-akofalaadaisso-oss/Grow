@@ -4984,6 +4984,24 @@
         window._pmeOpTab = 'ventes';
         window._pmeAvanceSubTab = 'clients';
 
+        function _getActivePmePhoneSafe() {
+            const urlPh = (new URLSearchParams(window.location.search).get('phone') || '').replace(/[^0-9]/g, '');
+            const hdrPh = (document.getElementById('pmeHeaderTel')?.textContent || '').replace(/[^0-9]/g, '');
+            let lsPh = '';
+            try { lsPh = (localStorage.getItem('growth_pme_phone') || '').replace(/[^0-9]/g, ''); } catch (e) { }
+            return hdrPh || urlPh || lsPh || '';
+        }
+
+        function _refreshPmeOpDataQuiet() {
+            const now = Date.now();
+            if (window._lastPmeOpSyncTs && (now - window._lastPmeOpSyncTs) < 2000) return;
+            window._lastPmeOpSyncTs = now;
+            const ph = _getActivePmePhoneSafe();
+            if (ph && typeof connecterParTelephone === 'function') {
+                try { connecterParTelephone(ph); } catch (e) { }
+            }
+        }
+
         function setPmeOpTab(tab, btnEl) {
             window._pmeOpTab = tab || 'ventes';
             document.querySelectorAll('#filterPillsContainer .filter-pill').forEach(btn => {
@@ -4992,6 +5010,7 @@
             if (btnEl) btnEl.classList.add('active');
             ecrituresCurrentPage = 1;
             rendreJournal();
+            _refreshPmeOpDataQuiet();
         }
 
         function setPmeAvanceSubTab(sub) {
@@ -5253,9 +5272,22 @@
 
             // 4. IMMOBILISATIONS (MATÉRIEL & DOTATIONS)
             if (tab === 'immo') {
-                const immoList = (Array.isArray(pme.tableau_amortissement) ? pme.tableau_amortissement : []).filter(it =>
+                let immoList = (Array.isArray(pme.tableau_amortissement) ? pme.tableau_amortissement : []).filter(it =>
                     matchSearch(`${it.libelle || it.designation || ''} ${it.categorie || ''} ${it.date_acquisition || ''}`)
                 );
+                if (!immoList.length) {
+                    immoList = rawEcritures.filter(ec => {
+                        const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                        return cpt.startsWith('2') && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''}`);
+                    }).map(ec => ({
+                        libelle: ec.libelle || 'Équipement / Immobilisation',
+                        date_acquisition: ec.date || '—',
+                        valeur_origine: parseMontantNum(ec.debit || ec.credit),
+                        amortissement_cumule: 0,
+                        vnc: parseMontantNum(ec.debit || ec.credit),
+                        duree_ans: 0
+                    }));
+                }
                 const brutTot = Number(pme.immobilisations_brut_total || 0);
                 const vncTot = Number(pme.immobilisations_vnc_total || 0);
                 const dotTot = Number(((pme.etats_pilier6_charges_paie || {}).cascade_resultat || {}).dotations_681 || pme.amortissement_exercice_fcfa || 0);
@@ -9247,7 +9279,7 @@
                 if (typeof rendreJournal === 'function') {
                     try { rendreJournal(); } catch (e) { }
                 }
-                if (!window._pmeJournalLoadedOnce && typeof connecterParTelephone === 'function') {
+                if (activePh && typeof connecterParTelephone === 'function') {
                     window._pmeJournalLoadedOnce = true;
                     try { connecterParTelephone(activePh); } catch (e) { }
                 } else if (typeof chargerDonneesDashboard === 'function') {
