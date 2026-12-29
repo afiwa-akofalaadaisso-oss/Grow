@@ -307,7 +307,7 @@
                     <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl">
                         <table class="w-full text-left text-[11.5px]">
                             <thead class="bg-white border-b border-[#e2e8f0] text-[#64748b] uppercase text-[10px] font-semibold">
-                                <tr><th class="p-2.5">Entreprise</th><th class="p-2.5">Régime</th><th class="p-2.5 text-right">CA cumulé</th><th class="p-2.5 text-right">Seuil / Dépassement</th><th class="p-2.5 text-right">Achats</th><th class="p-2.5">Éligible SMT/CGU</th><th class="p-2.5 text-right">Action</th></tr>
+                                <tr><th class="p-2.5">Entreprise</th><th class="p-2.5 whitespace-nowrap">Régime</th><th class="p-2.5 text-right whitespace-nowrap">CA cumulé</th><th class="p-2.5 text-right whitespace-nowrap">Seuil / Dépassement</th><th class="p-2.5 text-right whitespace-nowrap">Achats</th><th class="p-2.5 whitespace-nowrap">Éligible SMT/CGU</th><th class="p-2.5 text-right whitespace-nowrap">Action</th></tr>
                             </thead>
                             <tbody id="auditerSmtBody" class="divide-y divide-[#f1f5f9]"></tbody>
                         </table>
@@ -755,10 +755,10 @@
                 return `
                 <tr class="${it.eligible_smt_cgu ? '' : 'bg-[#fef2f2]/40'}">
                     <td class="p-2.5 font-bold">${escHtml(it.nom_entreprise)}</td>
-                    <td class="p-2.5"><span class="font-bold text-[#0f172a]">${escHtml(it.forme_juridique || 'EI')}</span> • <span class="text-[#64748b]">${escHtml(it.regime_fiscal)}</span></td>
-                    <td class="p-2.5 text-right font-bold">${fmtF(it.ca_fcfa)}</td>
-                    <td class="p-2.5 text-right text-[11px]">${depTxt}</td>
-                    <td class="p-2.5 text-right">${fmtF(it.achats_fcfa)}</td>
+                    <td class="p-2.5 whitespace-nowrap"><span class="font-bold text-[#0f172a]">${escHtml(it.forme_juridique || 'EI')}</span> • <span class="text-[#64748b]">${escHtml(it.regime_fiscal)}</span></td>
+                    <td class="p-2.5 text-right font-bold whitespace-nowrap">${fmtF(it.ca_fcfa)}</td>
+                    <td class="p-2.5 text-right text-[11px] whitespace-nowrap">${depTxt}</td>
+                    <td class="p-2.5 text-right whitespace-nowrap">${fmtF(it.achats_fcfa)}</td>
                     <td class="p-2.5"><span class="inline-block whitespace-nowrap px-2.5 py-1 rounded-full font-bold text-[10px] ${it.eligible_smt_cgu ? 'bg-[#15803d] text-white' : 'bg-[#dc2626] text-white'}">${escHtml(it.statut_label)}</span></td>
                     <td class="p-2.5 text-right">
                         <button type="button" data-ph="${escHtml(it.phone)}" onclick="ouvrirLiassePourPhone(this.dataset.ph)" class="whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10.5px] cursor-pointer">${it.eligible_smt_cgu ? 'Liasse fiscale' : 'Journal / Bilan'}</button>
