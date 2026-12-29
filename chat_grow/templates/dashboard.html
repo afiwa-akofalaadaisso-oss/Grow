@@ -5009,11 +5009,11 @@
 
         function _detecterMoyenPaiementPme(ec) {
             const raw = `${ec.source || ''} ${ec.libelle || ''} ${ec.compte || ''}`.toLowerCase();
-            if (raw.includes('wave')) return { label: 'Wave', cls: 'bg-[#0284c7] text-white border-transparent' };
-            if (raw.includes('orange') || raw.includes(' om ')) return { label: 'Orange Money', cls: 'bg-[#ea580c] text-white border-transparent' };
-            if (raw.includes('banque') || raw.includes('5211')) return { label: 'Banque', cls: 'bg-[#4338ca] text-white border-transparent' };
-            if (raw.includes('411') || raw.includes('credit') || raw.includes('crédit')) return { label: 'À crédit', cls: 'bg-[#b45309] text-white border-transparent' };
-            return { label: 'Espèces', cls: 'bg-[#15803d] text-white border-transparent' };
+            if (raw.includes('wave')) return { label: 'Wave', cls: 'bg-[#0284c7] text-white border-transparent', iconHtml: '<img src="/static/wave_logo.png" alt="Wave" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
+            if (raw.includes('orange') || raw.includes(' om ')) return { label: 'Orange Money', cls: 'bg-[#ea580c] text-white border-transparent', iconHtml: '<img src="/static/orange_money_logo.png" alt="Orange Money" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
+            if (raw.includes('banque') || raw.includes('5211')) return { label: 'Banque', cls: 'bg-[#4338ca] text-white border-transparent', iconHtml: '' };
+            if (raw.includes('411') || raw.includes('credit') || raw.includes('crédit')) return { label: 'À crédit', cls: 'bg-[#b45309] text-white border-transparent', iconHtml: '' };
+            return { label: 'Espèces', cls: 'bg-[#15803d] text-white border-transparent', iconHtml: '' };
         }
 
         function _detecterCategorieChargePme(ec) {
@@ -5161,7 +5161,7 @@
                                 <div class="text-[11px] text-[#5f5b5d] flex flex-wrap items-center gap-1.5 mt-0.5">
                                     <span>${esc(ec.date || '')}${ec.heure ? ' · ' + esc(ec.heure) : ''}</span>
                                     <span>• ${esc(tiers)}</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${pay.cls}">${esc(pay.label)}</span>
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${pay.cls}">${pay.iconHtml || ''}${esc(pay.label)}</span>
                                 </div>
                             </div>
                         </div>
@@ -5204,7 +5204,7 @@
                                 <div class="text-[11px] text-[#5f5b5d] flex flex-wrap items-center gap-1.5 mt-0.5">
                                     <span>${esc(ec.date || '')}${ec.heure ? ' · ' + esc(ec.heure) : ''}</span>
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0f0f10]/10 text-[#110f10]">${esc(cat)}</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${pay.cls}">${esc(pay.label)}</span>
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${pay.cls}">${pay.iconHtml || ''}${esc(pay.label)}</span>
                                     ${ec.tiers && ec.tiers !== '—' ? `<span>• ${esc(ec.tiers)}</span>` : ''}
                                 </div>
                             </div>
@@ -8154,7 +8154,7 @@
                         const pay = (typeof _detecterMoyenPaiementPme === 'function') ? _detecterMoyenPaiementPme(ec) : { label: 'Espèces', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
                         return `<div class="px-4 py-2.5 flex items-center justify-between gap-3">
                             <div class="min-w-0">
-                                <div class="flex items-center gap-1.5 text-[10.5px] text-[#5f5b5d]"><span>${esc(ec.date || '')}</span><span class="px-2 py-0.5 rounded-full border text-[9.5px] font-bold ${pay.cls}">${esc(pay.label)}</span></div>
+                                <div class="flex items-center gap-1.5 text-[10.5px] text-[#5f5b5d]"><span>${esc(ec.date || '')}</span><span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[9.5px] font-bold ${pay.cls}">${pay.iconHtml || ''}${esc(pay.label)}</span></div>
                                 <div class="text-xs font-bold text-[#110f10] truncate mt-0.5">${esc(ec.libelle || '')}</div>
                             </div>
                             <div class="text-xs font-black tabular-nums shrink-0 ${isIn ? 'text-[#16a34a]' : 'text-[#9a3412]'}">${isIn ? '+' : '-'} ${esc(_pmeFmtFcfa(mt))}</div>
