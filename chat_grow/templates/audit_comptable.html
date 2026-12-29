@@ -300,9 +300,9 @@
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2.5">
-                        <button type="button" id="btnSmtFiltreALL" onclick="setSmtFiltre('ALL')" class="px-3 py-1.5 rounded-lg border-2 border-[#0f0f10] bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]">Toutes (<span id="smtCountAll">0</span>)</button>
-                        <button type="button" id="btnSmtFiltreNON" onclick="setSmtFiltre('NON')" class="px-3 py-1.5 rounded-lg border-2 border-[#0f0f10] bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]">Dépassé / Hors SMT-CGU (<span id="smtCountNon">0</span>)</button>
-                        <button type="button" id="btnSmtFiltreOUI" onclick="setSmtFiltre('OUI')" class="px-3 py-1.5 rounded-lg border-2 border-[#0f0f10] bg-[#15803d] hover:bg-[#166534] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]">Éligibles SMT / CGU (<span id="smtCountOui">0</span>)</button>
+                        <button type="button" id="btnSmtFiltreALL" onclick="setSmtFiltre('ALL')" class="px-3.5 py-1.5 rounded-lg bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer">Toutes (<span id="smtCountAll">0</span>)</button>
+                        <button type="button" id="btnSmtFiltreNON" onclick="setSmtFiltre('NON')" class="px-3.5 py-1.5 rounded-lg bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold text-[11px] cursor-pointer">Dépassé / Hors SMT-CGU (<span id="smtCountNon">0</span>)</button>
+                        <button type="button" id="btnSmtFiltreOUI" onclick="setSmtFiltre('OUI')" class="px-3.5 py-1.5 rounded-lg bg-[#15803d] hover:bg-[#166534] text-white font-bold text-[11px] cursor-pointer">Éligibles SMT / CGU (<span id="smtCountOui">0</span>)</button>
                     </div>
                     <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl">
                         <table class="w-full text-left text-[11.5px]">
@@ -732,9 +732,9 @@
         function setSmtFiltre(f) {
             _smtFiltre = f || 'ALL';
             const btns = {
-                ALL: { el: document.getElementById('btnSmtFiltreALL'), active: 'px-3 py-1.5 rounded-lg border-2 border-[#0f0f10] bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]', idle: 'px-3 py-1.5 rounded-lg border-2 border-[#0f0f10] bg-[#334155] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10] opacity-85 hover:opacity-100' },
-                NON: { el: document.getElementById('btnSmtFiltreNON'), active: 'px-3 py-1.5 rounded-lg border-2 border-[#0f0f10] bg-[#b91c1c] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]', idle: 'px-3 py-1.5 rounded-lg border-2 border-[#0f0f10] bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]' },
-                OUI: { el: document.getElementById('btnSmtFiltreOUI'), active: 'px-3 py-1.5 rounded-lg border-2 border-[#0f0f10] bg-[#166534] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]', idle: 'px-3 py-1.5 rounded-lg border-2 border-[#0f0f10] bg-[#15803d] hover:bg-[#166534] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]' }
+                ALL: { el: document.getElementById('btnSmtFiltreALL'), active: 'px-3.5 py-1.5 rounded-lg bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer', idle: 'px-3.5 py-1.5 rounded-lg bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer opacity-75 hover:opacity-100' },
+                NON: { el: document.getElementById('btnSmtFiltreNON'), active: 'px-3.5 py-1.5 rounded-lg bg-[#b91c1c] text-white font-bold text-[11px] cursor-pointer', idle: 'px-3.5 py-1.5 rounded-lg bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold text-[11px] cursor-pointer opacity-85 hover:opacity-100' },
+                OUI: { el: document.getElementById('btnSmtFiltreOUI'), active: 'px-3.5 py-1.5 rounded-lg bg-[#166534] text-white font-bold text-[11px] cursor-pointer', idle: 'px-3.5 py-1.5 rounded-lg bg-[#15803d] hover:bg-[#166534] text-white font-bold text-[11px] cursor-pointer opacity-85 hover:opacity-100' }
             };
             Object.entries(btns).forEach(([k, cfg]) => {
                 if (cfg.el) cfg.el.className = (k === _smtFiltre) ? cfg.active : cfg.idle;
