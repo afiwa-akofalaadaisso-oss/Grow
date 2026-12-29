@@ -1290,14 +1290,21 @@
             document.getElementById('hdrAlertBadge').textContent = String(st.nb_alertes || 0);
             if (!_streamPaused) document.getElementById('fluxRateLbl').textContent = `Flux actif • ${st.ops_per_min || 0} op/min`;
 
-            window._allPortefeuille = d.portefeuille || [];
+            const seenPort = new Set();
+            window._allPortefeuille = (d.portefeuille || []).filter(p => {
+                const k = p.phone || p.nom_entreprise;
+                if (!k || seenPort.has(k)) return false;
+                seenPort.add(k);
+                return true;
+            });
+            const portOptsHtml = window._allPortefeuille.map(p => `<option value="${escHtml(p.phone)}">${escHtml(p.nom_entreprise)} — ${escHtml(p.forme_juridique || 'EI')} • ${escHtml(p.regime_fiscal)}</option>`).join('');
             const selL = document.getElementById('selLiasseEnt');
             if (selL && !selL.options.length) {
-                selL.innerHTML = (window._allPortefeuille || []).map(p => `<option value="${escHtml(p.phone)}">${escHtml(p.nom_entreprise)} (${escHtml(p.regime_fiscal)})</option>`).join('');
+                selL.innerHTML = portOptsHtml;
             }
             const selC = document.getElementById('selChatEnt');
             if (selC && selC.options.length <= 1) {
-                selC.innerHTML = '<option value="">Tout mon portefeuille</option>' + (window._allPortefeuille || []).map(p => `<option value="${escHtml(p.phone)}">${escHtml(p.nom_entreprise)} (${escHtml(p.regime_fiscal)})</option>`).join('');
+                selC.innerHTML = '<option value="">Tout mon portefeuille</option>' + portOptsHtml;
             }
             renderEntreprisesGrid();
 

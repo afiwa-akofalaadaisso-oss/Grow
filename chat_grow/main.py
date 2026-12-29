@@ -14960,12 +14960,22 @@ async def api_audit_comptable_flux(
             _eph = _normalize_pme_phone_digits(_e.get("telephone_whatsapp") or "")
             _enom = str(_e.get("nom_entreprise") or _eph or "PME")
             _ekey = _eph or _enom
+            _ob_e = _e.get("donnees_onboarding") if isinstance(_e.get("donnees_onboarding"), dict) else {}
+            _forme_e = str(_e.get("forme_juridique") or _e.get("statut_juridique") or _ob_e.get("forme_juridique") or _ob_e.get("statut_juridique") or "").strip().upper()
+            _raw_reg_e = str(_e.get("regime_fiscal") or _ob_e.get("regime_fiscal") or "").strip().upper()
+            if "REEL" in _raw_reg_e or "RÉEL" in _raw_reg_e:
+                _reg_e = "REEL"
+            elif any(k in _forme_e for k in ("SARL", "SAS", "SA", "SUARL", "SNC", "SCS", "SARLU", "SASU")):
+                _reg_e = "SMT"
+            else:
+                _reg_e = _raw_reg_e or "CGU"
             if _ekey and _ekey not in portefeuille_map:
                 portefeuille_map[_ekey] = {
                     "phone": _eph,
                     "nom_entreprise": _enom,
                     "ninea": str(_e.get("ninea") or ""),
-                    "regime_fiscal": str(_e.get("regime_fiscal") or "CGU"),
+                    "forme_juridique": _forme_e or "EI",
+                    "regime_fiscal": _reg_e,
                     "nb_ops": 0,
                     "nb_alertes": 0,
                     "nb_sans_piece": 0,
