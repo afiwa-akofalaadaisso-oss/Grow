@@ -5113,14 +5113,16 @@
             if (mobWrap) mobWrap.style.display = 'none';
             if (pagEl) pagEl.classList.add('hidden');
             if (emptyEl) emptyEl.classList.add('hidden');
-            if (cardsWrap) cardsWrap.classList.remove('hidden');
+            if (subBar) { subBar.innerHTML = ''; subBar.classList.add('hidden'); }
+            if (cardsWrap) { cardsWrap.innerHTML = ''; cardsWrap.classList.remove('hidden'); }
 
             // 1. VENTES (STRICTEMENT CHIFFRE D'AFFAIRES : 70x + VENTES À CRÉDIT 411 HORS RÈGLEMENTS)
             if (tab === 'ventes') {
                 const list = rawEcritures.filter(ec => {
-                    const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                    if (!ec) return false;
+                    const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
                     const cred = parseMontantNum(ec.credit);
-                    const lib = (ec.libelle || '').toLowerCase();
+                    const lib = String(ec.libelle || '').toLowerCase();
                     const isReglement = lib.includes('règlement') || lib.includes('reglement') || lib.includes('remboursement') || lib.includes('acompte') || lib.includes('avance');
                     const isVente = cpt.startsWith('70') || (cpt.startsWith('411') && cred > 0 && !isReglement);
                     return isVente && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.credit || ''} ${ec.date || ''} ${ec.source || ''}`);
@@ -5128,7 +5130,7 @@
                 const totVentes = list.reduce((s, x) => s + parseMontantNum(x.credit || x.debit), 0);
                 if (subBar) {
                     subBar.classList.remove('hidden');
-                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">${list.length} vente(s) / encaissement(s)</div><div class="px-3 py-1 rounded-full bg-[#f7efe6] border border-[#e7d6c3] text-[#3a2310] text-xs font-black">Total : ${fmtF(totVentes)}</div>`;
+                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">${list.length} vente(s)</div><div class="px-3 py-1 rounded-full bg-[#f7efe6] border border-[#e7d6c3] text-[#3a2310] text-xs font-black">Total : ${fmtF(totVentes)}</div>`;
                 }
                 if (!list.length) {
                     cardsWrap.innerHTML = '';
@@ -5138,12 +5140,12 @@
                 cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(ec => {
                     const mt = parseMontantNum(ec.credit || ec.debit);
                     const pay = _detecterMoyenPaiementPme(ec);
-                    const tiers = ec.tiers && ec.tiers !== '—' ? ec.tiers : 'Client comptoir';
+                    const tiers = (ec.tiers && String(ec.tiers) !== '—') ? String(ec.tiers) : 'Client comptoir';
                     const init = (tiers[0] || 'V').toUpperCase();
                     const isCredit = pay.label === 'À crédit';
                     return _mkPmeCarnetCard({
                         icoHtml: esc(init),
-                        title: ec.libelle || 'Vente',
+                        title: String(ec.libelle || 'Vente'),
                         subtitle: `${tiers} • ${pay.label}`,
                         badgeText: pay.label,
                         kpis: [
@@ -5152,8 +5154,7 @@
                             { label: 'Reste', val: isCredit ? fmtF(mt) : '0 F', ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: isCredit ? 'text-[#dc2626]' : 'text-[#166534]' }
                         ],
                         pct: isCredit ? 0 : 100,
-                        footerLeft: `${ec.date || ''}${ec.heure ? ' · ' + ec.heure : ''}`,
-                        ecouterText: `Vente de ${fmtF(mt)} : ${ec.libelle || ''}, payé par ${pay.label}`
+                        footerLeft: `${ec.date || ''}${ec.heure ? ' · ' + ec.heure : ''}`
                     });
                 }).join('')}</div>`;
                 return true;
@@ -5162,7 +5163,8 @@
             // 2. CHARGES D'EXPLOITATION (STRICTEMENT COMPTES 6xx)
             if (tab === 'charges') {
                 const list = rawEcritures.filter(ec => {
-                    const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                    if (!ec) return false;
+                    const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
                     const isCharge = cpt.startsWith('6');
                     return isCharge && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''} ${ec.date || ''} ${_detecterCategorieChargePme(ec)}`);
                 });
@@ -5205,8 +5207,9 @@
                 const avFournTot = Number((tiers.actif_circulant || {}).avances_fournisseurs_4091 || 0);
                 const sub = window._pmeAvanceSubTab || 'clients';
                 const list = rawEcritures.filter(ec => {
-                    const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
-                    const lib = (ec.libelle || '').toLowerCase();
+                    if (!ec) return false;
+                    const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
+                    const lib = String(ec.libelle || '').toLowerCase();
                     const isAvCli = cpt.startsWith('419') || (lib.includes('acompte') && lib.includes('client'));
                     const isAvFourn = cpt.startsWith('409') || (lib.includes('avance') && lib.includes('fourn'));
                     const matchType = sub === 'clients' ? isAvCli : isAvFourn;
@@ -5265,7 +5268,8 @@
                 );
                 if (!immoList.length) {
                     immoList = rawEcritures.filter(ec => {
-                        const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                        if (!ec) return false;
+                        const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
                         return cpt.startsWith('2') && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''}`);
                     }).map(ec => ({
                         libelle: ec.libelle || 'Équipement / Immobilisation',
