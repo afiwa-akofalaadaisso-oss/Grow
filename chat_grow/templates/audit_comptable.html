@@ -328,8 +328,15 @@
                             <button type="button" onclick="chargerLiasse365()" class="px-4 py-2 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer">Liasse fiscale (365 jours)</button>
                         </div>
                     </div>
-                    <div id="liasse365ResultBox" class="hidden space-y-3 pt-3 border-t border-[#e2e8f0]">
+                    <div id="liasse365ResultBox" class="hidden space-y-4 pt-3 border-t border-[#e2e8f0]">
                         <div id="liasse365Totaux" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[11px] font-black uppercase text-[#475569]">Tableau annuel (365 jours)</span>
+                            <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#334155] cursor-pointer">
+                                <input id="chkLiasseActifsUniquement" type="checkbox" onchange="renderLiasse365Table()" class="rounded border-[#cbd5e1]">
+                                Afficher uniquement les jours avec opérations (masquer les 0 F)
+                            </label>
+                        </div>
                         <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl max-h-72">
                             <table class="w-full text-left text-[11px]">
                                 <thead class="bg-white border-b border-[#e2e8f0] text-[#64748b] uppercase text-[10px] font-semibold sticky top-0">
@@ -337,6 +344,36 @@
                                 </thead>
                                 <tbody id="liasse365Body" class="divide-y divide-[#f1f5f9]"></tbody>
                             </table>
+                        </div>
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <div class="border border-[#e2e8f0] rounded-xl overflow-hidden">
+                                <div class="px-3 py-2 bg-[#f8fafc] border-b border-[#e2e8f0] flex items-center justify-between">
+                                    <span class="text-[11px] font-black uppercase text-[#15803d]">Livre journal des recettes</span>
+                                    <span id="liasseRecettesCount" class="text-[10.5px] font-bold text-[#64748b]">0 ligne(s)</span>
+                                </div>
+                                <div class="overflow-x-auto max-h-60">
+                                    <table class="w-full text-left text-[11px]">
+                                        <thead class="bg-white border-b border-[#e2e8f0] text-[#64748b] uppercase text-[10px] font-semibold sticky top-0">
+                                            <tr><th class="p-2">Date</th><th class="p-2">Libellé</th><th class="p-2 text-right">Montant</th></tr>
+                                        </thead>
+                                        <tbody id="liasseRecettesBody" class="divide-y divide-[#f1f5f9]"></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="border border-[#e2e8f0] rounded-xl overflow-hidden">
+                                <div class="px-3 py-2 bg-[#f8fafc] border-b border-[#e2e8f0] flex items-center justify-between">
+                                    <span class="text-[11px] font-black uppercase text-[#dc2626]">Registre annuel des achats</span>
+                                    <span id="liasseAchatsCount" class="text-[10.5px] font-bold text-[#64748b]">0 ligne(s)</span>
+                                </div>
+                                <div class="overflow-x-auto max-h-60">
+                                    <table class="w-full text-left text-[11px]">
+                                        <thead class="bg-white border-b border-[#e2e8f0] text-[#64748b] uppercase text-[10px] font-semibold sticky top-0">
+                                            <tr><th class="p-2">Date</th><th class="p-2">Libellé</th><th class="p-2 text-right">Montant</th></tr>
+                                        </thead>
+                                        <tbody id="liasseAchatsBody" class="divide-y divide-[#f1f5f9]"></tbody>
+                                    </table>
+                                </div>
+                            </div>
                         </div>
                         <div class="flex justify-end">
                             <button type="button" onclick="approuverLiasseDossier()" class="px-5 py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-extrabold cursor-pointer"><i class="fa-solid fa-folder-plus mr-1.5"></i>Approuver &amp; Créer le dossier</button>
@@ -742,6 +779,22 @@
             chargerLiasse365();
         }
 
+        function renderLiasse365Table() {
+            const d = _lastLiasse365;
+            if (!d) return;
+            const onlyActive = !!document.getElementById('chkLiasseActifsUniquement')?.checked;
+            const rows = (d.jours_365 || []).filter(j => !onlyActive || j.ca_jour > 0 || j.achats_jour > 0 || j.stock_jour > 0);
+            document.getElementById('liasse365Body').innerHTML = rows.map(j => `
+                <tr>
+                    <td class="p-2 font-bold text-[#64748b]">J${j.jour_num}</td>
+                    <td class="p-2">${escHtml(j.date)}</td>
+                    <td class="p-2 text-right font-semibold text-[#16a34a]">${fmtF(j.ca_jour)}</td>
+                    <td class="p-2 text-right font-semibold text-[#dc2626]">${fmtF(j.achats_jour)}</td>
+                    <td class="p-2 text-right text-[#ca8a04]">${fmtF(j.stock_jour)}</td>
+                    <td class="p-2 text-right font-bold">${fmtF(j.moyenne_exploitation_jour)}</td>
+                </tr>`).join('') || '<tr><td colspan="6" class="p-4 text-center text-[#64748b]">Aucun jour avec opération sur cette année.</td></tr>';
+        }
+
         async function chargerLiasse365() {
             const ph = document.getElementById('selLiasseEnt')?.value || '';
             const an = Number(document.getElementById('selLiasseAnnee')?.value || 2026);
@@ -757,15 +810,23 @@
                 `<div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">Total Achats</div><div class="text-base font-black text-[#dc2626]">${fmtF(t.achats_total)}</div></div>` +
                 `<div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">Stock final</div><div class="text-base font-black text-[#ca8a04]">${fmtF(t.stock_final)}</div></div>` +
                 `<div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">Moy. exploitation</div><div class="text-base font-black text-[#0f172a]">${fmtF(t.moyenne_exploitation_total)}</div></div>`;
-            document.getElementById('liasse365Body').innerHTML = (d.jours_365 || []).map(j => `
+            renderLiasse365Table();
+            const recs = d.journal_recettes || [];
+            const achs = d.registre_achats || [];
+            document.getElementById('liasseRecettesCount').textContent = `${recs.length} ligne(s)`;
+            document.getElementById('liasseAchatsCount').textContent = `${achs.length} ligne(s)`;
+            document.getElementById('liasseRecettesBody').innerHTML = recs.map(x => `
                 <tr>
-                    <td class="p-2 font-bold text-[#64748b]">J${j.jour_num}</td>
-                    <td class="p-2">${escHtml(j.date)}</td>
-                    <td class="p-2 text-right font-semibold text-[#16a34a]">${fmtF(j.ca_jour)}</td>
-                    <td class="p-2 text-right font-semibold text-[#dc2626]">${fmtF(j.achats_jour)}</td>
-                    <td class="p-2 text-right text-[#ca8a04]">${fmtF(j.stock_jour)}</td>
-                    <td class="p-2 text-right font-bold">${fmtF(j.moyenne_exploitation_jour)}</td>
-                </tr>`).join('');
+                    <td class="p-2 text-[#64748b]">${escHtml(x.date)}</td>
+                    <td class="p-2 font-medium">${escHtml(x.libelle || 'Recette')}</td>
+                    <td class="p-2 text-right font-bold text-[#16a34a]">${fmtF(x.montant)}</td>
+                </tr>`).join('') || '<tr><td colspan="3" class="p-4 text-center text-[#64748b]">Aucune recette enregistrée sur cette année.</td></tr>';
+            document.getElementById('liasseAchatsBody').innerHTML = achs.map(x => `
+                <tr>
+                    <td class="p-2 text-[#64748b]">${escHtml(x.date)}</td>
+                    <td class="p-2 font-medium">${escHtml(x.libelle || 'Achat / Charge')}</td>
+                    <td class="p-2 text-right font-bold text-[#dc2626]">${fmtF(x.montant)}</td>
+                </tr>`).join('') || '<tr><td colspan="3" class="p-4 text-center text-[#64748b]">Aucun achat enregistré sur cette année.</td></tr>';
         }
 
         async function approuverLiasseDossier() {
