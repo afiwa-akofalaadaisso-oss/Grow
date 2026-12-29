@@ -895,12 +895,12 @@
                             class="fa-solid fa-trash mr-1"></i>Supprimer</button>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button"
-                        onclick="if(_items[_idx]) reglerAlerteAudit(_items[_idx].id, _items[_idx].phone)"
-                        class="px-3.5 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold cursor-pointer"><i
+                    <button type="button" id="btnPlayerRegler"
+                        onclick="if(_items[_idx]) reglerAlerteAudit(_items[_idx].id, _items[_idx].phone, this)"
+                        class="px-3.5 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-60 text-white font-semibold cursor-pointer"><i
                             class="fa-solid fa-check-double mr-1"></i>Régler</button>
-                    <button type="button" onclick="quickAction('valider')"
-                        class="px-3.5 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer"><i
+                    <button type="button" id="btnPlayerValider" onclick="quickAction('valider', this)"
+                        class="px-3.5 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] disabled:opacity-60 text-[#0f0f10] font-bold cursor-pointer"><i
                             class="fa-solid fa-check mr-1"></i>Valider</button>
                 </div>
             </div>
@@ -1197,50 +1197,73 @@
             }
         }
 
+        function setBtnLoading(btn, loading, label) {
+            if (!btn) return;
+            if (loading) {
+                if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = `<i class="fa-solid fa-circle-notch fa-spin mr-1.5"></i>${escHtml(label || 'En cours...')}`;
+            } else {
+                btn.disabled = false;
+                if (btn.dataset.origHtml) btn.innerHTML = btn.dataset.origHtml;
+            }
+        }
         async function validerLotRegleVersJournal() {
             const list = _lastAnalyseItems.length ? _lastAnalyseItems : (window._tableItems || []);
             if (!list.length) { alert('Déposez d\'abord les opérations dans Analyse comptable.'); return; }
-            const r = await fetch('/api/audit-comptable/valider-lot', {
-                method: 'POST', credentials: 'include',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ items: list, only_resolved: true, fin_heure: _lastPauseTime || '' })
-            });
-            if (r.ok) {
-                const d = await r.json();
-                _selectedIds.clear();
-                _lastAnalyseItems = [];
-                const skippedMsg = d.skipped_alerts ? ` ${d.skipped_alerts} alerte(s) non réglée(s) restent dans « À contrôler / Alertes ».` : '';
-                alert(`${d.added} opération(s) réglée(s) validée(s) et transférée(s) dans le Journal du jour.${skippedMsg}`);
-                await chargerFluxAudit(true);
-                if (window._tableItems && window._tableItems.length && !document.getElementById('analyseCodeRougeBox')?.classList.contains('hidden')) {
-                    await deposerDansAnalyse(true);
-                } else {
-                    document.getElementById('analyseCodeRougeBox')?.classList.add('hidden');
-                    document.getElementById('analyseComptableModal')?.classList.add('hidden');
-                    document.getElementById('btnVoirAnalyse')?.classList.add('hidden');
+            const btn = document.getElementById('btnValiderLotRegle');
+            setBtnLoading(btn, true, 'Validation...');
+            try {
+                const r = await fetch('/api/audit-comptable/valider-lot', {
+                    method: 'POST', credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ items: list, only_resolved: true, fin_heure: _lastPauseTime || '' })
+                });
+                if (r.ok) {
+                    const d = await r.json();
+                    _selectedIds.clear();
+                    _lastAnalyseItems = [];
+                    const skippedMsg = d.skipped_alerts ? ` ${d.skipped_alerts} alerte(s) non réglée(s) restent dans « À contrôler / Alertes ».` : '';
+                    alert(`${d.added} opération(s) réglée(s) validée(s) et transférée(s) dans le Journal du jour.${skippedMsg}`);
+                    await chargerFluxAudit(true);
+                    if (window._tableItems && window._tableItems.length && !document.getElementById('analyseCodeRougeBox')?.classList.contains('hidden')) {
+                        await deposerDansAnalyse(true);
+                    } else {
+                        document.getElementById('analyseCodeRougeBox')?.classList.add('hidden');
+                        document.getElementById('analyseComptableModal')?.classList.add('hidden');
+                        document.getElementById('btnVoirAnalyse')?.classList.add('hidden');
+                    }
+                    await chargerJournalJour();
                 }
-                await chargerJournalJour();
+            } finally {
+                setBtnLoading(btn, false);
             }
         }
 
         async function validerLotVersJournal() {
             const list = _lastAnalyseItems.length ? _lastAnalyseItems : (window._tableItems || []);
             if (!list.length) { alert('Déposez d\'abord les opérations dans Analyse comptable.'); return; }
-            const r = await fetch('/api/audit-comptable/valider-lot', {
-                method: 'POST', credentials: 'include',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ items: list, fin_heure: _lastPauseTime || '' })
-            });
-            if (r.ok) {
-                const d = await r.json();
-                _selectedIds.clear();
-                _lastAnalyseItems = [];
-                alert(`${d.added} opération(s) validée(s) et transférée(s) dans le Journal du jour.`);
-                document.getElementById('analyseComptableModal')?.classList.add('hidden');
-                document.getElementById('btnVoirAnalyse')?.classList.add('hidden');
-                await chargerFluxAudit(true);
-                showAuditSection('journal');
-                await chargerJournalJour();
+            const btn = document.getElementById('btnValiderLotFinal');
+            setBtnLoading(btn, true, 'Validation...');
+            try {
+                const r = await fetch('/api/audit-comptable/valider-lot', {
+                    method: 'POST', credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ items: list, fin_heure: _lastPauseTime || '' })
+                });
+                if (r.ok) {
+                    const d = await r.json();
+                    _selectedIds.clear();
+                    _lastAnalyseItems = [];
+                    alert(`${d.added} opération(s) validée(s) et transférée(s) dans le Journal du jour.`);
+                    document.getElementById('analyseComptableModal')?.classList.add('hidden');
+                    document.getElementById('btnVoirAnalyse')?.classList.add('hidden');
+                    await chargerFluxAudit(true);
+                    showAuditSection('journal');
+                    await chargerJournalJour();
+                }
+            } finally {
+                setBtnLoading(btn, false);
             }
         }
 
@@ -1825,18 +1848,21 @@
         }
         function pausePlayer() {
             clearInterval(_timer); _timer = null;
-            document.getElementById('btnPlayerToggle').textContent = 'Démarrer (1 s)';
+            const b = document.getElementById('btnPlayerToggle'); if (b) b.textContent = 'Démarrer (1 s)';
         }
         function updatePlayerSpeed() { _speedMs = Math.max(500, Number(document.getElementById('playerSpeed').value || 1000)); if (_timer) startPlayer(); }
         function stepPlayer(delta) { pausePlayer(); _idx += delta; renderPlayer(); }
-        function quickAction(act) {
+        async function quickAction(act, btn) {
             const it = _items[_idx]; if (!it) return; pausePlayer();
             if (act === 'piece') { if (!it.piece_url) { alert('Aucune pièce justificative.'); return; } ouvrirPieceAudit(it.piece_url, it.libelle); return; }
             if (act === 'valider') {
-                fetch('/api/audit-comptable/review', {
-                    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ tx_id: it.id, phone: it.phone || '', statut: 'VALIDE', compte_suggere: '', observation: 'Validée par le comptable', item: it })
-                }).then(async r => {
+                const targetBtn = btn || document.getElementById('btnPlayerValider');
+                setBtnLoading(targetBtn, true, 'Validation...');
+                try {
+                    const r = await fetch('/api/audit-comptable/review', {
+                        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ tx_id: it.id, phone: it.phone || '', statut: 'VALIDE', compte_suggere: '', observation: 'Validée par le comptable', item: it })
+                    });
                     if (r.ok) {
                         await chargerFluxAudit(true);
                         await chargerJournalJour();
@@ -1844,7 +1870,9 @@
                             await deposerDansAnalyse(true);
                         }
                     }
-                });
+                } finally {
+                    setBtnLoading(targetBtn, false);
+                }
             }
         }
         async function ouvrirPieceAudit(url, titre) {
@@ -1982,17 +2010,23 @@
             });
             if (r.ok) { document.getElementById('auditQuestionModal').classList.add('hidden'); alert('Question envoyée à la PME.'); }
         }
-        async function reglerAlerteAudit(txId, phone) {
+        async function reglerAlerteAudit(txId, phone, btn) {
             if (!txId) return;
-            const r = await fetch('/api/audit-comptable/review', {
-                method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ tx_id: txId, phone: phone || '', statut: 'CORRIGE', compte_suggere: '', observation: 'Alerte réglée par le comptable' })
-            });
-            if (r.ok) {
-                await chargerFluxAudit(true);
-                if (!document.getElementById('analyseComptableModal')?.classList.contains('hidden') && _lastAnalyseItems.length) {
-                    await deposerDansAnalyse(true);
+            const targetBtn = btn || document.getElementById('btnPlayerRegler');
+            setBtnLoading(targetBtn, true, 'En cours...');
+            try {
+                const r = await fetch('/api/audit-comptable/review', {
+                    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tx_id: txId, phone: phone || '', statut: 'CORRIGE', compte_suggere: '', observation: 'Alerte réglée par le comptable' })
+                });
+                if (r.ok) {
+                    await chargerFluxAudit(true);
+                    if (!document.getElementById('analyseComptableModal')?.classList.contains('hidden') && _lastAnalyseItems.length) {
+                        await deposerDansAnalyse(true);
+                    }
                 }
+            } finally {
+                setBtnLoading(targetBtn, false);
             }
         }
         function highlightJournalRow(txId) {
