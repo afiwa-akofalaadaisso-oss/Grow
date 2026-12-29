@@ -5012,9 +5012,9 @@
             if (raw.includes('mixx') || raw.includes('yas')) return { label: 'Mixx by Yas', cls: 'bg-[#00337f] text-white border-transparent', iconHtml: '<img src="/static/mixx_yas_logo.png" alt="Mixx by Yas" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
             if (raw.includes('wave')) return { label: 'Wave', cls: 'bg-[#0284c7] text-white border-transparent', iconHtml: '<img src="/static/wave_logo.png" alt="Wave" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
             if (raw.includes('orange') || raw.includes(' om ')) return { label: 'Orange Money', cls: 'bg-[#ea580c] text-white border-transparent', iconHtml: '<img src="/static/orange_money_logo.png" alt="Orange Money" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
-            if (raw.includes('banque') || raw.includes('5211')) return { label: 'Banque', cls: 'bg-[#4338ca] text-white border-transparent', iconHtml: '' };
-            if (raw.includes('411') || raw.includes('credit') || raw.includes('crédit')) return { label: 'À crédit', cls: 'bg-[#b45309] text-white border-transparent', iconHtml: '' };
-            return { label: 'Espèces', cls: 'bg-[#15803d] text-white border-transparent', iconHtml: '' };
+            if (raw.includes('banque') || raw.includes('5211')) return { label: 'Banque', cls: 'bg-[#4338ca] text-white border-transparent', iconHtml: '<img src="/static/banque_logo.jpg" alt="Banque" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
+            if (raw.includes('411') || raw.includes('credit') || raw.includes('crédit')) return { label: 'À crédit', cls: 'bg-[#b45309] text-white border-transparent', iconHtml: '<i class="fa-regular fa-clock text-[10px]"></i>' };
+            return { label: 'Espèces', cls: 'bg-[#15803d] text-white border-transparent', iconHtml: '<img src="/static/especes_logo.jpg" alt="Espèces" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
         }
 
         function _detecterCategorieChargePme(ec) {
