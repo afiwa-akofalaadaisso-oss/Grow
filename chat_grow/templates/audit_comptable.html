@@ -45,7 +45,20 @@
     </style>
 </head>
 
-<body class="h-screen overflow-hidden flex">
+<body class="h-screen overflow-hidden flex bg-[#faf8f5]">
+    <!-- ÉCRAN DE CHARGEMENT / REPRISE RÉSEAU (ÉVITE TOUT ÉCRAN BLANC) -->
+    <div id="auditBootLoader" class="w-full h-full flex items-center justify-center p-4 bg-[#faf8f5]">
+        <div class="bg-white rounded-2xl border border-[#e5e7eb] shadow-sm p-6 w-full max-w-sm text-center space-y-3">
+            <div id="auditBootSpinner" class="w-10 h-10 rounded-full bg-[#fefce8] border border-[#fde047] text-[#ca8a04] flex items-center justify-center mx-auto text-lg">
+                <i class="fa-solid fa-circle-notch fa-spin"></i>
+            </div>
+            <div id="auditBootMsg" class="text-xs font-bold text-[#0f172a]">Connexion à l'espace comptable...</div>
+            <div id="auditBootActions" class="hidden flex items-center justify-center gap-2 pt-1">
+                <button type="button" onclick="chargerFluxAudit(true)" class="px-4 py-2 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-xs font-extrabold cursor-pointer">Réessayer</button>
+                <a href="/__reset_config" class="px-3 py-2 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] text-[#0f172a] text-xs font-bold">Changer de clé</a>
+            </div>
+        </div>
+    </div>
     <!-- ÉCRAN D'ENTRÉE PAR PROFIL COMPTABLE -->
     <div id="auditLoginBox" class="hidden w-full h-full flex items-center justify-center p-4 bg-[#faf8f5]">
         <form onsubmit="submitAuditLogin(event)"
@@ -2510,17 +2523,45 @@
 
         async function chargerFluxAudit(forceRefresh) {
             if (_streamPaused && !forceRefresh) return;
+            const bootEl = document.getElementById('auditBootLoader');
+            const bootMsg = document.getElementById('auditBootMsg');
+            const bootSpin = document.getElementById('auditBootSpinner');
+            const bootActs = document.getElementById('auditBootActions');
+            if (bootEl && !bootEl.classList.contains('hidden')) {
+                if (bootSpin) bootSpin.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i>';
+                if (bootMsg) bootMsg.textContent = "Connexion à l'espace comptable...";
+                if (bootActs) bootActs.classList.add('hidden');
+            }
             const q = (document.getElementById('auditSearchInput')?.value || '').trim();
             const url = `/api/audit-comptable/flux?page=${_auditPage}&limit=50&filtre=${encodeURIComponent(_auditFiltre)}&q=${encodeURIComponent(q)}&phone=${encodeURIComponent(_auditPhone)}`;
-            const r = await fetch(url, { credentials: 'include' });
+            let r;
+            try {
+                r = await fetch(url, { credentials: 'include' });
+            } catch (err) {
+                if (bootEl && !bootEl.classList.contains('hidden')) {
+                    if (bootSpin) bootSpin.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-600"></i>';
+                    if (bootMsg) bootMsg.textContent = 'Serveur inaccessible. Vérifiez votre connexion.';
+                    if (bootActs) bootActs.classList.remove('hidden');
+                }
+                return;
+            }
             if (r.status === 401 || r.status === 403) {
+                if (bootEl) bootEl.classList.add('hidden');
                 document.getElementById('auditLoginBox').classList.remove('hidden');
                 document.getElementById('auditSidebar').classList.add('hidden');
                 document.getElementById('auditMainShell').classList.add('hidden');
                 chargerProfilsLogin();
                 return;
             }
-            if (!r.ok) return;
+            if (!r.ok) {
+                if (bootEl && !bootEl.classList.contains('hidden')) {
+                    if (bootSpin) bootSpin.innerHTML = '<i class="fa-solid fa-triangle-exclamation text-rose-600"></i>';
+                    if (bootMsg) bootMsg.textContent = `Serveur indisponible (HTTP ${r.status}).`;
+                    if (bootActs) bootActs.classList.remove('hidden');
+                }
+                return;
+            }
+            if (bootEl) bootEl.classList.add('hidden');
             document.getElementById('auditLoginBox').classList.add('hidden');
             document.getElementById('auditSidebar').classList.remove('hidden');
             document.getElementById('auditMainShell').classList.remove('hidden');
