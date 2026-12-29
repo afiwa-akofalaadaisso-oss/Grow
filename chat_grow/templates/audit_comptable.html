@@ -132,7 +132,7 @@
                             <button type="button" id="btnStreamPlay" onclick="toggleStreamPause(false)" class="px-3.5 py-2 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer"><i class="fa-solid fa-play mr-1"></i>Play</button>
                             <span id="streamPauseBanner" class="hidden px-3 py-1.5 rounded-xl bg-[#fefce8] border border-[#fde047] text-[#854d0e] font-bold truncate max-w-[480px]"></span>
                         </div>
-                        <input id="auditSearchInput" type="text" oninput="debouncedAuditSearch()" placeholder="Rechercher PME, libellé, compte..." class="px-3 py-2 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] font-medium w-60 shrink-0 focus:outline-none">
+                        <input id="auditSearchInput" type="text" oninput="debouncedAuditSearch()" placeholder="Rechercher PME, libellé, compte..." class="hidden px-3 py-2 rounded-xl bg-[#f8fafc] font-medium w-60 shrink-0 focus:outline-none">
                     </div>
 
                     <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#f1f5f9]">
@@ -146,7 +146,7 @@
                         <button type="button" onclick="setAuditFiltre('VALIDE')" data-f="VALIDE" class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Validées</button>
                     </div>
 
-                    <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#f1f5f9] whitespace-nowrap overflow-x-auto">
+                    <div id="pauseActionsBar" class="hidden flex items-center justify-between gap-2 pt-2 border-t border-[#f1f5f9] whitespace-nowrap overflow-x-auto">
                         <div class="flex items-center gap-1.5 shrink-0">
                             <input id="searchLigneInput" type="number" min="1" oninput="filterByLineNumber()" placeholder="N° ligne (ex: 4)..." class="w-28 px-2.5 py-1.5 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-bold text-[#0f172a]">
                             <button type="button" onclick="selectAllVisibleRows()" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-bold cursor-pointer">Sélectionner tout</button>
@@ -704,9 +704,16 @@
                         : `Fenêtre Pause (→ ${nowFullLabel}) : ${newSlice.length} opération(s) à superviser`;
                     banner.classList.remove('hidden');
                 }
+                document.getElementById('auditSearchInput')?.classList.remove('hidden');
+                document.getElementById('pauseActionsBar')?.classList.remove('hidden');
                 if (lbl) lbl.textContent = 'En pause (PME actives en base)';
             } else {
                 if (banner) banner.classList.add('hidden');
+                document.getElementById('auditSearchInput')?.classList.add('hidden');
+                document.getElementById('pauseActionsBar')?.classList.add('hidden');
+                const sInp = document.getElementById('auditSearchInput'); if (sInp) sInp.value = '';
+                const lInp = document.getElementById('searchLigneInput'); if (lInp) lInp.value = '';
+                _selectedIds.clear();
                 if (dot) dot.className = 'w-2 h-2 rounded-full bg-[#16a34a]';
                 chargerFluxAudit(true);
             }
@@ -1613,7 +1620,7 @@
                 const vueB = (it.alerte_vue && it.review_statut !== 'VALIDE') ? '<span class="px-2 py-0.5 rounded-full bg-[#fffbeb] text-[#d97706] font-bold text-[10px]">Vue • Non réglée</span>' : '';
                 const rvB = rv ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${rv[1]}">${escHtml(rv[0])}</span>` : vueB;
                 return `<tr data-txid="${escHtml(it.id)}" data-ligne="${ln}" onclick="ouvrirDetailLigneAudit(${i})" class="hover:bg-[#f8fafc] cursor-pointer transition">
-                    <td class="p-2.5 whitespace-nowrap" onclick="event.stopPropagation()"><label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[#64748b]"><input type="checkbox" ${chk} data-id="${escHtml(it.id)}" onchange="toggleRowSelect(this.dataset.id, this.checked)"><span>L${ln}</span></label></td>
+                    <td class="p-2.5 whitespace-nowrap" onclick="event.stopPropagation()">${_streamPaused ? `<label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[#64748b]"><input type="checkbox" ${chk} data-id="${escHtml(it.id)}" onchange="toggleRowSelect(this.dataset.id, this.checked)"><span>L${ln}</span></label>` : `<span class="font-bold text-[#64748b]">L${ln}</span>`}</td>
                     <td class="p-2.5 whitespace-nowrap text-[#64748b]">${escHtml(it.date_heure)}</td>
                     <td class="p-2.5 font-bold text-[#0f172a]">${escHtml(it.nom_entreprise)}</td>
                     <td class="p-2.5"><div class="font-semibold text-[#0f172a]">${escHtml(it.libelle)}</div><div class="text-[10px] text-[#64748b]">${escHtml(it.journal)}</div></td>
@@ -1621,7 +1628,7 @@
                     <td class="p-2.5 text-right font-black whitespace-nowrap ${it.debit_fcfa ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${fmtF(it.debit_fcfa || it.credit_fcfa)}</td>
                     <td class="p-2.5 text-center">${pB}</td>
                     <td class="p-2.5">${stB}</td>
-                    <td class="p-2.5 text-right whitespace-nowrap">${rvB} <button type="button" data-idx="${i}" onclick="event.stopPropagation(); ouvrirEditTxByTableIdx(Number(this.dataset.idx))" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-pen"></i></button> <button type="button" data-idx="${i}" onclick="event.stopPropagation(); supprimerTxByTableIdx(Number(this.dataset.idx))" class="px-2 py-1 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-trash"></i></button></td>
+                    <td class="p-2.5 text-right whitespace-nowrap">${rvB}${_streamPaused ? ` <button type="button" data-idx="${i}" onclick="event.stopPropagation(); ouvrirEditTxByTableIdx(Number(this.dataset.idx))" class="px-2 py-1 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-pen"></i></button> <button type="button" data-idx="${i}" onclick="event.stopPropagation(); supprimerTxByTableIdx(Number(this.dataset.idx))" class="px-2 py-1 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-bold text-[10px] cursor-pointer"><i class="fa-solid fa-trash"></i></button>` : ''}</td>
                 </tr>`;
             }).join('') || '<tr><td colspan="9" class="p-6 text-center text-[#5f5b5d]">Aucune opération pour ce filtre.</td></tr>';
             filterByLineNumber();
