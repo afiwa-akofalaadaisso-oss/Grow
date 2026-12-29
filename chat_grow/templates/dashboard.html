@@ -2285,14 +2285,13 @@
                     </div>
                 </div>
 
-                <!-- Rangée 2 : 5 Onglets Métier PME (sans jargon comptable ni codes SYSCOHADA) -->
+                <!-- Rangée 2 : 4 Onglets Métier PME (sans jargon comptable ni codes SYSCOHADA) -->
                 <div class="flex items-center md:flex-wrap gap-1.5 overflow-x-auto md:overflow-visible pb-1 md:pb-0 scrollbar-none w-full"
                     id="filterPillsContainer" style="-webkit-overflow-scrolling: touch;">
                     <button type="button" class="filter-pill active" data-op-tab="ventes" onclick="setPmeOpTab('ventes', this)"><i class="fa-solid fa-cash-register mr-1.5 text-[10px]"></i>Ventes &amp; Encaissements</button>
                     <button type="button" class="filter-pill" data-op-tab="charges" onclick="setPmeOpTab('charges', this)"><i class="fa-solid fa-receipt mr-1.5 text-[10px]"></i>Charges d'exploitation</button>
                     <button type="button" class="filter-pill" data-op-tab="avances" onclick="setPmeOpTab('avances', this)"><i class="fa-solid fa-handshake mr-1.5 text-[10px]"></i>Avances &amp; Acomptes</button>
                     <button type="button" class="filter-pill" data-op-tab="immo" onclick="setPmeOpTab('immo', this)"><i class="fa-solid fa-cubes mr-1.5 text-[10px]"></i>Immobilisations</button>
-                    <button type="button" class="filter-pill" data-op-tab="treso" onclick="setPmeOpTab('treso', this)"><i class="fa-solid fa-wallet mr-1.5 text-[10px]"></i>Trésorerie</button>
                 </div>
 
                 <!-- Sous-barre dédiée (Résumé / Carnet Avances / Détails) -->
@@ -8133,13 +8132,37 @@
                     </div>
                 </div>`;
 
+            const tresoMvts = (Array.isArray(pme.ecritures) ? pme.ecritures : []).slice(0, 20);
+            const tresoMvtsHtml = `
+                <div id="etatsTresoMvtsBox" class="hidden mb-4 bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden divide-y divide-[#f1f5f9] shadow-2xs">
+                    <div class="px-4 py-2.5 bg-[#f8fafc] flex items-center justify-between">
+                        <span class="text-xs font-black text-[#110f10]"><i class="fa-solid fa-wallet text-[#c2410c] mr-1.5"></i>Mouvements de Trésorerie récents</span>
+                        <button type="button" onclick="document.getElementById('etatsTresoMvtsBox').classList.add('hidden')" class="text-[11px] font-bold text-[#5f5b5d] hover:text-[#110f10] cursor-pointer">Fermer</button>
+                    </div>
+                    ${tresoMvts.length ? tresoMvts.map(ec => {
+                        const cred = parseMontantNum(ec.credit);
+                        const deb = parseMontantNum(ec.debit);
+                        const isIn = cred >= deb && cred > 0;
+                        const mt = isIn ? cred : deb;
+                        const pay = (typeof _detecterMoyenPaiementPme === 'function') ? _detecterMoyenPaiementPme(ec) : { label: 'Espèces', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+                        return `<div class="px-4 py-2.5 flex items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-1.5 text-[10.5px] text-[#5f5b5d]"><span>${esc(ec.date || '')}</span><span class="px-2 py-0.5 rounded-full border text-[9.5px] font-bold ${pay.cls}">${esc(pay.label)}</span></div>
+                                <div class="text-xs font-bold text-[#110f10] truncate mt-0.5">${esc(ec.libelle || '')}</div>
+                            </div>
+                            <div class="text-xs font-black tabular-nums shrink-0 ${isIn ? 'text-[#16a34a]' : 'text-[#9a3412]'}">${isIn ? '+' : '-'} ${esc(_pmeFmtFcfa(mt))}</div>
+                        </div>`;
+                    }).join('') : '<div class="p-5 text-center text-xs text-[#5f5b5d]">Aucun mouvement récent.</div>'}
+                </div>`;
+
             box.innerHTML = `
                 ${tier1Cards.length ? mkCarouselRow(
                 'etatsCarousel1',
                 'Trésorerie &amp; Tiers',
                 tier1Cards,
-                `<button type="button" onclick="ouvrirModalSaisieRapide('avance')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Avance</span></button>`
+                `<div class="flex items-center gap-1.5"><button type="button" onclick="document.getElementById('etatsTresoMvtsBox')?.classList.toggle('hidden')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-wallet"></i><span>Trésorerie</span></button><button type="button" onclick="ouvrirModalSaisieRapide('avance')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Avance</span></button></div>`
             ) : ''}
+                ${tresoMvtsHtml}
                 ${tier2Cards.length ? mkCarouselRow(
                 'etatsCarousel2',
                 'Exploitation, EBE &amp; Stock',
