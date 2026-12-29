@@ -841,10 +841,10 @@
                 </div>
                 <div id="analyseCodeRougeBox"
                     class="hidden p-4 rounded-xl bg-[#fef2f2] border border-[#fecaca] space-y-2">
-                    <div class="font-black text-[#dc2626] flex items-center gap-2"><i
+                    <div class="font-black text-[#dc2626] flex flex-wrap items-center gap-2"><i
                             class="fa-solid fa-triangle-exclamation"></i><span>CODE ROUGE — Anomalies détectées par
                             numéro de ligne</span><span id="analyseCodeRougeCount"
-                            class="ml-auto px-2.5 py-0.5 rounded-full bg-[#dc2626] text-white text-[11px] font-black">0</span>
+                            class="px-2.5 py-0.5 rounded-full bg-[#dc2626] text-white text-[11px] font-black">0 code(s) rouge</span>
                     </div>
                     <div id="analyseCodeRougeList" class="space-y-1.5"></div>
                 </div>
@@ -1173,13 +1173,15 @@
             if (!r.ok) return;
             const d = await r.json();
             const nbEnt = new Set(list.map(x => x.phone || x.nom_entreprise).filter(Boolean)).size;
-            document.getElementById('analyseLotBadge').textContent = `${d.nb_analyses} opération(s) analysée(s) • ${nbEnt} entreprise(s)`;
+            const cr = d.code_rouge || [];
+            document.getElementById('analyseLotBadge').textContent = `${d.nb_analyses} opération(s) • ${nbEnt} entreprise(s) • ${cr.length} code(s) rouge`;
             document.getElementById('analyseRecapList').innerHTML = (d.recap_phrases || []).map(p =>
                 `<div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] font-medium leading-relaxed">${escHtml(p)}</div>`
             ).join('') || '<div class="p-3 rounded-xl bg-[#f8fafc] text-[#64748b]">Aucune écriture classée.</div>';
             const crBox = document.getElementById('analyseCodeRougeBox');
             const crList = document.getElementById('analyseCodeRougeList');
-            const cr = d.code_rouge || [];
+            const crCount = document.getElementById('analyseCodeRougeCount');
+            if (crCount) crCount.textContent = `${cr.length} code(s) rouge`;
             if (cr.length) {
                 crBox.classList.remove('hidden');
                 crList.innerHTML = cr.map(c => `
