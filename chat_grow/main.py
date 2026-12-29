@@ -16535,7 +16535,7 @@ async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str
         if isinstance(m, dict)
     )
 
-    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    api_key = (os.getenv("GEMINI_API_KEY_COMPTABLE") or os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
     if not api_key:
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY non configurée sur le serveur.")
 
