@@ -1526,7 +1526,7 @@
 
         function formatMargeCellHtml(r) {
             const { margeEntier, margePesee } = computeRowMarge(r);
-            const fmtM = (d) => `<span class="font-bold ${d >= 0 ? 'text-[#fb923c]' : 'text-rose-400'}">${d >= 0 ? '+' : ''}${fmtFcfa(d)}</span>`;
+            const fmtM = (d) => `<span class="font-bold ${d >= 0 ? 'text-[#fed7aa]' : 'text-rose-300'}">${d >= 0 ? '+' : ''}${fmtFcfa(d)}</span>`;
             if (margeEntier !== null && margePesee !== null) {
                 return `<div class="flex flex-col items-end leading-tight text-[10.5px]"><span>Lot: ${fmtM(margeEntier)}</span><span>Pesée: ${fmtM(margePesee)}</span></div>`;
             }
@@ -2113,12 +2113,12 @@
                             </div>
                         </div>
                     </div>` : ''}
-                    <div class="col-span-6 min-w-0 bg-[#0f0f10] border border-[#0f0f10] rounded-xl py-1.5 px-2.5 flex items-center justify-between font-extrabold text-[11px] sm:text-xs text-white whitespace-nowrap order-9">
-                        <span class="text-[10px] font-semibold text-white/75">Valeur</span>
+                    <div class="col-span-6 min-w-0 bg-[#5b391b] border border-[#432a14] rounded-xl py-1.5 px-2.5 flex items-center justify-between font-extrabold text-[11px] sm:text-xs text-white whitespace-nowrap order-9">
+                        <span class="text-[10px] font-semibold text-white/80">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
                     </div>
-                    <div class="col-span-6 min-w-0 bg-[#0f0f10] border border-[#0f0f10] rounded-xl py-1.5 px-2.5 flex items-center justify-between text-[11px] sm:text-xs text-white whitespace-nowrap order-10">
-                        <span class="text-[10px] font-semibold text-white/75">Marge</span>
+                    <div class="col-span-6 min-w-0 bg-[#5b391b] border border-[#432a14] rounded-xl py-1.5 px-2.5 flex items-center justify-between text-[11px] sm:text-xs text-white whitespace-nowrap order-10">
+                        <span class="text-[10px] font-semibold text-white/80">Marge</span>
                         <span id="rowMarge_${idx}" class="whitespace-nowrap">${margeHtml}</span>
                     </div>
                     <div class="col-span-12 flex items-center justify-end gap-2 pt-1 order-11">
