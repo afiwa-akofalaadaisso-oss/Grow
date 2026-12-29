@@ -5111,13 +5111,14 @@
             if (emptyEl) emptyEl.classList.add('hidden');
             if (cardsWrap) cardsWrap.classList.remove('hidden');
 
-            // 1. VENTES & ENCAISSEMENTS
+            // 1. VENTES (STRICTEMENT CHIFFRE D'AFFAIRES : 70x + VENTES À CRÉDIT 411 HORS RÈGLEMENTS)
             if (tab === 'ventes') {
                 const list = rawEcritures.filter(ec => {
                     const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
                     const cred = parseMontantNum(ec.credit);
                     const lib = (ec.libelle || '').toLowerCase();
-                    const isVente = cpt.startsWith('70') || (cred > 0 && !cpt.startsWith('419') && !cpt.startsWith('6') && !lib.includes('avance'));
+                    const isReglement = lib.includes('règlement') || lib.includes('reglement') || lib.includes('remboursement') || lib.includes('acompte') || lib.includes('avance');
+                    const isVente = cpt.startsWith('70') || (cpt.startsWith('411') && cred > 0 && !isReglement);
                     return isVente && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.credit || ''} ${ec.date || ''} ${ec.source || ''}`);
                 });
                 const totVentes = list.reduce((s, x) => s + parseMontantNum(x.credit || x.debit), 0);
@@ -5154,12 +5155,11 @@
                 return true;
             }
 
-            // 2. CHARGES D'EXPLOITATION
+            // 2. CHARGES D'EXPLOITATION (STRICTEMENT COMPTES 6xx)
             if (tab === 'charges') {
                 const list = rawEcritures.filter(ec => {
                     const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
-                    const deb = parseMontantNum(ec.debit);
-                    const isCharge = cpt.startsWith('6') || (deb > 0 && !cpt.startsWith('2') && !cpt.startsWith('409') && !cpt.startsWith('5'));
+                    const isCharge = cpt.startsWith('6');
                     return isCharge && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''} ${ec.date || ''} ${_detecterCategorieChargePme(ec)}`);
                 });
                 const totCharges = list.reduce((s, x) => s + parseMontantNum(x.debit || x.credit), 0);
