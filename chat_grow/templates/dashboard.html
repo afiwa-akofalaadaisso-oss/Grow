@@ -5009,11 +5009,11 @@
 
         function _detecterMoyenPaiementPme(ec) {
             const raw = `${ec.source || ''} ${ec.libelle || ''} ${ec.compte || ''}`.toLowerCase();
-            if (raw.includes('wave')) return { label: 'Wave', cls: 'bg-sky-50 text-sky-700 border-sky-200' };
-            if (raw.includes('orange') || raw.includes(' om ')) return { label: 'Orange Money', cls: 'bg-orange-50 text-orange-700 border-orange-200' };
-            if (raw.includes('banque') || raw.includes('5211')) return { label: 'Banque', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
-            if (raw.includes('411') || raw.includes('credit') || raw.includes('crédit')) return { label: 'À crédit', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
-            return { label: 'Espèces', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+            if (raw.includes('wave')) return { label: 'Wave', cls: 'bg-[#0284c7] text-white border-transparent' };
+            if (raw.includes('orange') || raw.includes(' om ')) return { label: 'Orange Money', cls: 'bg-[#ea580c] text-white border-transparent' };
+            if (raw.includes('banque') || raw.includes('5211')) return { label: 'Banque', cls: 'bg-[#4338ca] text-white border-transparent' };
+            if (raw.includes('411') || raw.includes('credit') || raw.includes('crédit')) return { label: 'À crédit', cls: 'bg-[#b45309] text-white border-transparent' };
+            return { label: 'Espèces', cls: 'bg-[#15803d] text-white border-transparent' };
         }
 
         function _detecterCategorieChargePme(ec) {
@@ -5203,7 +5203,7 @@
                                 <div class="text-xs font-extrabold text-[#110f10] truncate">${esc(ec.libelle || 'Dépense')}</div>
                                 <div class="text-[11px] text-[#5f5b5d] flex flex-wrap items-center gap-1.5 mt-0.5">
                                     <span>${esc(ec.date || '')}${ec.heure ? ' · ' + esc(ec.heure) : ''}</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#fff7ed] text-[#9a3412] border border-[#fed7aa]">${esc(cat)}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0f0f10] text-white">${esc(cat)}</span>
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${pay.cls}">${esc(pay.label)}</span>
                                     ${ec.tiers && ec.tiers !== '—' ? `<span>• ${esc(ec.tiers)}</span>` : ''}
                                 </div>
