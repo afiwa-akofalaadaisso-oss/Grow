@@ -1814,7 +1814,9 @@
             if (_idx >= _items.length) _idx = 0;
             if (_idx < 0) _idx = _items.length - 1;
             const it = _items[_idx];
-            pos.textContent = `${String(_idx + 1).padStart(2, '0')} / ${String(_items.length).padStart(2, '0')} • Jamais auto-validé`;
+            const tIdx = (window._tableItems || []).findIndex(x => x && x.id === it.id);
+            const ln = tIdx >= 0 ? ((_auditPage - 1) * 50) + tIdx + 1 : (_idx + 1);
+            pos.textContent = `Ligne ${ln} • ${String(_idx + 1).padStart(2, '0')} / ${String(_items.length).padStart(2, '0')} • Jamais auto-validé`;
             const debLines = (it.lignes_debit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#dc2626] mt-0.5">${fmtF(l.montant)}</div>`).join('');
             const credLines = (it.lignes_credit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#16a34a] mt-0.5">${fmtF(l.montant)}</div>`).join('');
             const pieceBox = it.piece_url
@@ -1825,7 +1827,7 @@
                 ${it.alerte ? `<div class="p-2.5 rounded-lg bg-[#dc2626] text-white font-bold">${escHtml(it.alerte)}</div>` : ''}
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="font-black text-sm text-[#110f10]">${escHtml(it.nom_entreprise)} <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[10px] font-bold ml-1">${escHtml(it.regime_fiscal || 'CGU')}</span></div>
-                    <div class="text-[11px] text-[#5f5b5d]">Réf. ${escHtml(String(it.id || '').slice(0, 12))} • ${escHtml(it.date_heure)}</div>
+                    <div class="text-[11px] text-[#5f5b5d]"><strong class="text-[#dc2626]">Ligne ${ln}</strong> • Réf. ${escHtml(String(it.id || '').slice(0, 12))} • ${escHtml(it.date_heure)}</div>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="font-bold text-[#0f172a]">${escHtml(it.libelle)}</div>
