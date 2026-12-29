@@ -971,14 +971,40 @@
                 </div>`).join('') || '<div class="text-[#64748b] py-3 text-center">Aucun dossier approuvé.</div>';
 
             const prets = list.filter(x => x.statut === 'TERMINE' || x.statut === 'ENVOYE');
-            document.getElementById('dossiersEnvoiList').innerHTML = prets.map(dos => `
-                <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                        <div class="font-bold text-[#0f172a]">${escHtml(dos.titre)}</div>
-                        <div class="text-[10.5px] text-[#64748b]">PME : ${escHtml(dos.nom_entreprise)} (${escHtml(dos.phone)})</div>
+            document.getElementById('dossiersEnvoiList').innerHTML = prets.map(dos => {
+                const tot = dos.totaux || {};
+                const resNet = Number(tot.moyenne_exploitation_total ?? ((tot.ca_total || 0) - (tot.achats_total || 0)));
+                return `
+                <div class="p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="font-bold text-[#0f172a]">${escHtml(dos.titre)}</div>
+                            <div class="text-[10.5px] text-[#64748b]">PME : ${escHtml(dos.nom_entreprise)} (${escHtml(dos.phone)}) • Régime : <strong>${escHtml(dos.regime_fiscal || 'CGU')}</strong></div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" data-did="${escHtml(dos.id)}" onclick="togglePreviewDossierEnvoi(this.dataset.did)" class="px-3 py-1.5 rounded-lg bg-white hover:bg-[#e2e8f0] border border-[#cbd5e1] text-[#0f172a] font-bold text-[11px] cursor-pointer"><i class="fa-solid fa-eye mr-1"></i>Voir le dossier</button>
+                            ${dos.statut === 'TERMINE' ? `<button type="button" data-did="${escHtml(dos.id)}" onclick="envoyerDossierPme(this.dataset.did)" class="px-4 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i class="fa-solid fa-paper-plane mr-1"></i>Envoyer à la PME</button>` : `<span class="px-2.5 py-1 rounded-full bg-[#15803d] text-white font-bold text-[10px]">Envoyé sur GROWTH PME</span>`}
+                        </div>
                     </div>
-                    ${dos.statut === 'TERMINE' ? `<button type="button" data-did="${escHtml(dos.id)}" onclick="envoyerDossierPme(this.dataset.did)" class="px-4 py-2 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i class="fa-solid fa-paper-plane mr-1"></i>Envoyer à la PME</button>` : `<span class="px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#15803d] font-bold text-[10px]">Envoyé sur GROWTH PME</span>`}
-                </div>`).join('') || '<div class="text-[#64748b] py-4 text-center">Aucun dossier terminé prêt pour envoi.</div>';
+                    <div id="previewEnvoi_${escHtml(dos.id)}" class="hidden p-3 rounded-lg bg-white border border-[#cbd5e1] space-y-2 text-[11px]">
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                            <div class="p-2 rounded bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[9.5px] text-[#64748b] font-bold">CA Annuel (${escHtml(String(dos.annee || 2026))})</div><div class="font-black text-[#15803d]">${fmtF(tot.ca_total || 0)}</div></div>
+                            <div class="p-2 rounded bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[9.5px] text-[#64748b] font-bold">Total Achats</div><div class="font-black text-[#dc2626]">${fmtF(tot.achats_total || 0)}</div></div>
+                            <div class="p-2 rounded bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[9.5px] text-[#64748b] font-bold">Stock Final</div><div class="font-black text-[#ca8a04]">${fmtF(tot.stock_final || 0)}</div></div>
+                            <div class="p-2 rounded bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[9.5px] text-[#64748b] font-bold">Résultat (CA - Achats)</div><div class="font-black text-[#0f172a]">${fmtF(resNet)}</div></div>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-[#475569] pt-1 border-t border-[#f1f5f9]">
+                            <span>Validé par : <strong>${escHtml(dos.auteur || 'Comptable')}</strong> • Statut : <strong>${escHtml(dos.statut)}</strong></span>
+                            <button type="button" data-ph="${escHtml(dos.phone)}" onclick="ouvrirLiassePourPhone(this.dataset.ph)" class="text-[#ca8a04] hover:underline font-bold cursor-pointer">Ouvrir la liasse 365j complète →</button>
+                        </div>
+                    </div>
+                </div>`;
+            }).join('') || '<div class="text-[#64748b] py-4 text-center">Aucun dossier terminé prêt pour envoi.</div>';
+        }
+
+        function togglePreviewDossierEnvoi(did) {
+            const el = document.getElementById('previewEnvoi_' + did);
+            if (el) el.classList.toggle('hidden');
         }
 
         async function terminerDossierComptable(did) {
