@@ -222,6 +222,24 @@ class _ComptableProxyHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
 
+        if parsed_req.path in (
+            "/static/wave_logo.png",
+            "/static/orange_money_logo.png",
+            "/static/mixx_yas_logo.png",
+            "/static/banque_logo.jpg",
+            "/static/especes_logo.jpg",
+        ):
+            if not self._is_local_origin_allowed(require_session=True):
+                self._send_bytes(403, b'{"detail":"Session locale requise"}', "application/json")
+                return
+            fname = os.path.basename(parsed_req.path)
+            fpath = _resource_path(os.path.join("chat_grow", "static", fname))
+            if os.path.isfile(fpath):
+                ctype = "image/png" if fname.endswith(".png") else "image/jpeg"
+                with open(fpath, "rb") as f_img:
+                    self._send_bytes(200, f_img.read(), ctype)
+                return
+
         if parsed_req.path in ("/", "/index.html"):
             global _BOOT_CONSUMED
             has_sess = self._is_local_origin_allowed(require_session=True)
