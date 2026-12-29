@@ -15098,6 +15098,7 @@ async def api_audit_comptable_flux(
                 "jours_sans_piece": jours_sans_piece,
                 "alerte": alerte,
                 "review_statut": rev_st,
+                "review_auteur": str(rev.get("auteur") or ""),
                 "review_observation": str(rev.get("observation") or ""),
                 "review_compte_suggere": str(rev.get("compte_suggere") or ""),
                 "review_updated_at": str(rev.get("updated_at") or ""),
@@ -15109,6 +15110,7 @@ async def api_audit_comptable_flux(
             "nb_entreprises": max(len(all_ents), len(portefeuille)),
             "ops_per_min": ops_last_60s,
             "nb_alertes": nb_alertes,
+            "nb_a_controler": sum(1 for r in enriched if r.get("alerte") or r.get("review_statut") != "VALIDE"),
             "nb_sans_piece": nb_sans_piece,
             "nb_avec_piece": nb_avec_piece,
             "nb_corrections": nb_corrections,
@@ -15134,6 +15136,7 @@ async def api_audit_comptable_flux(
             "nb_entreprises": len(portefeuille),
             "ops_per_min": stats_obj.get("ops_per_min", 0),
             "nb_alertes": sum(1 for r in enriched if r.get("alerte")),
+            "nb_a_controler": sum(1 for r in enriched if r.get("alerte") or r.get("review_statut") != "VALIDE"),
             "nb_sans_piece": sum(1 for r in enriched if not r.get("piece_url")),
             "nb_avec_piece": sum(1 for r in enriched if r.get("piece_url")),
             "nb_corrections": sum(1 for r in enriched if r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE")),
@@ -15148,7 +15151,7 @@ async def api_audit_comptable_flux(
     for row in enriched:
         if ph_filter and row["phone"] != ph_filter:
             continue
-        if f_up == "ALERTES" and not row["alerte"]:
+        if f_up == "ALERTES" and (not row["alerte"] and row["review_statut"] == "VALIDE"):
             continue
         if f_up == "SANS_PIECE" and row["piece_url"]:
             continue
@@ -16086,6 +16089,7 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
     cnom = str(ctx.get("comptable_nom") or "Comptable")
     allowed_set = ctx.get("allowed_phones")
     raw_items = payload.get("items") or []
+    only_resolved = bool(payload.get("only_resolved"))
     if not isinstance(raw_items, list) or not raw_items:
         raise HTTPException(status_code=400, detail="Aucune opération à valider.")
     now_iso = datetime.now().isoformat()
@@ -16096,6 +16100,7 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
     conn = get_sqlite_conn()
     sp = get_supabase()
     added = 0
+    skipped_alerts = 0
     try:
         conn.execute(
             """CREATE TABLE IF NOT EXISTS audit_supervision_reviews (
@@ -16111,6 +16116,10 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
             tid = str(it.get("id") or "").strip()
             ph = _normalize_pme_phone_digits(str(it.get("phone") or "")) or str(it.get("phone") or "")
             if not tid or (allowed_set is not None and ph and ph not in allowed_set):
+                continue
+            has_unresolved_alert = bool(str(it.get("alerte") or "").strip() or not it.get("equilibre_ok", True))
+            if only_resolved and has_unresolved_alert and str(it.get("review_statut") or "") not in ("VALIDE", "CORRIGE"):
+                skipped_alerts += 1
                 continue
             conn.execute(
                 """INSERT INTO audit_supervision_reviews (tx_id, phone, statut, observation, compte_suggere, auteur, updated_at)
@@ -16145,7 +16154,7 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
     st_doc["fin_session"] = str(payload.get("fin_heure") or now_iso[:16].replace("T", " "))
     _save_comptable_state_doc(cid, "journal", st_doc)
     _AUDIT_FLUX_CACHE["ts"] = 0.0
-    return {"status": "ok", "added": added, "total_jour": len(courant)}
+    return {"status": "ok", "added": added, "skipped_alerts": skipped_alerts, "total_jour": len(courant)}
 
 
 @app.get("/api/audit-comptable/journal-jour")
