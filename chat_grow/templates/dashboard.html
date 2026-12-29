@@ -8162,12 +8162,16 @@
                     }).join('') : '<div class="p-5 text-center text-xs text-[#5f5b5d]">Aucun mouvement récent.</div>'}
                 </div>`;
 
+            const tresoTotalDirecte = Number(t.total_tresorerie ?? (
+                Number(t.wave_5212 || 0) + Number(t.orange_5213 || 0) + Number(t.caisse_571 || 0) + Number(t.banque_5211 || 0) +
+                (Array.isArray(t.custom_channels) ? t.custom_channels.reduce((s, ch) => s + Number((ch && ch.solde) || 0), 0) : 0)
+            ));
             box.innerHTML = `
                 ${tier1Cards.length ? mkCarouselRow(
                 'etatsCarousel1',
                 'Trésorerie &amp; Tiers',
                 tier1Cards,
-                `<div class="flex items-center gap-1.5"><button type="button" onclick="document.getElementById('etatsTresoMvtsBox')?.classList.toggle('hidden')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-wallet"></i><span>Trésorerie</span></button><button type="button" onclick="ouvrirModalSaisieRapide('avance')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Avance</span></button></div>`
+                `<div class="flex items-center gap-1.5"><button type="button" onclick="document.getElementById('etatsTresoMvtsBox')?.classList.toggle('hidden')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#c2410c] hover:bg-[#9a3412] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-wallet"></i><span>Trésorerie : ${esc(_pmeFmtFcfa(tresoTotalDirecte))}</span></button><button type="button" onclick="ouvrirModalSaisieRapide('avance')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#110f10] hover:bg-[#272224] text-white text-[10px] font-extrabold transition cursor-pointer"><i class="fa-solid fa-plus"></i><span>Avance</span></button></div>`
             ) : ''}
                 ${tresoMvtsHtml}
                 ${tier2Cards.length ? mkCarouselRow(
