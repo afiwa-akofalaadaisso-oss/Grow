@@ -723,9 +723,9 @@
                     <td class="p-2.5 text-right font-bold">${fmtF(it.ca_fcfa)}</td>
                     <td class="p-2.5 text-right text-[11px]">${depTxt}</td>
                     <td class="p-2.5 text-right">${fmtF(it.achats_fcfa)}</td>
-                    <td class="p-2.5"><span class="px-2.5 py-0.5 rounded-full font-bold text-[10px] ${it.eligible_smt_cgu ? 'bg-[#15803d] text-white' : 'bg-[#dc2626] text-white'}">${escHtml(it.statut_label)}</span></td>
+                    <td class="p-2.5"><span class="inline-block whitespace-nowrap px-2.5 py-1 rounded-full font-bold text-[10px] ${it.eligible_smt_cgu ? 'bg-[#15803d] text-white' : 'bg-[#dc2626] text-white'}">${escHtml(it.statut_label)}</span></td>
                     <td class="p-2.5 text-right">
-                        <button type="button" data-ph="${escHtml(it.phone)}" onclick="ouvrirLiassePourPhone(this.dataset.ph)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10.5px] cursor-pointer">${it.eligible_smt_cgu ? 'Liasse fiscale' : 'Journal / Bilan'}</button>
+                        <button type="button" data-ph="${escHtml(it.phone)}" onclick="ouvrirLiassePourPhone(this.dataset.ph)" class="whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10.5px] cursor-pointer">${it.eligible_smt_cgu ? 'Liasse fiscale' : 'Journal / Bilan'}</button>
                     </td>
                 </tr>`;
             }).join('') || '<tr><td colspan="7" class="p-6 text-center text-[#64748b]">Aucune entreprise dans ce filtre.</td></tr>';
