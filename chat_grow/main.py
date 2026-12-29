@@ -16265,7 +16265,8 @@ async def api_audit_comptable_analyser_lot(request: Request, payload: Dict[str, 
         if it.get("piece_url"):
             g["avec_piece"] += 1
         alerte = str(it.get("alerte") or "").strip()
-        if alerte or not it.get("equilibre_ok", True):
+        rev_st = str(it.get("review_statut") or "").strip().upper()
+        if rev_st != "VALIDE" and (alerte or not it.get("equilibre_ok", True)):
             motif_r = alerte or "Déséquilibre Débit / Crédit détecté"
             if not it.get("piece_url") and "pièce" not in motif_r.lower():
                 motif_r += " • Pièce justificative non fournie"

@@ -212,7 +212,7 @@
                         <div class="p-3 rounded-xl bg-[#f8fafc] text-[#64748b]">Cliquez sur <strong>Pause</strong>, puis <strong>Sélectionner tout</strong> et <strong>Déposer dans Analyse comptable</strong> pour obtenir le récapitulatif professionnel par pilier.</div>
                     </div>
                     <div id="analyseCodeRougeBox" class="hidden p-4 rounded-xl bg-[#fef2f2] space-y-2">
-                        <div class="font-black text-[#dc2626] flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation"></i><span>CODE ROUGE — Anomalies détectées par numéro de ligne</span></div>
+                        <div class="font-black text-[#dc2626] flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation"></i><span>CODE ROUGE — Anomalies détectées par numéro de ligne</span><span id="analyseCodeRougeCount" class="ml-auto px-2.5 py-0.5 rounded-full bg-[#dc2626] text-white text-[11px] font-black">0</span></div>
                         <div id="analyseCodeRougeList" class="space-y-1.5"></div>
                     </div>
                     <div class="flex flex-wrap justify-end gap-2 pt-2 border-t border-[#e2e8f0]">
@@ -719,9 +719,20 @@
             }
         }
 
-        function filterByLineNumber() {
+        let _lineJumpLock = false;
+        async function filterByLineNumber() {
             const val = Number(document.getElementById('searchLigneInput')?.value || 0);
-            const rows = document.querySelectorAll('#auditTableBody tr[data-ligne]');
+            let rows = document.querySelectorAll('#auditTableBody tr[data-ligne]');
+            let hasRow = Array.from(rows).some(tr => Number(tr.dataset.ligne) === val);
+            if (val > 0 && !hasRow && !_lineJumpLock) {
+                const targetPage = Math.ceil(val / 50);
+                if (targetPage >= 1 && targetPage <= (_auditTotalPages || 1) && targetPage !== _auditPage) {
+                    _lineJumpLock = true;
+                    _auditPage = targetPage;
+                    try { await chargerFluxAudit(true); } finally { _lineJumpLock = false; }
+                    rows = document.querySelectorAll('#auditTableBody tr[data-ligne]');
+                }
+            }
             rows.forEach(tr => {
                 if (!val || Number(tr.dataset.ligne) === val) tr.classList.remove('hidden');
                 else tr.classList.add('hidden');
@@ -729,7 +740,7 @@
             const card = document.getElementById('playerCard');
             if (!card) return;
             if (val > 0) {
-                const matchedItem = (window._tableItems || [])[val - 1];
+                const matchedItem = (window._tableItems || []).find((_, i) => ((_auditPage - 1) * 50) + i + 1 === val);
                 if (matchedItem) {
                     const pIdx = (_items || []).findIndex(x => x.id === matchedItem.id);
                     if (pIdx >= 0) { _idx = pIdx; }
@@ -773,7 +784,9 @@
             ).join('') || '<div class="p-3 rounded-xl bg-[#f8fafc] text-[#64748b]">Aucune écriture classée.</div>';
             const crBox = document.getElementById('analyseCodeRougeBox');
             const crList = document.getElementById('analyseCodeRougeList');
+            const crCount = document.getElementById('analyseCodeRougeCount');
             const cr = d.code_rouge || [];
+            if (crCount) crCount.textContent = `${cr.length} code(s) rouge`;
             if (cr.length) {
                 crBox.classList.remove('hidden');
                 crList.innerHTML = cr.map(c => `
@@ -803,6 +816,11 @@
                 const skippedMsg = d.skipped_alerts ? ` ${d.skipped_alerts} alerte(s) non réglée(s) restent dans « À contrôler / Alertes ».` : '';
                 alert(`${d.added} opération(s) réglée(s) validée(s) et transférée(s) dans le Journal du jour.${skippedMsg}`);
                 await chargerFluxAudit(true);
+                if (window._tableItems && window._tableItems.length && !document.getElementById('analyseCodeRougeBox')?.classList.contains('hidden')) {
+                    await deposerDansAnalyse();
+                } else {
+                    document.getElementById('analyseCodeRougeBox')?.classList.add('hidden');
+                }
                 await chargerJournalJour();
             }
         }
@@ -820,6 +838,8 @@
                 _selectedIds.clear();
                 _lastAnalyseItems = [];
                 alert(`${d.added} opération(s) validée(s) et transférée(s) dans le Journal du jour.`);
+                document.getElementById('analyseCodeRougeBox')?.classList.add('hidden');
+                const crList = document.getElementById('analyseCodeRougeList'); if (crList) crList.innerHTML = '';
                 await chargerFluxAudit(true);
                 showAuditSection('journal');
                 await chargerJournalJour();
