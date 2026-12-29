@@ -1833,13 +1833,7 @@
             restore();
         };
 
-        function _suggestProductVisualHtml(r, idx) {
-            if (r && r.image_url) {
-                return `<div class="relative group w-16 h-16 shrink-0 rounded-2xl border border-[#cbd5e1] overflow-hidden bg-white cursor-pointer shadow-sm hover:border-[#ea580c] transition" onclick="_triggerProductPhoto(${idx})" title="Cliquer pour changer la photo">
-                    <img src="${esc(r.image_url)}" alt="" class="w-full h-full object-cover" />
-                    <button type="button" onclick="_resetProductPhoto(${idx}, event)" class="hidden group-hover:flex absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 text-white text-[9px] items-center justify-center" title="Revenir à l'image suggérée">&times;</button>
-                </div>`;
-            }
+        function _getProductSvgDef(r) {
             const nm = String((r && r.produit) || '').toLowerCase();
             let bg = '#fff7ed', bd = '#fed7aa', svg = '<rect x="10" y="13" width="20" height="16" rx="3" fill="#ea580c" opacity="0.18" stroke="#c2410c" stroke-width="2"/><path d="M10 19h20M20 13v16" stroke="#c2410c" stroke-width="1.8"/>';
             if (/farine|riz|sucre|sac|mil|mais/.test(nm)) {
@@ -1861,6 +1855,25 @@
                 bg = '#fff7ed'; bd = '#fed7aa';
                 svg = '<path d="M12 16h16l-1.5 13h-13L12 16z" fill="#ea580c" opacity="0.2" stroke="#c2410c" stroke-width="1.8"/><path d="M16 16v-2a4 4 0 0 1 8 0v2" fill="none" stroke="#c2410c" stroke-width="1.8"/>';
             }
+            return { bg, bd, svg };
+        }
+
+        function _stockHeadVisualHtml(r) {
+            if (r && r.image_url) {
+                return `<img src="${esc(r.image_url)}" alt="" class="w-full h-full object-cover" />`;
+            }
+            const { svg } = _getProductSvgDef(r);
+            return `<svg viewBox="0 0 40 40" class="w-6 h-6">${svg}</svg>`;
+        }
+
+        function _suggestProductVisualHtml(r, idx) {
+            if (r && r.image_url) {
+                return `<div class="relative group w-16 h-16 shrink-0 rounded-2xl border border-[#cbd5e1] overflow-hidden bg-white cursor-pointer shadow-sm hover:border-[#ea580c] transition" onclick="_triggerProductPhoto(${idx})" title="Cliquer pour changer la photo">
+                    <img src="${esc(r.image_url)}" alt="" class="w-full h-full object-cover" />
+                    <button type="button" onclick="_resetProductPhoto(${idx}, event)" class="hidden group-hover:flex absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 text-white text-[9px] items-center justify-center" title="Revenir à l'image suggérée">&times;</button>
+                </div>`;
+            }
+            const { bg, bd, svg } = _getProductSvgDef(r);
             return `<div class="relative w-16 h-16 shrink-0 rounded-2xl border flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-[#ea580c]/50 transition" style="background:${bg};border-color:${bd};" onclick="_triggerProductPhoto(${idx})" title="Image suggérée — cliquer pour mettre votre photo">
                 <svg viewBox="0 0 40 40" class="w-11 h-11">${svg}</svg>
                 <span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#110f10] text-white text-[9px] flex items-center justify-center shadow"><i class="fa-solid fa-camera"></i></span>
@@ -1989,8 +2002,8 @@
                                 <path d="M180 110 C245 78, 300 68, 360 80 L360 110 Z" fill="rgba(255,255,255,0.14)"/>
                             </svg>
                             <div class="flex items-center gap-2.5 min-w-0">
-                                <div class="w-[34px] h-[34px] rounded-[10px] bg-white text-[#4b2f17] font-black text-sm flex items-center justify-center shrink-0 shadow-xs">
-                                    ${_stockProductEmoji(r.produit)}
+                                <div class="w-[34px] h-[34px] rounded-[10px] bg-white text-[#4b2f17] font-black text-sm flex items-center justify-center shrink-0 shadow-xs overflow-hidden">
+                                    ${_stockHeadVisualHtml(r)}
                                 </div>
                                 <div class="min-w-0">
                                     <div class="text-[14px] font-black text-white leading-tight truncate">${esc(r.produit || ('Produit #' + (idx + 1)))}</div>
