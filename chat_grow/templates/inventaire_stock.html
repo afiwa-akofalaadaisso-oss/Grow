@@ -618,11 +618,6 @@
                     <div id="quickToolsPanel"
                         class="flex items-center justify-between md:justify-end gap-1.5 text-[11px] overflow-x-auto scrollbar-none shrink-0">
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" id="btnRefreshStockPill" onclick="refreshStockAndSyncLive(this)"
-                                class="md:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
-                                title="Actualiser le Stock et synchroniser avec Growth Live">
-                                <i class="fa-solid fa-arrows-rotate text-[#9a3412]"></i> Actualiser
-                            </button>
                             <a href="/api/stock-catalogue/modele-excel" download="Modele_Stock_Growth.xlsx"
                                 onclick="document.getElementById('invAnnPopover')?.classList.add('hidden'); if(/iPad|iPhone|iPod/.test(navigator.userAgent||'')){event.preventDefault(); _openIosExportModal(this.href, 'Modele_Stock_Growth.xlsx', false);}"
                                 class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] font-semibold whitespace-nowrap transition cursor-pointer"
@@ -649,13 +644,8 @@
                                 <i class="fa-solid fa-clock-rotate-left text-[#9a3412]"></i>
                                 <span>Historique (<span id="histCount">0</span>)</span>
                             </button>
-                            <button type="button" id="btnRefreshStockDesktop" onclick="refreshStockAndSyncLive(this)"
-                                class="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] hover:bg-[#fff7ed] text-[#110f10] text-xs font-extrabold transition shadow-2xs cursor-pointer whitespace-nowrap"
-                                title="Actualiser le Stock et synchroniser avec Growth Live">
-                                <i class="fa-solid fa-arrows-rotate text-[#9a3412]"></i>
-                                <span>Actualiser</span>
-                            </button>
                             <button type="button" id="btnSaveDraftDesktop" onclick="saveCatalogue(false)"
+                                title="Enregistrer, actualiser et synchroniser avec Growth Live"
                                 class="hidden md:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#ea580c] hover:bg-[#c2410c] border border-[#c2410c] text-white text-xs font-extrabold transition shadow-2xs cursor-pointer whitespace-nowrap">
                                 <i class="fa-solid fa-floppy-disk"></i>
                                 <span>Enregistrer</span>
@@ -2365,9 +2355,17 @@
                         setTimeout(() => focusProductByName(FOCUS_PRODUIT), 140);
                     }
                 }
+                await Promise.all([
+                    fetch('/api/live/sync-cache', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ phone: PHONE, source: 'stock_save' })
+                    }).catch(() => { }),
+                    loadCatalogue()
+                ]);
                 saveSucceeded = true;
                 prevBtnState.forEach(({ b, sp, ic, origTxt }) => {
-                    if (ic) ic.classList.remove('fa-spinner', 'fa-spin');
+                    if (ic) ic.classList.remove('fa-spinner', 'fa-circle-notch', 'fa-spin');
                     if (sp) sp.textContent = validerBilan ? 'Validé ✓' : 'Enregistré ✓';
                     if (b) b.classList.add('ring-2', 'ring-emerald-500');
                     setTimeout(() => {
@@ -2376,17 +2374,13 @@
                     }, 2200);
                 });
                 const valTotal = res.totaux?.valeur_achat_totale_fcfa ?? 0;
-                fetch('/api/live/sync-cache', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone: PHONE, source: 'stock_save' })
-                }).catch(() => { });
                 showBanner(
-                    `Tableau enregistré (${payloadItems.length} article(s) — ${fmtFcfa(valTotal)}) et synchronisé avec Growth.`,
+                    `Tableau enregistré, actualisé (${payloadItems.length} article(s) — ${fmtFcfa(valTotal)}) et synchronisé avec Growth Live.`,
                     'success'
                 );
                 if (IS_EMBED && window.parent) {
                     try {
+                        if (typeof window.parent.chargerNotificationsPme === 'function') window.parent.chargerNotificationsPme();
                         window.parent.postMessage({ type: 'GROWTH_REFRESH_NOTIFS' }, '*');
                         window.parent.postMessage({ type: 'GROWTH_REFRESH_JOURNAL' }, '*');
                     } catch (e) { }
