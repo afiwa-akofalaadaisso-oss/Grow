@@ -322,15 +322,23 @@
                         <div>
                             <span class="text-[10.5px] font-black uppercase text-[#ca8a04]">Dossiers &amp; Liasses 365 jours</span>
                             <h2 class="text-base font-black text-[#0f172a]">Préparer et approuver les liasses fiscales annuelles</h2>
+                            <div id="liasseProgressSummary" class="text-[11px] font-bold text-[#64748b] mt-0.5">0 dossier(s) géré(s) • 0 restant(s)</div>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <select id="selLiasseEnt" class="px-3 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-bold min-w-[220px]"></select>
+                            <select id="selLiasseEnt" class="px-3 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-bold min-w-[240px]"></select>
                             <select id="selLiasseAnnee" class="px-3 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-bold"><option value="2026">2026</option><option value="2025">2025</option></select>
                             <button type="button" onclick="chargerLiasse365()" class="px-4 py-2 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer">Liasse fiscale (365 jours)</button>
                         </div>
                     </div>
                     <div id="liasse365ResultBox" class="hidden space-y-4 pt-3 border-t border-[#e2e8f0]">
                         <div id="liasse365Totaux" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
+                        <div id="liasseSmtSocieteBox" class="hidden p-3.5 rounded-xl bg-[#fffbeb] border border-[#fde68a] space-y-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-[11px] font-black uppercase text-[#b45309]">États Financiers SMT Société (SARL / SAS / SA — Hors CGU)</span>
+                                <span id="liasseSmtSocieteBadge" class="px-2 py-0.5 rounded-full bg-[#15803d] text-white font-bold text-[10px]">SYSCOHADA SMT</span>
+                            </div>
+                            <div id="liasseSmtSocieteGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]"></div>
+                        </div>
                         <div id="liasseMoyensExploitationBox" class="p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] space-y-2">
                             <div class="text-[11px] font-black uppercase text-[#ca8a04]">Moyens d'exploitation (Véhicules, Locaux, Personnel &amp; Prévoyance, Charges fixes)</div>
                             <div id="liasseMoyensExploitationGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]"></div>
@@ -406,38 +414,33 @@
             </div>
 
             <!-- 7. ASSISTANT IA COMPTABLE (GEMINI) -->
-            <div id="sec-chat" class="audit-sec hidden space-y-4 text-xs">
-                <section class="bg-white rounded-2xl border border-[#e2e8f0] p-5 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <span class="text-[10.5px] font-black uppercase text-[#ca8a04]">Assistant Expert-Comptable IA (Gemini)</span>
-                            <h2 class="text-base font-black text-[#0f172a]">Poser une question sur un chiffre, un taux, une écriture ou une démarche</h2>
-                        </div>
-                        <select id="selChatEnt" class="px-3 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-bold min-w-[240px]">
-                            <option value="">Tout mon portefeuille</option>
-                        </select>
+            <div id="sec-chat" class="audit-sec hidden h-[calc(100vh-140px)] flex flex-col bg-white rounded-2xl border border-[#e2e8f0] overflow-hidden text-xs">
+                <div class="px-5 py-3 border-b border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2 bg-[#f8fafc]">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="text-[11px] font-black uppercase text-[#ca8a04]"><i class="fa-solid fa-robot mr-1"></i>Assistant IA Comptable</span>
+                        <button type="button" onclick="remplirQuestionChat('Pourquoi ce chiffre de CA / Achats pour cette entreprise ?')" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce chiffre ?</button>
+                        <button type="button" onclick="remplirQuestionChat('Pourquoi le seuil / régime fiscal (CGU, SMT ou Réel) est-il appliqué ainsi ?')" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce seuil ?</button>
+                        <button type="button" onclick="remplirQuestionChat('Que dois-je faire maintenant pour ce dossier ?')" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Que faire ?</button>
                     </div>
-                    <div class="flex flex-wrap gap-1.5">
-                        <button type="button" onclick="remplirQuestionChat('Pourquoi ce chiffre de CA / Achats pour cette entreprise ?')" class="px-2.5 py-1 rounded-full bg-[#f8fafc] hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce chiffre ?</button>
-                        <button type="button" onclick="remplirQuestionChat('Pourquoi le seuil / régime fiscal (CGU, SMT ou Réel) est-il appliqué ainsi ?')" class="px-2.5 py-1 rounded-full bg-[#f8fafc] hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce taux / seuil ?</button>
-                        <button type="button" onclick="remplirQuestionChat('Comment dois-je m\'y prendre et que dois-je faire pour régulariser ce dossier ?')" class="px-2.5 py-1 rounded-full bg-[#f8fafc] hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Comment m'y prendre / Que faire ?</button>
+                    <select id="selChatEnt" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] font-bold text-[11px] min-w-[230px]">
+                        <option value="">Tout mon portefeuille</option>
+                    </select>
+                </div>
+                <div id="chatComptableMessages" ondragover="event.preventDefault()" ondrop="handleChatDropImage(event)" class="flex-1 overflow-y-auto p-5 space-y-3 bg-white">
+                    <div class="p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] text-[#334155] max-w-2xl">
+                        <div class="text-[10px] font-black uppercase text-[#ca8a04] mb-1">Assistant IA Comptable (Gemini)</div>
+                        Bonjour ! Sélectionnez une entreprise, posez votre question par écrit ou en note vocale, et joignez ou collez (Ctrl+V) une capture d'écran de la partie exacte qui vous pose problème.
                     </div>
-                    <div id="chatComptableMessages" ondragover="event.preventDefault()" ondrop="handleChatDropImage(event)" class="h-80 overflow-y-auto p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] space-y-2.5">
-                        <div class="p-3 rounded-xl bg-white border border-[#e2e8f0] text-[#334155]">
-                            <div class="text-[10px] font-black uppercase text-[#ca8a04] mb-1">Assistant IA Comptable (Gemini)</div>
-                            Bonjour ! Sélectionnez une entreprise, posez votre question par écrit ou en <strong>note vocale</strong>, et joignez/collez (<strong>Ctrl+V</strong>) une <strong>photo ou capture</strong> de la partie exacte qui vous pose problème.
-                        </div>
-                    </div>
-                    <div id="chatAttachPreview" class="hidden flex flex-wrap items-center gap-2.5 p-2.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1]"></div>
-                    <form onsubmit="envoyerChatComptable(event)" class="flex flex-wrap items-center gap-2">
-                        <input id="inpChatFile" type="file" accept="image/*" class="hidden" onchange="handleChatFileInput(event)" />
-                        <button type="button" onclick="document.getElementById('inpChatFile').click()" title="Déposer une photo / image" class="px-3 py-2.5 rounded-xl bg-[#f8fafc] hover:bg-[#e2e8f0] border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-image"></i></button>
-                        <button type="button" id="btnChatCapture" onclick="capturerEcranPourChat()" title="Capturer la partie exacte à l'écran" class="px-3 py-2.5 rounded-xl bg-[#f8fafc] hover:bg-[#eab308]/25 border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-camera mr-1"></i>Capture</button>
-                        <button type="button" id="btnChatMic" onclick="toggleChatVoiceRecord()" title="Enregistrer une note vocale" class="px-3 py-2.5 rounded-xl bg-[#f8fafc] hover:bg-[#fee2e2] border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-microphone mr-1"></i><span id="lblChatMic">Vocal</span></button>
-                        <input id="inpChatComptable" type="text" onpaste="handleChatPasteImage(event)" placeholder="Posez votre question, collez (Ctrl+V) une capture ou faites un vocal..." class="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs font-medium focus:outline-none focus:border-[#0f0f10]" />
-                        <button type="submit" id="btnSendChatComptable" class="px-5 py-2.5 rounded-xl bg-[#0f0f10] hover:bg-[#1e293b] text-white font-bold cursor-pointer whitespace-nowrap">Envoyer</button>
-                    </form>
-                </section>
+                </div>
+                <div id="chatAttachPreview" class="hidden flex flex-wrap items-center gap-2.5 px-5 py-2 bg-[#f8fafc] border-t border-[#e2e8f0]"></div>
+                <form onsubmit="envoyerChatComptable(event)" class="p-3.5 bg-[#f8fafc] border-t border-[#e2e8f0] flex flex-wrap items-center gap-2">
+                    <input id="inpChatFile" type="file" accept="image/*" class="hidden" onchange="handleChatFileInput(event)" />
+                    <button type="button" onclick="document.getElementById('inpChatFile').click()" title="Déposer une photo / image" class="px-3 py-2.5 rounded-xl bg-white hover:bg-[#e2e8f0] border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-image"></i></button>
+                    <button type="button" id="btnChatCapture" onclick="capturerEcranPourChat()" title="Capturer la partie exacte à l'écran" class="px-3 py-2.5 rounded-xl bg-white hover:bg-[#eab308]/25 border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-camera mr-1"></i>Capture</button>
+                    <button type="button" id="btnChatMic" onclick="toggleChatVoiceRecord()" title="Enregistrer une note vocale" class="px-3 py-2.5 rounded-xl bg-white hover:bg-[#fee2e2] border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-microphone mr-1"></i><span id="lblChatMic">Vocal</span></button>
+                    <input id="inpChatComptable" type="text" onpaste="handleChatPasteImage(event)" placeholder="Posez votre question, collez (Ctrl+V) une capture ou faites un vocal..." class="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xl bg-white border border-[#cbd5e1] text-xs font-medium focus:outline-none focus:border-[#0f0f10]" />
+                    <button type="submit" id="btnSendChatComptable" class="px-5 py-2.5 rounded-xl bg-[#0f0f10] hover:bg-[#1e293b] text-white font-bold cursor-pointer whitespace-nowrap">Envoyer</button>
+                </form>
             </div>
 
             <!-- PIÈCES REÇUES / NOTIFS -->
@@ -760,7 +763,8 @@
                     <td class="p-2.5 text-right text-[11px] whitespace-nowrap">${depTxt}</td>
                     <td class="p-2.5 text-right whitespace-nowrap">${fmtF(it.achats_fcfa)}</td>
                     <td class="p-2.5"><span class="inline-block whitespace-nowrap px-2.5 py-1 rounded-full font-bold text-[10px] ${it.eligible_smt_cgu ? 'bg-[#15803d] text-white' : 'bg-[#dc2626] text-white'}">${escHtml(it.statut_label)}</span></td>
-                    <td class="p-2.5 text-right">
+                    <td class="p-2.5 text-right whitespace-nowrap">
+                        <span class="mr-1.5 px-2 py-0.5 rounded-full text-[9.5px] font-bold ${it.dossier_statut && it.dossier_statut !== 'A_FAIRE' ? 'bg-[#ecfdf5] text-[#15803d]' : 'bg-[#fef3c7] text-[#b45309]'}">${it.dossier_statut && it.dossier_statut !== 'A_FAIRE' ? escHtml(it.dossier_statut) : 'À faire'}</span>
                         <button type="button" data-ph="${escHtml(it.phone)}" onclick="ouvrirLiassePourPhone(this.dataset.ph)" class="whitespace-nowrap px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10.5px] cursor-pointer">${it.eligible_smt_cgu ? 'Liasse fiscale' : 'Journal / Bilan'}</button>
                     </td>
                 </tr>`;
@@ -852,6 +856,21 @@
                 `<div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">Total Achats</div><div class="text-base font-black text-[#dc2626]">${fmtF(t.achats_total)}</div></div>` +
                 `<div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">Stock final</div><div class="text-base font-black text-[#ca8a04]">${fmtF(t.stock_final)}</div></div>` +
                 `<div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">Résultat (CA - Achats)</div><div class="text-base font-black text-[#0f172a]">${fmtF(t.moyenne_exploitation_total)}</div></div>`;
+            const smtBox = document.getElementById('liasseSmtSocieteBox');
+            if (smtBox) {
+                if (d.is_societe_smt && d.etat_smt) {
+                    const es = d.etat_smt;
+                    smtBox.classList.remove('hidden');
+                    document.getElementById('liasseSmtSocieteBadge').textContent = `${d.forme_juridique || 'Société'} • ${d.regime_fiscal || 'SMT'}`;
+                    document.getElementById('liasseSmtSocieteGrid').innerHTML =
+                        `<div class="p-2.5 rounded-lg bg-white border border-[#fde68a]"><div class="text-[10px] text-[#64748b] font-bold">Bilan SMT — Total Actif</div><div class="font-black text-[#0f172a]">${fmtF(es.total_actif || 0)}</div></div>` +
+                        `<div class="p-2.5 rounded-lg bg-white border border-[#fde68a]"><div class="text-[10px] text-[#64748b] font-bold">Immobilisations (${es.immobilisations_count || 0})</div><div class="font-black text-[#0f172a]">${fmtF(es.actif_immobilise || 0)}</div></div>` +
+                        `<div class="p-2.5 rounded-lg bg-white border border-[#fde68a]"><div class="text-[10px] text-[#64748b] font-bold">Compte de résultat — Net</div><div class="font-black ${es.resultat_net >= 0 ? 'text-[#15803d]' : 'text-[#dc2626]'}">${fmtF(es.resultat_net || 0)}</div></div>` +
+                        `<div class="p-2.5 rounded-lg bg-white border border-[#fde68a]"><div class="text-[10px] text-[#64748b] font-bold">Trésorerie nette SMT</div><div class="font-black text-[#0f172a]">${fmtF(es.tresorerie_nette || 0)}</div></div>`;
+                } else {
+                    smtBox.classList.add('hidden');
+                }
+            }
             const me = d.moyens_exploitation || {};
             const vehs = me.vehicules_materiels || [];
             document.getElementById('liasseMoyensExploitationGrid').innerHTML =
@@ -909,6 +928,25 @@
             if (!r.ok) return;
             const d = await r.json();
             const list = d.dossiers || [];
+            const dosMap = {};
+            list.forEach(dos => { if (dos.phone) dosMap[String(dos.phone)] = dos.statut || 'APPROUVE'; });
+            const port = window._allPortefeuille || [];
+            if (port.length) {
+                const nbGeres = port.filter(p => dosMap[p.phone]).length;
+                const nbReste = Math.max(0, port.length - nbGeres);
+                const progEl = document.getElementById('liasseProgressSummary');
+                if (progEl) progEl.textContent = `${nbGeres} dossier(s) déjà géré(s) • ${nbReste} restant(s) sur ${port.length}`;
+                const selL = document.getElementById('selLiasseEnt');
+                if (selL) {
+                    const prevVal = selL.value;
+                    selL.innerHTML = port.map(p => {
+                        const st = dosMap[p.phone];
+                        const tag = st ? `✓ ${st}` : '⏳ À faire';
+                        return `<option value="${escHtml(p.phone)}">[${tag}] ${escHtml(p.nom_entreprise)} — ${escHtml(p.forme_juridique || 'EI')} • ${escHtml(p.regime_fiscal)}</option>`;
+                    }).join('');
+                    if (prevVal) selL.value = prevVal;
+                }
+            }
             document.getElementById('dossiersLiasseList').innerHTML = list.map(dos => `
                 <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2">
                     <div>

@@ -16220,7 +16220,14 @@ async def api_audit_comptable_auditer_smt(request: Request):
     if not check_audit_comptable_access(request):
         raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
     ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
     allowed_set = ctx.get("allowed_phones")
+    dos_items = list((_load_comptable_state_doc(cid, "dossiers") or {}).get("items") or [])
+    dos_by_phone = {}
+    for _d in dos_items:
+        _dp = _normalize_pme_phone_digits(_d.get("phone") or "")
+        if _dp:
+            dos_by_phone[_dp] = str(_d.get("statut") or "APPROUVE").upper()
     all_ents = await asyncio.to_thread(get_all_entreprises_resilient) or []
     from chat_grow.database import get_transactions_resilient
     items = []
@@ -16264,6 +16271,7 @@ async def api_audit_comptable_auditer_smt(request: Request):
             "depassement_fcfa": depassement,
             "eligible_smt_cgu": eligible,
             "statut_label": statut_label,
+            "dossier_statut": dos_by_phone.get(ph, "A_FAIRE"),
         })
     items.sort(key=lambda x: (x["eligible_smt_cgu"], -x["ca_fcfa"]))
     return JSONResponse({"status": "ok", "items": items}, headers=_NO_STORE_HEADERS)
@@ -16356,13 +16364,29 @@ async def api_audit_comptable_liasse_365(request: Request, phone: str = "", anne
             "stock_jour": cum_stock,
             "moyenne_exploitation_jour": moy_exp,
         })
+    forme_j = str(ent.get("forme_juridique") or ent.get("statut_juridique") or ob.get("forme_juridique") or ob.get("statut_juridique") or "EI").strip().upper()
+    is_societe_smt = any(k in forme_j for k in ("SARL", "SAS", "SA", "SUARL", "SNC", "SCS", "SARLU", "SASU")) and ("REEL" not in reg and "RÉEL" not in reg)
+    immo_val = sum(int(v.get("valeur_fcfa") or 0) for v in vehicules_materiels)
+    resultat_net = tot_ca - tot_ach
     return JSONResponse({
         "status": "ok",
         "phone": clean_p,
         "nom_entreprise": str(ent.get("nom_entreprise") or clean_p),
+        "forme_juridique": forme_j,
         "regime_fiscal": reg,
+        "is_societe_smt": is_societe_smt,
         "annee": int(annee or 2026),
-        "totaux": {"ca_total": tot_ca, "achats_total": tot_ach, "stock_final": cum_stock, "moyenne_exploitation_total": tot_ca - tot_ach},
+        "totaux": {"ca_total": tot_ca, "achats_total": tot_ach, "stock_final": cum_stock, "moyenne_exploitation_total": resultat_net},
+        "etat_smt": {
+            "actif_immobilise": immo_val,
+            "stock_final": cum_stock,
+            "tresorerie_nette": max(0, resultat_net),
+            "total_actif": immo_val + cum_stock + max(0, resultat_net),
+            "produits_exploitation": tot_ca,
+            "charges_exploitation": tot_ach,
+            "resultat_net": resultat_net,
+            "immobilisations_count": len(vehicules_materiels),
+        },
         "moyens_exploitation": {
             "vehicules_materiels": vehicules_materiels,
             "loyers_locaux_fcfa": loyers_fcfa,
