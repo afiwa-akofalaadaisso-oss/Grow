@@ -88,7 +88,7 @@
                     <span id="fluxRateLbl">Flux actif • 0 op/min</span>
                 </span>
                 <span id="auditClock" class="px-3 py-1 rounded-full bg-[#f8fafc] border border-[#e2e8f0] text-[#64748b] font-semibold">--:--:--</span>
-                <button type="button" onclick="setAuditFiltre('ALERTES'); showAuditSection('supervision');" class="relative px-3 py-1 rounded-full bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] font-bold cursor-pointer">
+                <button type="button" onclick="setAuditFiltre('ALERTES', true); showAuditSection('supervision');" class="relative px-3 py-1 rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold cursor-pointer">
                     <i class="fa-solid fa-bell mr-1"></i><span id="hdrAlertBadge">0</span> alerte(s)
                 </button>
             </div>
@@ -112,8 +112,8 @@
                         <div class="text-[10.5px] font-semibold uppercase tracking-wide text-[#64748b]">À contrôler / Alertes</div>
                         <div id="statAlertes" class="text-2xl font-bold text-[#dc2626] mt-1">0</div>
                         <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px]">
-                            <button type="button" onclick="event.stopPropagation(); setAuditFiltre('ALERTES_NON_VUES', true)" class="px-2 py-0.5 rounded-full bg-[#fef2f2] text-[#dc2626] font-bold hover:bg-[#fee2e2] cursor-pointer">Non vues : <span id="statAlertesNonVues">0</span></button>
-                            <button type="button" onclick="event.stopPropagation(); setAuditFiltre('ALERTES_VUES', true)" class="px-2 py-0.5 rounded-full bg-[#fffbeb] text-[#d97706] font-bold hover:bg-[#fef3c7] cursor-pointer">Vues non réglées : <span id="statAlertesVues">0</span></button>
+                            <button type="button" onclick="event.stopPropagation(); setAuditFiltre('ALERTES_NON_VUES', true)" class="px-2.5 py-0.5 rounded-full bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold cursor-pointer">Non vues : <span id="statAlertesNonVues">0</span></button>
+                            <button type="button" onclick="event.stopPropagation(); setAuditFiltre('ALERTES_VUES', true)" class="px-2.5 py-0.5 rounded-full bg-[#d97706] hover:bg-[#b45309] text-white font-bold cursor-pointer">Vues non réglées : <span id="statAlertesVues">0</span></button>
                         </div>
                         <div id="statSansPiece" class="text-[10.5px] text-[#64748b] mt-1">0 sans pièce</div>
                     </div>
@@ -1095,7 +1095,7 @@
                 : `<span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] text-[#5f5b5d] font-bold">Pièce manquante</span>`;
             body.innerHTML = `
                 ${it.review_statut === 'VALIDE' ? `<div class="p-2 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] font-bold flex items-center justify-between gap-2"><span><i class="fa-solid fa-circle-check mr-1"></i>Validée par ${escHtml(it.review_auteur || 'Humain')}</span><button type="button" onclick="showAuditSection('journal'); chargerJournalJour();" class="px-2.5 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[10.5px] font-bold cursor-pointer">Validée dans le Journal</button></div>` : ''}
-                ${it.alerte ? `<div class="p-2 rounded-lg bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] font-bold">${escHtml(it.alerte)}</div>` : ''}
+                ${it.alerte ? `<div class="p-2.5 rounded-lg bg-[#dc2626] text-white font-bold">${escHtml(it.alerte)}</div>` : ''}
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="font-black text-sm text-[#110f10]">${escHtml(it.nom_entreprise)} <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[10px] font-bold ml-1">${escHtml(it.regime_fiscal || 'CGU')}</span></div>
                     <div class="text-[11px] text-[#5f5b5d]">Réf. ${escHtml(String(it.id || '').slice(0, 12))} • ${escHtml(it.date_heure)}</div>
@@ -1187,7 +1187,7 @@
                 ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer"><i class="fa-solid fa-file-pdf mr-1"></i>Ouvrir la pièce</button>`
                 : `<span class="px-2.5 py-1 rounded-lg bg-[#fffbeb] text-[#d97706] font-semibold">Pièce manquante</span>`;
             document.getElementById('auditOpDetailBody').innerHTML = `
-                ${it.alerte ? `<div class="p-2.5 rounded-lg bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] font-semibold">${escHtml(it.alerte)}</div>` : ''}
+                ${it.alerte ? `<div class="p-2.5 rounded-lg bg-[#dc2626] text-white font-semibold">${escHtml(it.alerte)}</div>` : ''}
                 <div class="font-bold text-sm text-[#0f172a]">${escHtml(it.nom_entreprise)} • ${escHtml(it.libelle)}</div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b] mb-1">Débit</div>${debLines}</div>
