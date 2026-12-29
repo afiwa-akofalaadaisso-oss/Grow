@@ -1662,7 +1662,13 @@
         function recomputeKpis() {
             let refs = 0, qTot = 0, valAchat = 0, caLot = 0, coutLot = 0, caPesee = 0, coutPesee = 0, nbPv = 0, nbLot = 0, nbPesee = 0, nbPerte = 0, hasDual = false, alertes = 0;
             const alertRows = [];
-            rowsData.forEach((r, idx) => {
+            const orderedEntries = rowsData.map((r, idx) => ({ r, idx })).sort((a, b) => {
+                const aExtra = (a.r && a.r.mode_vente === 'DETAIL') ? 1 : 0;
+                const bExtra = (b.r && b.r.mode_vente === 'DETAIL') ? 1 : 0;
+                if (aExtra !== bExtra) return aExtra - bExtra;
+                return a.idx - b.idx;
+            });
+            orderedEntries.forEach(({ r, idx }) => {
                 if (!String(r.produit || '').trim()) return;
                 refs++;
                 const q = Math.max(0, numOrNull(r.quantite) || 0);
@@ -1925,7 +1931,13 @@
             let html = '';
             let visibleCount = 0;
             const shopCustomFields = getShopCustomFields();
-            rowsData.forEach((r, idx) => {
+            const orderedEntries = rowsData.map((r, idx) => ({ r, idx })).sort((a, b) => {
+                const aExtra = (a.r && a.r.mode_vente === 'DETAIL') ? 1 : 0;
+                const bExtra = (b.r && b.r.mode_vente === 'DETAIL') ? 1 : 0;
+                if (aExtra !== bExtra) return aExtra - bExtra;
+                return a.idx - b.idx;
+            });
+            orderedEntries.forEach(({ r, idx }) => {
                 if (filterRaw) {
                     const attrHay = (r.attributs_metier && typeof r.attributs_metier === 'object')
                         ? Object.entries(r.attributs_metier).map(([k, v]) => `${k} ${v}`).join(' ')
@@ -2247,7 +2259,13 @@
             }
             invalidRowIndices.clear();
             const payloadItems = [];
-            rowsData.forEach((r, idx) => {
+            const orderedEntries = rowsData.map((r, idx) => ({ r, idx })).sort((a, b) => {
+                const aExtra = (a.r && a.r.mode_vente === 'DETAIL') ? 1 : 0;
+                const bExtra = (b.r && b.r.mode_vente === 'DETAIL') ? 1 : 0;
+                if (aExtra !== bExtra) return aExtra - bExtra;
+                return a.idx - b.idx;
+            });
+            orderedEntries.forEach(({ r, idx }) => {
                 const nom = String(r.produit || '').trim();
                 const q = numOrNull(r.quantite);
                 const pa = numOrNull(r.prix_achat_unitaire);
