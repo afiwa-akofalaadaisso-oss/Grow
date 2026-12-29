@@ -16481,6 +16481,97 @@ async def api_audit_comptable_dossiers_envoyer(request: Request, payload: Dict[s
     return {"status": "ok", "dossier": found}
 
 
+@app.post("/api/audit-comptable/assistant-chat")
+async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    allowed_set = ctx.get("allowed_phones")
+    cnom = str(ctx.get("comptable_nom") or "Comptable")
+    question = str(payload.get("question") or "").strip()[:4000]
+    if not question:
+        raise HTTPException(status_code=400, detail="Veuillez poser une question.")
+    req_phone = _normalize_pme_phone_digits(str(payload.get("phone") or ""))
+    if req_phone and allowed_set is not None and req_phone not in allowed_set:
+        raise HTTPException(status_code=403, detail="Entreprise hors de votre portefeuille.")
+
+    from chat_grow.database import get_transactions_resilient
+    all_ents = await asyncio.to_thread(get_all_entreprises_resilient) or []
+    portefeuille = []
+    for e in all_ents:
+        ph = _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "")
+        if not ph or (allowed_set is not None and ph not in allowed_set):
+            continue
+        portefeuille.append(e)
+
+    context_lines = [f"Comptable connecté : {cnom} • Portefeuille : {len(portefeuille)} entreprise(s)."]
+    if req_phone:
+        target = next((e for e in portefeuille if _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "") == req_phone), None)
+        if target:
+            ob = target.get("donnees_onboarding") if isinstance(target.get("donnees_onboarding"), dict) else {}
+            forme = str(target.get("forme_juridique") or target.get("statut_juridique") or ob.get("forme_juridique") or ob.get("statut_juridique") or "EI").upper()
+            reg = str(target.get("regime_fiscal") or ob.get("regime_fiscal") or ("SMT" if forme in ("SARL", "SAS", "SA", "SUARL") else "CGU")).upper()
+            txs = await asyncio.to_thread(get_transactions_resilient, str(target.get("id") or "")) if target.get("id") else []
+            ca_26 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("date_operation") or "").startswith("2026") and (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
+            ach_26 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("date_operation") or "").startswith("2026") and not (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
+            context_lines.append(
+                f"Entreprise sélectionnée : {target.get('nom_entreprise') or req_phone} ({req_phone}) | Forme : {forme} | Régime : {reg} | CA 2026 : {ca_26} F | Achats/Charges 2026 : {ach_26} F | Nb écritures total : {len(txs)}."
+            )
+            for t in txs[:25]:
+                context_lines.append(
+                    f"  - {str(t.get('date_operation') or '')[:10]} | {t.get('type_flux')} | Cpt {t.get('compte_syscohada')} | {int(round(float(t.get('montant_fcfa') or 0)))} F | {t.get('libelle') or ''} | Statut={t.get('statut_validation') or 'VALIDE_PME'}"
+                )
+    else:
+        for e in portefeuille[:15]:
+            ob = e.get("donnees_onboarding") if isinstance(e.get("donnees_onboarding"), dict) else {}
+            forme = str(e.get("forme_juridique") or e.get("statut_juridique") or ob.get("forme_juridique") or "EI").upper()
+            reg = str(e.get("regime_fiscal") or ob.get("regime_fiscal") or "CGU").upper()
+            context_lines.append(f"  * {e.get('nom_entreprise') or e.get('telephone_whatsapp')} ({forme} / {reg})")
+
+    hist = payload.get("history") if isinstance(payload.get("history"), list) else []
+    hist_txt = "\n".join(
+        f"{'Comptable' if str(m.get('role')) == 'user' else 'Assistant'}: {str(m.get('text') or '')[:600]}"
+        for m in hist[-8:]
+        if isinstance(m, dict)
+    )
+
+    api_key = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="GEMINI_API_KEY non configurée sur le serveur.")
+
+    system_prompt = (
+        "Tu es l'Assistant Expert-Comptable IA du portail AUTOENGINE_Comptable (SYSCOHADA révisé & Code Général des Impôts du Sénégal).\n"
+        "Tu aides le comptable à comprendre les chiffres, taux, seuils (CGU 50M pour EI uniquement, SMT 60M pour sociétés SARL/SAS/SA/SUARL, Passage Réel), "
+        "écritures Débit/Crédit, anomalies, pièces justificatives, et démarches concrètes.\n"
+        "Réponds de façon claire, précise, structurée en français, en t'appuyant uniquement sur les données fournies ci-dessous quand tu cites un chiffre.\n\n"
+        "CONTEXTE PORTEFEUILLE :\n" + "\n".join(context_lines)
+    )
+    user_prompt = (f"Historique récent :\n{hist_txt}\n\n" if hist_txt else "") + f"Question du comptable : {question}"
+
+    from google import genai
+    client = genai.Client(api_key=api_key)
+    reply_text = ""
+    used_model = "gemini-2.5-flash"
+    last_err = None
+    for mdl in ("gemini-2.5-flash", "gemini-3.1-flash-lite"):
+        try:
+            resp = await client.aio.models.generate_content(
+                model=mdl,
+                contents=f"{system_prompt}\n\n{user_prompt}",
+            )
+            txt = (getattr(resp, "text", None) or "").strip()
+            if txt:
+                reply_text = txt
+                used_model = mdl
+                break
+        except Exception as e_gem:
+            last_err = e_gem
+            continue
+    if not reply_text:
+        raise HTTPException(status_code=502, detail=f"Erreur Gemini : {last_err or 'réponse vide'}")
+    return JSONResponse({"status": "ok", "reply": reply_text, "model": used_model}, headers=_NO_STORE_HEADERS)
+
+
 @app.get("/api/pme/dossier-fiscal-meta")
 async def api_pme_dossier_fiscal_meta_get(request: Request, phone: str = ""):
     clean_p = getattr(request.state, "pme_phone", None) or _normalize_pme_phone_chat(phone)

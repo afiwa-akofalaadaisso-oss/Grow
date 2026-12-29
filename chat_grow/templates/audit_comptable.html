@@ -60,6 +60,7 @@
             <button type="button" onclick="showAuditSection('auditer'); lancerAuditSmt();" data-sec="auditer" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2"><i class="fa-solid fa-magnifying-glass-chart w-4"></i><span>4. Auditer (SMT)</span></button>
             <button type="button" onclick="showAuditSection('liasse'); chargerDossiersComptable();" data-sec="liasse" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2"><i class="fa-solid fa-file-invoice w-4"></i><span>5. Liasse fiscale</span></button>
             <button type="button" onclick="showAuditSection('envoi'); chargerDossiersComptable();" data-sec="envoi" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2"><i class="fa-solid fa-paper-plane w-4"></i><span>6. Envoi PME</span></button>
+            <button type="button" onclick="showAuditSection('chat')" data-sec="chat" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2"><i class="fa-solid fa-robot w-4 text-[#eab308]"></i><span>7. Assistant IA</span></button>
             <div class="pt-2 mt-2 border-t border-white/10 space-y-1">
                 <button type="button" onclick="showAuditSection('regles'); chargerNotifsComptable(true);" data-sec="regles" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2 text-white/80"><span class="flex items-center gap-2"><i class="fa-solid fa-circle-check w-4"></i><span>Pièces reçues</span></span><span id="navReglesBadge" class="hidden px-1.5 py-0.5 rounded-full bg-[#eab308] text-[#0f0f10] text-[10px] font-black">0</span></button>
                 <button type="button" onclick="showAuditSection('aide')" data-sec="aide" class="nav-item w-full px-3 py-2 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center gap-2 text-white/80"><i class="fa-solid fa-circle-question w-4"></i><span>Aide</span></button>
@@ -401,6 +402,36 @@
                         <h2 class="text-base font-black text-[#0f172a]">Dossiers terminés prêts à envoyer aux PME sur GROW</h2>
                     </div>
                     <div id="dossiersEnvoiList" class="space-y-2"></div>
+                </section>
+            </div>
+
+            <!-- 7. ASSISTANT IA COMPTABLE (GEMINI) -->
+            <div id="sec-chat" class="audit-sec hidden space-y-4 text-xs">
+                <section class="bg-white rounded-2xl border border-[#e2e8f0] p-5 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-[10.5px] font-black uppercase text-[#ca8a04]">Assistant Expert-Comptable IA (Gemini)</span>
+                            <h2 class="text-base font-black text-[#0f172a]">Poser une question sur un chiffre, un taux, une écriture ou une démarche</h2>
+                        </div>
+                        <select id="selChatEnt" class="px-3 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-bold min-w-[240px]">
+                            <option value="">Tout mon portefeuille</option>
+                        </select>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button type="button" onclick="remplirQuestionChat('Pourquoi ce chiffre de CA / Achats pour cette entreprise ?')" class="px-2.5 py-1 rounded-full bg-[#f8fafc] hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce chiffre ?</button>
+                        <button type="button" onclick="remplirQuestionChat('Pourquoi le seuil / régime fiscal (CGU, SMT ou Réel) est-il appliqué ainsi ?')" class="px-2.5 py-1 rounded-full bg-[#f8fafc] hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce taux / seuil ?</button>
+                        <button type="button" onclick="remplirQuestionChat('Comment dois-je m\'y prendre et que dois-je faire pour régulariser ce dossier ?')" class="px-2.5 py-1 rounded-full bg-[#f8fafc] hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Comment m'y prendre / Que faire ?</button>
+                    </div>
+                    <div id="chatComptableMessages" class="h-80 overflow-y-auto p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] space-y-2.5">
+                        <div class="p-3 rounded-xl bg-white border border-[#e2e8f0] text-[#334155]">
+                            <div class="text-[10px] font-black uppercase text-[#ca8a04] mb-1">Assistant IA Comptable (Gemini)</div>
+                            Bonjour ! Sélectionnez une entreprise (ou gardez tout votre portefeuille) et posez votre question sur un montant, un taux, un compte SYSCOHADA, une anomalie ou une étape fiscale.
+                        </div>
+                    </div>
+                    <form onsubmit="envoyerChatComptable(event)" class="flex gap-2">
+                        <input id="inpChatComptable" type="text" placeholder="Ex : Pourquoi ce chiffre ? Comment dois-je m'y prendre ?" class="flex-1 px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs font-medium focus:outline-none focus:border-[#0f0f10]" />
+                        <button type="submit" id="btnSendChatComptable" class="px-5 py-2.5 rounded-xl bg-[#0f0f10] hover:bg-[#1e293b] text-white font-bold cursor-pointer whitespace-nowrap">Envoyer</button>
+                    </form>
                 </section>
             </div>
 
@@ -1171,6 +1202,65 @@
             filterByLineNumber();
         }
 
+        let _chatComptableHistory = [];
+
+        function remplirQuestionChat(q) {
+            const inp = document.getElementById('inpChatComptable');
+            if (inp) { inp.value = q; inp.focus(); }
+        }
+
+        function appendChatComptableBubble(role, text) {
+            const box = document.getElementById('chatComptableMessages');
+            if (!box) return;
+            const isUser = role === 'user';
+            const div = document.createElement('div');
+            div.className = isUser
+                ? 'ml-auto max-w-[85%] p-3 rounded-xl bg-[#0f0f10] text-white text-xs whitespace-pre-wrap'
+                : 'mr-auto max-w-[90%] p-3 rounded-xl bg-white border border-[#e2e8f0] text-[#0f172a] text-xs whitespace-pre-wrap';
+            if (!isUser) {
+                const hdr = document.createElement('div');
+                hdr.className = 'text-[10px] font-black uppercase text-[#ca8a04] mb-1';
+                hdr.textContent = 'Assistant IA Comptable (Gemini)';
+                div.appendChild(hdr);
+            }
+            const body = document.createElement('div');
+            body.textContent = text;
+            div.appendChild(body);
+            box.appendChild(div);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        async function envoyerChatComptable(ev) {
+            if (ev) ev.preventDefault();
+            const inp = document.getElementById('inpChatComptable');
+            const btn = document.getElementById('btnSendChatComptable');
+            const q = (inp?.value || '').trim();
+            if (!q || (btn && btn.disabled)) return;
+            const ph = document.getElementById('selChatEnt')?.value || '';
+            inp.value = '';
+            appendChatComptableBubble('user', q);
+            if (btn) { btn.disabled = true; btn.textContent = 'Analyse...'; }
+            try {
+                const r = await fetch('/api/audit-comptable/assistant-chat', {
+                    method: 'POST', credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ question: q, phone: ph, history: _chatComptableHistory.slice(-8) })
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) {
+                    appendChatComptableBubble('assistant', d.detail || 'Erreur lors de la réponse IA.');
+                    return;
+                }
+                const rep = d.reply || '';
+                _chatComptableHistory.push({ role: 'user', text: q }, { role: 'assistant', text: rep });
+                appendChatComptableBubble('assistant', rep);
+            } catch (_e) {
+                appendChatComptableBubble('assistant', 'Erreur réseau lors de la connexion à Gemini.');
+            } finally {
+                if (btn) { btn.disabled = false; btn.textContent = 'Envoyer'; }
+            }
+        }
+
         async function chargerFluxAudit(forceRefresh) {
             if (_streamPaused && !forceRefresh) return;
             const q = (document.getElementById('auditSearchInput')?.value || '').trim();
@@ -1204,6 +1294,10 @@
             const selL = document.getElementById('selLiasseEnt');
             if (selL && !selL.options.length) {
                 selL.innerHTML = (window._allPortefeuille || []).map(p => `<option value="${escHtml(p.phone)}">${escHtml(p.nom_entreprise)} (${escHtml(p.regime_fiscal)})</option>`).join('');
+            }
+            const selC = document.getElementById('selChatEnt');
+            if (selC && selC.options.length <= 1) {
+                selC.innerHTML = '<option value="">Tout mon portefeuille</option>' + (window._allPortefeuille || []).map(p => `<option value="${escHtml(p.phone)}">${escHtml(p.nom_entreprise)} (${escHtml(p.regime_fiscal)})</option>`).join('');
             }
             renderEntreprisesGrid();
 
