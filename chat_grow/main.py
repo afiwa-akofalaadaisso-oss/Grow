@@ -2,6 +2,7 @@ from __future__ import annotations
 import time
 import os
 import sys
+import threading
 
 # Injection automatique du répertoire chat_grow dans le sys.path
 _current_dir = os.path.dirname(os.path.abspath(__file__))
