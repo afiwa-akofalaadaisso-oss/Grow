@@ -437,33 +437,45 @@
             </div>
 
             <!-- 7. ASSISTANT IA COMPTABLE (GEMINI) -->
-            <div id="sec-chat" class="audit-sec hidden h-[calc(100vh-140px)] flex flex-col bg-white rounded-2xl border border-[#e2e8f0] overflow-hidden text-xs">
-                <div class="px-5 py-3 border-b border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2 bg-[#f8fafc]">
-                    <div class="flex flex-wrap items-center gap-2">
-                        <span class="text-[11px] font-black uppercase text-[#ca8a04]"><i class="fa-solid fa-robot mr-1"></i>Assistant IA Comptable</span>
-                        <button type="button" onclick="remplirQuestionChat('Pourquoi ce chiffre de CA / Achats pour cette entreprise ?')" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce chiffre ?</button>
-                        <button type="button" onclick="remplirQuestionChat('Pourquoi le seuil / régime fiscal (CGU, SMT ou Réel) est-il appliqué ainsi ?')" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce seuil ?</button>
-                        <button type="button" onclick="remplirQuestionChat('Que dois-je faire maintenant pour ce dossier ?')" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Que faire ?</button>
+            <div id="sec-chat" class="audit-sec hidden h-[calc(100vh-140px)] flex bg-white rounded-2xl border border-[#e2e8f0] overflow-hidden text-xs">
+                <aside id="chatThreadsSidebar" class="w-56 bg-[#0f0f10] text-white flex flex-col shrink-0 border-r border-[#27272a]">
+                    <div class="p-3 border-b border-[#27272a]">
+                        <button type="button" onclick="nouveauChatComptable()" class="w-full px-3 py-2 rounded-xl bg-[#27272a] hover:bg-[#3f3f46] text-white font-bold flex items-center gap-2 cursor-pointer transition"><i class="fa-solid fa-pen-to-square text-[#eab308]"></i><span>Nouveau chat</span></button>
                     </div>
-                    <select id="selChatEnt" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] font-bold text-[11px] min-w-[230px]">
-                        <option value="">Tout mon portefeuille</option>
-                    </select>
-                </div>
-                <div id="chatComptableMessages" ondragover="event.preventDefault()" ondrop="handleChatDropImage(event)" class="flex-1 overflow-y-auto p-5 space-y-3 bg-white">
-                    <div class="p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] text-[#334155] max-w-2xl">
-                        <div class="text-[10px] font-black uppercase text-[#ca8a04] mb-1">Assistant IA Comptable (Gemini)</div>
-                        Bonjour ! Sélectionnez une entreprise, posez votre question par écrit ou en note vocale, et joignez ou collez (Ctrl+V) une capture d'écran de la partie exacte qui vous pose problème.
+                    <div class="px-3 pt-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-[#94a3b8]">Récents</div>
+                    <div id="chatThreadsList" class="flex-1 overflow-y-auto px-2 pb-3 space-y-1"></div>
+                </aside>
+                <div class="flex-1 flex flex-col min-w-0">
+                    <div class="px-4 py-2.5 border-b border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2 bg-[#f8fafc]">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="document.getElementById('chatThreadsSidebar').classList.toggle('hidden')" title="Afficher/Masquer l'historique" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#e2e8f0] border border-[#cbd5e1] text-[#0f172a] cursor-pointer"><i class="fa-solid fa-bars"></i></button>
+                            <span class="text-[11px] font-black uppercase text-[#ca8a04]"><i class="fa-solid fa-robot mr-1"></i>Assistant IA</span>
+                            <button type="button" onclick="remplirQuestionChat('Pourquoi ce chiffre de CA / Achats pour cette entreprise ?')" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce chiffre ?</button>
+                            <button type="button" onclick="remplirQuestionChat('Pourquoi le seuil / régime fiscal (CGU, SMT ou Réel) est-il appliqué ainsi ?')" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce seuil ?</button>
+                            <button type="button" onclick="remplirQuestionChat('Que dois-je faire maintenant pour ce dossier ?')" class="px-2.5 py-1 rounded-full bg-white hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Que faire ?</button>
+                        </div>
+                        <select id="selChatEnt" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] font-bold text-[11px] min-w-[220px]">
+                            <option value="">Tout mon portefeuille</option>
+                        </select>
                     </div>
+                    <div id="chatComptableMessages" ondragover="event.preventDefault()" ondrop="handleChatDropImage(event)" class="flex-1 overflow-y-auto p-5 space-y-3 bg-white">
+                        <div class="p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] text-[#334155] max-w-2xl">
+                            <div class="text-[10px] font-black uppercase text-[#ca8a04] mb-1">Assistant IA Comptable (Gemini)</div>
+                            Bonjour ! Sélectionnez une entreprise, posez votre question par écrit ou en note vocale, et joignez ou collez (Ctrl+V) une capture d'écran de la partie exacte qui vous pose problème.
+                        </div>
+                    </div>
+                    <div id="chatAttachPreview" class="hidden flex flex-wrap items-center gap-2.5 px-5 py-2 bg-[#f8fafc] border-t border-[#e2e8f0]"></div>
+                    <form onsubmit="envoyerChatComptable(event)" class="p-3 bg-white border-t border-[#e2e8f0] flex flex-wrap items-center gap-2">
+                        <input id="inpChatFile" type="file" accept="image/*" class="hidden" onchange="handleChatFileInput(event)" />
+                        <div class="flex-1 min-w-[240px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-[#f8fafc] border border-[#cbd5e1] focus-within:border-[#0f0f10]">
+                            <button type="button" onclick="document.getElementById('inpChatFile').click()" title="Déposer une photo / image" class="p-2 rounded-xl hover:bg-[#e2e8f0] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-plus"></i></button>
+                            <button type="button" id="btnChatCapture" onclick="capturerEcranPourChat()" title="Capturer la partie exacte à l'écran" class="px-2.5 py-1.5 rounded-xl hover:bg-[#eab308]/25 text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-camera"></i></button>
+                            <input id="inpChatComptable" type="text" onpaste="handleChatPasteImage(event)" placeholder="Demander à l'Assistant (texte, Ctrl+V capture ou vocal)..." class="flex-1 min-w-[140px] px-2 py-1.5 bg-transparent text-xs font-medium focus:outline-none" />
+                            <button type="button" id="btnChatMic" onclick="toggleChatVoiceRecord()" title="Enregistrer une note vocale" class="px-2.5 py-1.5 rounded-xl hover:bg-[#fee2e2] text-[#0f172a] font-bold cursor-pointer inline-flex items-center gap-1"><i class="fa-solid fa-microphone"></i><span id="lblChatMic" class="text-[10.5px]">Vocal</span></button>
+                            <button type="submit" id="btnSendChatComptable" class="px-4 py-1.5 rounded-xl bg-[#0f0f10] hover:bg-[#27272a] text-white font-bold cursor-pointer whitespace-nowrap">Envoyer</button>
+                        </div>
+                    </form>
                 </div>
-                <div id="chatAttachPreview" class="hidden flex flex-wrap items-center gap-2.5 px-5 py-2 bg-[#f8fafc] border-t border-[#e2e8f0]"></div>
-                <form onsubmit="envoyerChatComptable(event)" class="p-3.5 bg-[#f8fafc] border-t border-[#e2e8f0] flex flex-wrap items-center gap-2">
-                    <input id="inpChatFile" type="file" accept="image/*" class="hidden" onchange="handleChatFileInput(event)" />
-                    <button type="button" onclick="document.getElementById('inpChatFile').click()" title="Déposer une photo / image" class="px-3 py-2.5 rounded-xl bg-white hover:bg-[#e2e8f0] border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-image"></i></button>
-                    <button type="button" id="btnChatCapture" onclick="capturerEcranPourChat()" title="Capturer la partie exacte à l'écran" class="px-3 py-2.5 rounded-xl bg-white hover:bg-[#eab308]/25 border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-camera mr-1"></i>Capture</button>
-                    <button type="button" id="btnChatMic" onclick="toggleChatVoiceRecord()" title="Enregistrer une note vocale" class="px-3 py-2.5 rounded-xl bg-white hover:bg-[#fee2e2] border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-microphone mr-1"></i><span id="lblChatMic">Vocal</span></button>
-                    <input id="inpChatComptable" type="text" onpaste="handleChatPasteImage(event)" placeholder="Posez votre question, collez (Ctrl+V) une capture ou faites un vocal..." class="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xl bg-white border border-[#cbd5e1] text-xs font-medium focus:outline-none focus:border-[#0f0f10]" />
-                    <button type="submit" id="btnSendChatComptable" class="px-5 py-2.5 rounded-xl bg-[#0f0f10] hover:bg-[#1e293b] text-white font-bold cursor-pointer whitespace-nowrap">Envoyer</button>
-                </form>
             </div>
 
             <!-- PIÈCES REÇUES / NOTIFS -->
@@ -1656,6 +1668,56 @@
             box.scrollTop = box.scrollHeight;
         }
 
+        const _CHAT_WELCOME_HTML = `<div class="p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] text-[#334155] max-w-2xl"><div class="text-[10px] font-black uppercase text-[#ca8a04] mb-1">Assistant IA Comptable (Gemini)</div>Bonjour ! Sélectionnez une entreprise, posez votre question par écrit ou en note vocale, et joignez ou collez (Ctrl+V) une capture d'écran de la partie exacte qui vous pose problème.</div>`;
+        let _chatThreads = [];
+        let _activeChatThreadId = '';
+        function _loadChatThreads() {
+            try { _chatThreads = JSON.parse(localStorage.getItem('growth_audit_chat_threads_v1') || '[]') || []; } catch (_) { _chatThreads = []; }
+            renderChatThreadsSidebar();
+        }
+        function _saveChatThreads() {
+            try { localStorage.setItem('growth_audit_chat_threads_v1', JSON.stringify(_chatThreads.slice(0, 30))); } catch (_) {}
+            renderChatThreadsSidebar();
+        }
+        function renderChatThreadsSidebar() {
+            const box = document.getElementById('chatThreadsList');
+            if (!box) return;
+            box.innerHTML = _chatThreads.map(t => {
+                const act = t.id === _activeChatThreadId;
+                return `<div onclick="ouvrirChatThread('${escHtml(t.id)}')" class="group flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl cursor-pointer transition ${act ? 'bg-[#27272a] text-white font-bold' : 'text-[#cbd5e1] hover:bg-[#18181b]'}">
+                    <span class="truncate text-[11px]">${escHtml(t.title || 'Discussion')}</span>
+                    <button type="button" onclick="event.stopPropagation(); supprimerChatThread('${escHtml(t.id)}')" class="opacity-0 group-hover:opacity-100 text-[#94a3b8] hover:text-[#ef4444] text-[10px] px-1 cursor-pointer">×</button>
+                </div>`;
+            }).join('') || '<div class="px-2.5 py-3 text-[11px] text-[#64748b]">Aucune discussion récente.</div>';
+        }
+        function nouveauChatComptable() {
+            _activeChatThreadId = '';
+            _chatComptableHistory = [];
+            const box = document.getElementById('chatComptableMessages');
+            if (box) box.innerHTML = _CHAT_WELCOME_HTML;
+            renderChatThreadsSidebar();
+        }
+        function ouvrirChatThread(tid) {
+            const t = _chatThreads.find(x => x.id === tid);
+            if (!t) return;
+            _activeChatThreadId = t.id;
+            _chatComptableHistory = (t.messages || []).slice();
+            const sel = document.getElementById('selChatEnt');
+            if (sel && t.phone !== undefined) sel.value = t.phone;
+            const box = document.getElementById('chatComptableMessages');
+            if (box) {
+                box.innerHTML = _CHAT_WELCOME_HTML;
+                _chatComptableHistory.forEach(m => appendChatComptableBubble(m.role === 'user' ? 'user' : 'assistant', m.text || ''));
+            }
+            renderChatThreadsSidebar();
+        }
+        function supprimerChatThread(tid) {
+            _chatThreads = _chatThreads.filter(x => x.id !== tid);
+            if (_activeChatThreadId === tid) nouveauChatComptable();
+            _saveChatThreads();
+        }
+        _loadChatThreads();
+
         async function envoyerChatComptable(ev) {
             if (ev) ev.preventDefault();
             const inp = document.getElementById('inpChatComptable');
@@ -1691,8 +1753,17 @@
                     return;
                 }
                 const rep = d.reply || '';
-                _chatComptableHistory.push({ role: 'user', text: q || '[Image/Vocal]' }, { role: 'assistant', text: rep });
+                const uMsg = q || (audSend ? '[Note vocale]' : '[Image jointe]');
+                _chatComptableHistory.push({ role: 'user', text: uMsg }, { role: 'assistant', text: rep });
                 appendChatComptableBubble('assistant', rep);
+                if (!_activeChatThreadId) {
+                    _activeChatThreadId = 'th_' + Date.now();
+                    _chatThreads.unshift({ id: _activeChatThreadId, title: uMsg.slice(0, 42), phone: ph, updatedAt: Date.now(), messages: _chatComptableHistory.slice() });
+                } else {
+                    const th = _chatThreads.find(x => x.id === _activeChatThreadId);
+                    if (th) { th.messages = _chatComptableHistory.slice(); th.updatedAt = Date.now(); th.phone = ph; }
+                }
+                _saveChatThreads();
             } catch (_e) {
                 appendChatComptableBubble('assistant', 'Erreur réseau lors de la connexion à Gemini.');
             } finally {
