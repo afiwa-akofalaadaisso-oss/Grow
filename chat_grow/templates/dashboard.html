@@ -2351,8 +2351,8 @@
             </div>
 
             <!-- BARRE DE PAGINATION & TOTAUX EN BAS DE TABLEAU -->
-            <div
-                class="bg-white border border-slate-200 rounded-2xl p-3 sm:px-5 sm:py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shadow-xs">
+            <div id="journalPaginationBar"
+                class="hidden bg-white border border-slate-200 rounded-2xl p-3 sm:px-5 sm:py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 shadow-xs">
                 <div class="text-xs text-slate-600 font-medium flex items-center gap-2 shrink-0">
                     <span id="paginationInfo" class="font-bold text-slate-800">Affichage de 1 à 25 sur 34
                         opérations</span>
@@ -5080,6 +5080,8 @@
             const mobWrap = document.getElementById('containerVueCartes');
             const emptyEl = document.getElementById('emptyResultsState');
             const pagEl = document.getElementById('paginationControls');
+            const pagBar = document.getElementById('journalPaginationBar');
+            if (pagBar) pagBar.classList.add('hidden');
             const esc = (typeof _pmeEsc === 'function') ? _pmeEsc : (s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
             const fmtF = (typeof fmtMontantPtGlobal === 'function') ? (v => `${fmtMontantPtGlobal(v)} F`) : (v => `${Number(v || 0).toLocaleString('fr-FR')} F`);
 
@@ -9246,7 +9248,7 @@
                         currentSearchQuery = String(viewOpts.search);
                     }
                 }
-                if (window._journalNeedsRender && typeof rendreJournal === 'function') {
+                if (typeof rendreJournal === 'function') {
                     try { rendreJournal(); } catch (e) { }
                 }
                 if (!window._pmeJournalLoadedOnce && typeof connecterParTelephone === 'function') {
