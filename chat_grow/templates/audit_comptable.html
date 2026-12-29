@@ -662,7 +662,7 @@
                 crList.innerHTML = cr.map(c => `
                     <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-white">
                         <div><strong class="text-[#dc2626]">Ligne ${c.ligne}</strong> • <strong>${escHtml(c.nom_entreprise)}</strong> (${escHtml(c.libelle)}) — ${escHtml(c.motif)}</div>
-                        <button type="button" data-ln="${c.ligne}" onclick="document.getElementById('searchLigneInput').value=this.dataset.ln; filterByLineNumber(); window.scrollTo({top:200,behavior:'smooth'});" class="px-2.5 py-1 rounded-lg bg-[#0f0f10] text-[#eab308] font-bold text-[10.5px] cursor-pointer">Voir Ligne ${c.ligne}</button>
+                        <button type="button" data-ln="${c.ligne}" onclick="const inp=document.getElementById('searchLigneInput'); inp.value=this.dataset.ln; filterByLineNumber(); inp.scrollIntoView({behavior:'smooth',block:'center'}); inp.focus({preventScroll:true});" class="px-3 py-1 rounded-lg bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold text-[10.5px] cursor-pointer whitespace-nowrap">Voir Ligne ${c.ligne}</button>
                     </div>`).join('');
             } else {
                 crBox.classList.add('hidden');
