@@ -16278,6 +16278,10 @@ async def api_audit_comptable_liasse_365(request: Request, phone: str = "", anne
     by_day: Dict[str, Dict[str, int]] = {}
     recettes_list = []
     achats_list = []
+    loyers_fcfa = 0
+    personnel_prevoyance_fcfa = 0
+    charges_fixes_fcfa = 0
+    vehicules_materiels = []
     for t in txs:
         d_s = str(t.get("date_operation") or t.get("created_at") or "")[:10]
         if not d_s.startswith(str(annee)):
@@ -16285,15 +16289,41 @@ async def api_audit_comptable_liasse_365(request: Request, phone: str = "", anne
         mnt = int(round(float(t.get("montant_fcfa") or 0)))
         fl = str(t.get("type_flux") or "").upper()
         cpt = str(t.get("compte_syscohada") or "")
+        mode_p = str(t.get("source_paiement") or "ESPECES")
+        ref_p = str(t.get("reference_externe") or str(t.get("id") or "")[:8])
         slot = by_day.setdefault(d_s, {"ca": 0, "achats": 0, "stock": 0})
         if fl in ("ENTREE", "RECETTE") or cpt.startswith("7"):
             slot["ca"] += mnt
-            recettes_list.append({"date": d_s, "libelle": t.get("libelle") or "", "montant": mnt})
+            recettes_list.append({
+                "date": d_s,
+                "libelle": t.get("libelle") or "",
+                "mode_paiement": mode_p,
+                "reference": ref_p,
+                "compte": cpt,
+                "montant": mnt,
+            })
         else:
             slot["achats"] += mnt
             if cpt.startswith(("60", "31")):
                 slot["stock"] += mnt
-            achats_list.append({"date": d_s, "libelle": t.get("libelle") or "", "montant": mnt})
+            if cpt.startswith("622"):
+                loyers_fcfa += mnt
+            elif cpt.startswith("66"):
+                personnel_prevoyance_fcfa += mnt
+            elif cpt.startswith(("604", "605", "625", "626", "628")):
+                charges_fixes_fcfa += mnt
+            if cpt.startswith(("21", "22", "23", "24")):
+                vehicules_materiels.append({"libelle": t.get("libelle") or "Immobilisation", "compte": cpt, "valeur_fcfa": mnt})
+            achats_list.append({
+                "date": d_s,
+                "libelle": t.get("libelle") or "",
+                "mode_paiement": mode_p,
+                "reference": ref_p,
+                "compte": cpt,
+                "montant": mnt,
+            })
+    recettes_list.sort(key=lambda x: x["date"])
+    achats_list.sort(key=lambda x: x["date"])
     from datetime import date as _dt_date, timedelta as _td
     start_d = _dt_date(int(annee or 2026), 1, 1)
     jours_365 = []
@@ -16323,9 +16353,15 @@ async def api_audit_comptable_liasse_365(request: Request, phone: str = "", anne
         "regime_fiscal": reg,
         "annee": int(annee or 2026),
         "totaux": {"ca_total": tot_ca, "achats_total": tot_ach, "stock_final": cum_stock, "moyenne_exploitation_total": tot_ca - tot_ach},
+        "moyens_exploitation": {
+            "vehicules_materiels": vehicules_materiels,
+            "loyers_locaux_fcfa": loyers_fcfa,
+            "personnel_prevoyance_fcfa": personnel_prevoyance_fcfa,
+            "charges_fixes_fcfa": charges_fixes_fcfa,
+        },
         "jours_365": jours_365,
-        "journal_recettes": recettes_list[:200],
-        "registre_achats": achats_list[:200],
+        "journal_recettes": recettes_list[:5000],
+        "registre_achats": achats_list[:5000],
     }, headers=_NO_STORE_HEADERS)
 
 
