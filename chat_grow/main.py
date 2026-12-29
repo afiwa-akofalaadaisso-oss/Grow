@@ -15264,6 +15264,7 @@ async def api_audit_comptable_flux(
         "nb_a_controler": sum(1 for r in enriched if r.get("alerte") or r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")),
         "nb_alertes_vues": sum(1 for r in enriched if (r.get("alerte") or r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")) and r.get("alerte_vue")),
         "nb_alertes_non_vues": sum(1 for r in enriched if (r.get("alerte") or r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")) and not r.get("alerte_vue")),
+        "nb_alertes_reglees": sum(1 for r in enriched if r.get("review_statut") == "CORRIGE"),
         "nb_sans_piece": sum(1 for r in enriched if not r.get("piece_url")),
         "nb_avec_piece": sum(1 for r in enriched if r.get("piece_url")),
         "nb_corrections": sum(1 for r in enriched if r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE")),
@@ -15283,6 +15284,8 @@ async def api_audit_comptable_flux(
         if f_up == "ALERTES_VUES" and not ((row["alerte"] or row["review_statut"] in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")) and row.get("alerte_vue")):
             continue
         if f_up == "ALERTES_NON_VUES" and not ((row["alerte"] or row["review_statut"] in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")) and not row.get("alerte_vue")):
+            continue
+        if f_up == "ALERTES_REGLEES" and row.get("review_statut") != "CORRIGE":
             continue
         if f_up == "SANS_PIECE" and row["piece_url"]:
             continue

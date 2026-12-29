@@ -192,6 +192,10 @@
                                 onclick="event.stopPropagation(); setAuditFiltre('ALERTES_VUES', true)"
                                 class="px-2.5 py-0.5 rounded-full bg-[#d97706] hover:bg-[#b45309] text-white font-bold cursor-pointer">Vues
                                 non réglées : <span id="statAlertesVues">0</span></button>
+                            <button type="button"
+                                onclick="event.stopPropagation(); setAuditFiltre('ALERTES_REGLEES', true)"
+                                class="px-2.5 py-0.5 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white font-bold cursor-pointer">Vues
+                                et réglées : <span id="statAlertesReglees">0</span></button>
                         </div>
                         <div id="statSansPiece" class="text-[10.5px] text-[#64748b] mt-1">0 sans pièce</div>
                     </div>
@@ -2430,6 +2434,8 @@
             if (elNonVues) elNonVues.textContent = String(st.nb_alertes_non_vues ?? 0);
             const elVues = document.getElementById('statAlertesVues');
             if (elVues) elVues.textContent = String(st.nb_alertes_vues ?? 0);
+            const elReglees = document.getElementById('statAlertesReglees');
+            if (elReglees) elReglees.textContent = String(st.nb_alertes_reglees ?? 0);
             document.getElementById('statSansPiece').textContent = `${st.nb_sans_piece || 0} sans pièce`;
             document.getElementById('statValides').textContent = String(st.nb_valides || 0);
             document.getElementById('hdrAlertBadge').textContent = String(st.nb_a_controler ?? st.nb_alertes ?? 0);
