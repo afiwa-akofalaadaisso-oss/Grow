@@ -2012,10 +2012,15 @@
                     ${dos.statut === 'APPROUVE' ? `<button type="button" data-did="${escHtml(dos.id)}" onclick="terminerDossierComptable(this.dataset.did)" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer">Terminer</button>` : `<span class="px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#15803d] font-bold text-[10px]">${escHtml(dos.statut)}</span>`}
                 </div>`).join('') || '<div class="text-[#64748b] py-3 text-center">Aucun dossier approuvé.</div>';
 
-            const prets = list.filter(x => x.statut === 'TERMINE' || x.statut === 'ENVOYE');
+            const prets = list.filter(x => x.statut === 'TERMINE' || x.statut === 'ENVOYE' || x.statut === 'APPROUVE');
             document.getElementById('dossiersEnvoiList').innerHTML = prets.map(dos => {
                 const tot = dos.totaux || {};
                 const resNet = Number(tot.moyenne_exploitation_total ?? ((tot.ca_total || 0) - (tot.achats_total || 0)));
+                const actionBtn = dos.statut === 'TERMINE'
+                    ? `<button type="button" data-did="${escHtml(dos.id)}" onclick="envoyerDossierPme(this.dataset.did)" class="px-4 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i class="fa-solid fa-paper-plane mr-1"></i>Envoyer à la PME</button>`
+                    : (dos.statut === 'APPROUVE'
+                        ? `<button type="button" data-did="${escHtml(dos.id)}" onclick="terminerDossierComptable(this.dataset.did)" class="px-4 py-1.5 rounded-lg bg-[#0f0f10] hover:bg-[#27272a] text-white font-extrabold cursor-pointer"><i class="fa-solid fa-check mr-1 text-[#eab308]"></i>Terminer pour envoi</button>`
+                        : `<span class="px-2.5 py-1 rounded-full bg-[#15803d] text-white font-bold text-[10px]">Envoyé sur GROWTH PME</span>`);
                 return `
                 <div class="p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] space-y-2.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -2025,7 +2030,7 @@
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                             <button type="button" data-did="${escHtml(dos.id)}" onclick="togglePreviewDossierEnvoi(this.dataset.did)" class="px-3 py-1.5 rounded-lg bg-white hover:bg-[#e2e8f0] border border-[#cbd5e1] text-[#0f172a] font-bold text-[11px] cursor-pointer"><i class="fa-solid fa-eye mr-1"></i>Voir le dossier</button>
-                            ${dos.statut === 'TERMINE' ? `<button type="button" data-did="${escHtml(dos.id)}" onclick="envoyerDossierPme(this.dataset.did)" class="px-4 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i class="fa-solid fa-paper-plane mr-1"></i>Envoyer à la PME</button>` : `<span class="px-2.5 py-1 rounded-full bg-[#15803d] text-white font-bold text-[10px]">Envoyé sur GROWTH PME</span>`}
+                            ${actionBtn}
                         </div>
                     </div>
                     <div id="previewEnvoi_${escHtml(dos.id)}" class="hidden p-3 rounded-lg bg-white border border-[#cbd5e1] space-y-2 text-[11px]">
