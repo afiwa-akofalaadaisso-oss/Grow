@@ -115,13 +115,13 @@
             width: 100%;
             min-width: 0;
             max-width: 100%;
-            background: #ffffff;
-            border: 1px solid #e5e7eb;
+            background: #f8fafc;
+            border: 0;
             border-radius: 12px;
             padding: 6px 9px;
             font-size: 12px;
             color: #110f10;
-            transition: border-color 0.15s, box-shadow 0.15s;
+            transition: background-color 0.15s;
         }
 
         @media (max-width: 767px) {
@@ -146,8 +146,9 @@
 
         .input-cell:focus {
             outline: none;
-            border-color: rgba(17, 15, 16, 0.42);
-            box-shadow: 0 0 0 3px rgba(17, 15, 16, 0.08);
+            border: 0;
+            box-shadow: none;
+            background: #f1f5f9;
         }
 
         .input-cell.invalid {
