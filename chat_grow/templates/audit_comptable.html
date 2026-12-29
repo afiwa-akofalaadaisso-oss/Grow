@@ -592,10 +592,21 @@
                                 dossier(s) géré(s) • 0 restant(s)</div>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <select id="selLiasseEnt"
-                                class="px-3 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-bold min-w-[240px]"></select>
+                            <select id="selLiasseEnt" class="hidden"></select>
+                            <div id="liasseEntPickerWrap" class="relative min-w-[260px] max-w-sm">
+                                <button type="button" id="btnLiasseEntPicker" onclick="toggleLiasseEntDropdown()" class="w-full px-3 py-2 rounded-xl bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#cbd5e1] flex items-center justify-between gap-2 text-left cursor-pointer transition">
+                                    <span id="lblLiasseEntSelected" class="font-bold text-[#0f172a] truncate">Sélectionner une entreprise...</span>
+                                    <i class="fa-solid fa-chevron-down text-[10px] text-[#64748b] shrink-0"></i>
+                                </button>
+                                <div id="liasseEntDropdown" class="hidden absolute left-0 top-full mt-1.5 z-50 w-80 sm:w-[400px] bg-white rounded-2xl border border-[#e2e8f0] shadow-xl overflow-hidden">
+                                    <div class="p-2 border-b border-[#f1f5f9] bg-[#f8fafc]">
+                                        <input id="inpLiasseEntSearch" type="text" oninput="renderLiasseEntOptions()" placeholder="Rechercher une entreprise, régime..." class="w-full px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-xs font-medium focus:outline-none focus:border-[#0f0f10]">
+                                    </div>
+                                    <div id="liasseEntOptionsList" class="max-h-64 overflow-y-auto divide-y divide-[#f1f5f9]"></div>
+                                </div>
+                            </div>
                             <select id="selLiasseAnnee"
-                                class="px-3 py-2 rounded-lg bg-[#f8fafc] border border-[#cbd5e1] font-bold">
+                                class="px-3 py-2 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] font-bold">
                                 <option value="2026">2026</option>
                                 <option value="2025">2025</option>
                             </select>
@@ -1788,10 +1799,74 @@
             }
         }
 
+        let _liasseDosMap = {};
+        function toggleLiasseEntDropdown() {
+            const dd = document.getElementById('liasseEntDropdown');
+            if (!dd) return;
+            dd.classList.toggle('hidden');
+            if (!dd.classList.contains('hidden')) {
+                renderLiasseEntOptions();
+                document.getElementById('inpLiasseEntSearch')?.focus();
+            }
+        }
+        function selectLiasseEnt(ph) {
+            const sel = document.getElementById('selLiasseEnt');
+            if (sel) sel.value = ph;
+            document.getElementById('liasseEntDropdown')?.classList.add('hidden');
+            syncLiasseEntSelectedLabel();
+        }
+        function syncLiasseEntSelectedLabel() {
+            const sel = document.getElementById('selLiasseEnt');
+            const lbl = document.getElementById('lblLiasseEntSelected');
+            if (!sel || !lbl) return;
+            const port = window._allPortefeuille || [];
+            const p = port.find(x => x.phone === sel.value) || port[0];
+            if (!p) { lbl.textContent = 'Sélectionner une entreprise...'; return; }
+            if (!sel.value) sel.value = p.phone;
+            const st = _liasseDosMap[p.phone];
+            const pill = st
+                ? `<span class="px-1.5 py-0.5 rounded bg-[#15803d] text-white text-[9.5px] font-bold shrink-0">${escHtml(st)}</span>`
+                : `<span class="px-1.5 py-0.5 rounded bg-[#0f0f10]/10 text-[#0f0f10] text-[9.5px] font-bold shrink-0">À faire</span>`;
+            lbl.innerHTML = `<span class="inline-flex items-center gap-1.5 truncate">${pill}<span class="truncate">${escHtml(p.nom_entreprise)}</span><span class="text-[10px] text-[#64748b] font-semibold shrink-0">• ${escHtml(p.forme_juridique || 'EI')} · ${escHtml(p.regime_fiscal || 'CGU')}</span></span>`;
+        }
+        function renderLiasseEntOptions() {
+            const box = document.getElementById('liasseEntOptionsList');
+            const sel = document.getElementById('selLiasseEnt');
+            if (!box) return;
+            const q = (document.getElementById('inpLiasseEntSearch')?.value || '').trim().toLowerCase();
+            const port = (window._allPortefeuille || []).filter(p => {
+                if (!q) return true;
+                return `${p.nom_entreprise || ''} ${p.forme_juridique || ''} ${p.regime_fiscal || ''} ${p.phone || ''}`.toLowerCase().includes(q);
+            });
+            const curVal = sel ? sel.value : '';
+            box.innerHTML = port.map(p => {
+                const st = _liasseDosMap[p.phone];
+                const active = p.phone === curVal;
+                const pill = st
+                    ? `<span class="px-2 py-0.5 rounded-full bg-[#15803d] text-white text-[9.5px] font-bold shrink-0">${escHtml(st)}</span>`
+                    : `<span class="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#475569] text-[9.5px] font-bold shrink-0">À faire</span>`;
+                return `<button type="button" onclick="selectLiasseEnt('${escHtml(p.phone)}')" class="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-[#f8fafc] cursor-pointer transition ${active ? 'bg-[#fefce8]' : ''}">
+                    <div class="min-w-0">
+                        <div class="font-bold text-[#0f172a] truncate text-xs">${escHtml(p.nom_entreprise)}</div>
+                        <div class="text-[10px] text-[#64748b]">${escHtml(p.forme_juridique || 'EI')} • ${escHtml(p.regime_fiscal || 'CGU')}</div>
+                    </div>
+                    ${pill}
+                </button>`;
+            }).join('') || '<div class="p-4 text-center text-[#64748b] text-[11px]">Aucune entreprise trouvée.</div>';
+        }
+        document.addEventListener('click', (ev) => {
+            const wrap = document.getElementById('liasseEntPickerWrap');
+            const dd = document.getElementById('liasseEntDropdown');
+            if (dd && !dd.classList.contains('hidden') && wrap && !wrap.contains(ev.target)) {
+                dd.classList.add('hidden');
+            }
+        });
+
         function ouvrirLiassePourPhone(ph) {
             showAuditSection('liasse');
             const sel = document.getElementById('selLiasseEnt');
             if (sel) sel.value = ph;
+            syncLiasseEntSelectedLabel();
             chargerLiasse365();
         }
 
@@ -1913,6 +1988,7 @@
             const list = d.dossiers || [];
             const dosMap = {};
             list.forEach(dos => { if (dos.phone) dosMap[String(dos.phone)] = dos.statut || 'APPROUVE'; });
+            _liasseDosMap = dosMap;
             const port = window._allPortefeuille || [];
             if (port.length) {
                 const nbGeres = port.filter(p => dosMap[p.phone]).length;
@@ -1922,13 +1998,10 @@
                 const selL = document.getElementById('selLiasseEnt');
                 if (selL) {
                     const prevVal = selL.value;
-                    selL.innerHTML = port.map(p => {
-                        const st = dosMap[p.phone];
-                        const tag = st ? `✓ ${st}` : '⏳ À faire';
-                        return `<option value="${escHtml(p.phone)}">[${tag}] ${escHtml(p.nom_entreprise)} — ${escHtml(p.forme_juridique || 'EI')} • ${escHtml(p.regime_fiscal)}</option>`;
-                    }).join('');
+                    selL.innerHTML = port.map(p => `<option value="${escHtml(p.phone)}">${escHtml(p.nom_entreprise)} — ${escHtml(p.forme_juridique || 'EI')} • ${escHtml(p.regime_fiscal)}</option>`).join('');
                     if (prevVal) selL.value = prevVal;
                 }
+                syncLiasseEntSelectedLabel();
             }
             document.getElementById('dossiersLiasseList').innerHTML = list.map(dos => `
                 <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2">
@@ -2685,6 +2758,7 @@
             const selL = document.getElementById('selLiasseEnt');
             if (selL && !selL.options.length) {
                 selL.innerHTML = portOptsHtml;
+                syncLiasseEntSelectedLabel();
             }
             const selC = document.getElementById('selChatEnt');
             if (selC && selC.options.length <= 1) {
