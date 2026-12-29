@@ -1913,7 +1913,11 @@
                     canvas.getContext('2d').drawImage(img, 0, 0, w, h);
                     rowsData[idx].image_url = canvas.toDataURL('image/jpeg', 0.78);
                     renderTable();
-                    showBanner("Photo ajoutée ! Cliquez sur « Enregistrer le tableau » pour la sauvegarder.", 'success');
+                    if (typeof saveCatalogue === 'function') {
+                        saveCatalogue(false);
+                    } else {
+                        showBanner("Photo ajoutée !", 'success');
+                    }
                 };
                 img.src = reader.result;
             };
@@ -1925,6 +1929,7 @@
             if (!rowsData[idx]) return;
             rowsData[idx].image_url = '';
             renderTable();
+            if (typeof saveCatalogue === 'function') saveCatalogue(false);
         }
 
         function renderTable() {
