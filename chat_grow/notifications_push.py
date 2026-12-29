@@ -986,13 +986,17 @@ async def pousser_nouvelles_alertes_live(
         nid = str(it.get("id") or "")
         if not nid:
             continue
+        act = it.get("action") if isinstance(it.get("action"), dict) else None
+        # Ne jamais envoyer de push automatique GROWTH pour les pièces justificatives manquantes
+        # (seul le comptable via Question PME envoie ces notifications push).
+        if nid.startswith(("live_justif_dep_", "live_rappel_justif_")) or (act and act.get("type") == "UPLOAD_JUSTIFICATIF_DEPENSE"):
+            continue
         if "(Simulation)" in str(it.get("title") or ""):
             continue
         last_ts = pushed_recent.get(nid)
         # Relance des notifications non vues toutes les 3 heures (10800s)
         if isinstance(last_ts, (int, float)) and (now_ts - float(last_ts)) < 10800:
             continue
-        act = it.get("action") if isinstance(it.get("action"), dict) else None
         payload = {
             "title": it["title"],
             "body": it["body"][:200],
