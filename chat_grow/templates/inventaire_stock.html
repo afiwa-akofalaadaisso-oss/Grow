@@ -1526,13 +1526,13 @@
 
         function formatMargeCellHtml(r) {
             const { margeEntier, margePesee } = computeRowMarge(r);
-            const fmtM = (d) => `<span class="font-bold ${d >= 0 ? 'text-[#9a3412]' : 'text-red-600'}">${d >= 0 ? '+' : ''}${fmtFcfa(d)}</span>`;
+            const fmtM = (d) => `<span class="font-bold ${d >= 0 ? 'text-[#fb923c]' : 'text-rose-400'}">${d >= 0 ? '+' : ''}${fmtFcfa(d)}</span>`;
             if (margeEntier !== null && margePesee !== null) {
                 return `<div class="flex flex-col items-end leading-tight text-[10.5px]"><span>Lot: ${fmtM(margeEntier)}</span><span>Pesée: ${fmtM(margePesee)}</span></div>`;
             }
             if (margeEntier !== null) return fmtM(margeEntier);
-            if (margePesee !== null) return `<div class="flex flex-col items-end leading-tight"><span>${fmtM(margePesee)}</span><span class="text-[9.5px] font-semibold text-[#5f5b5d]">Pesée</span></div>`;
-            return '<span class="text-[#5f5b5d]">—</span>';
+            if (margePesee !== null) return `<div class="flex flex-col items-end leading-tight"><span>${fmtM(margePesee)}</span><span class="text-[9.5px] font-semibold text-white/60">Pesée</span></div>`;
+            return '<span class="text-white/60">—</span>';
         }
 
         function updateRowComputedCells(idx) {
@@ -2113,12 +2113,12 @@
                             </div>
                         </div>
                     </div>` : ''}
-                    <div class="col-span-6 min-w-0 bg-[#fff7ed]/60 border border-[#e5e7eb] rounded-xl py-1.5 px-2.5 flex items-center justify-between font-extrabold text-[11px] sm:text-xs text-[#110f10] whitespace-nowrap order-9">
-                        <span class="text-[10px] font-semibold text-[#5f5b5d]">Valeur</span>
+                    <div class="col-span-6 min-w-0 bg-[#0f0f10] border border-[#0f0f10] rounded-xl py-1.5 px-2.5 flex items-center justify-between font-extrabold text-[11px] sm:text-xs text-white whitespace-nowrap order-9">
+                        <span class="text-[10px] font-semibold text-white/75">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
                     </div>
-                    <div class="col-span-6 min-w-0 bg-[#fff7ed]/60 border border-[#e5e7eb] rounded-xl py-1.5 px-2.5 flex items-center justify-between text-[11px] sm:text-xs whitespace-nowrap order-10">
-                        <span class="text-[10px] font-semibold text-[#5f5b5d]">Marge</span>
+                    <div class="col-span-6 min-w-0 bg-[#0f0f10] border border-[#0f0f10] rounded-xl py-1.5 px-2.5 flex items-center justify-between text-[11px] sm:text-xs text-white whitespace-nowrap order-10">
+                        <span class="text-[10px] font-semibold text-white/75">Marge</span>
                         <span id="rowMarge_${idx}" class="whitespace-nowrap">${margeHtml}</span>
                     </div>
                     <div class="col-span-12 flex items-center justify-end gap-2 pt-1 order-11">
