@@ -16223,16 +16223,27 @@ async def api_audit_comptable_auditer_smt(request: Request):
         txs = await asyncio.to_thread(get_transactions_resilient, str(e.get("id") or "")) if e.get("id") else []
         ca = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE"))
         achats = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("type_flux") or "").upper() not in ("ENTREE", "RECETTE"))
-        eligible = (ca <= 50_000_000) if "CGU" in reg else (ca <= 60_000_000)
+        seuil = 50_000_000 if "CGU" in reg else 60_000_000
+        if "REEL" in reg or "RÉEL" in reg:
+            eligible = False
+            depassement = max(0, ca - seuil)
+            statut_label = "Non (Régime Réel)"
+        else:
+            eligible = ca <= seuil
+            depassement = max(0, ca - seuil)
+            statut_label = "Oui (SMT / CGU)" if eligible else "Non (Dépassement -> Passage Réel)"
         items.append({
             "phone": ph,
             "nom_entreprise": str(e.get("nom_entreprise") or ph),
             "regime_fiscal": reg,
             "ca_fcfa": ca,
             "achats_fcfa": achats,
+            "seuil_fcfa": seuil,
+            "depassement_fcfa": depassement,
             "eligible_smt_cgu": eligible,
-            "statut_label": "Oui (SMT / CGU)" if eligible else "Non (Passage Réel)",
+            "statut_label": statut_label,
         })
+    items.sort(key=lambda x: (x["eligible_smt_cgu"], -x["ca_fcfa"]))
     return JSONResponse({"status": "ok", "items": items}, headers=_NO_STORE_HEADERS)
 
 

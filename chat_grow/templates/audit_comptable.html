@@ -285,14 +285,19 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <span class="text-[10.5px] font-black uppercase text-[#ca8a04]">Contrôle d'éligibilité SMT / CGU</span>
-                            <h2 class="text-base font-black text-[#0f172a]">Entreprises éligibles SMT/CGU (Oui) vs Passage Réel (Non)</h2>
+                            <h2 class="text-base font-black text-[#0f172a]">Entreprises éligibles SMT/CGU (Oui) vs Passage Réel / Dépassées (Non)</h2>
                         </div>
                         <button type="button" onclick="lancerAuditSmt()" class="px-3.5 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer">Actualiser l'audit</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button type="button" id="btnSmtFiltreALL" onclick="setSmtFiltre('ALL')" class="px-3 py-1.5 rounded-lg border border-[#0f0f10] bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer">Toutes (<span id="smtCountAll">0</span>)</button>
+                        <button type="button" id="btnSmtFiltreNON" onclick="setSmtFiltre('NON')" class="px-3 py-1.5 rounded-lg border border-[#fecaca] bg-[#fef2f2] text-[#dc2626] font-bold text-[11px] cursor-pointer">Dépassé / Hors SMT-CGU (<span id="smtCountNon">0</span>)</button>
+                        <button type="button" id="btnSmtFiltreOUI" onclick="setSmtFiltre('OUI')" class="px-3 py-1.5 rounded-lg border border-[#bbf7d0] bg-[#ecfdf5] text-[#15803d] font-bold text-[11px] cursor-pointer">Éligibles SMT / CGU (<span id="smtCountOui">0</span>)</button>
                     </div>
                     <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl">
                         <table class="w-full text-left text-[11.5px]">
                             <thead class="bg-white border-b border-[#e2e8f0] text-[#64748b] uppercase text-[10px] font-semibold">
-                                <tr><th class="p-2.5">Entreprise</th><th class="p-2.5">Régime</th><th class="p-2.5 text-right">CA cumulé</th><th class="p-2.5 text-right">Achats</th><th class="p-2.5">Éligible SMT/CGU</th><th class="p-2.5 text-right">Action</th></tr>
+                                <tr><th class="p-2.5">Entreprise</th><th class="p-2.5">Régime</th><th class="p-2.5 text-right">CA cumulé</th><th class="p-2.5 text-right">Seuil / Dépassement</th><th class="p-2.5 text-right">Achats</th><th class="p-2.5">Éligible SMT/CGU</th><th class="p-2.5 text-right">Action</th></tr>
                             </thead>
                             <tbody id="auditerSmtBody" class="divide-y divide-[#f1f5f9]"></tbody>
                         </table>
@@ -633,21 +638,58 @@
             }
         }
 
-        async function lancerAuditSmt() {
-            const r = await fetch('/api/audit-comptable/auditer-smt', { credentials: 'include' });
-            if (!r.ok) return;
-            const d = await r.json();
-            document.getElementById('auditerSmtBody').innerHTML = (d.items || []).map(it => `
-                <tr>
+        let _smtItemsCache = [];
+        let _smtFiltre = 'ALL';
+
+        function setSmtFiltre(f) {
+            _smtFiltre = f || 'ALL';
+            const btns = {
+                ALL: { el: document.getElementById('btnSmtFiltreALL'), active: 'px-3 py-1.5 rounded-lg border border-[#0f0f10] bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer', idle: 'px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white text-[#334155] font-bold text-[11px] cursor-pointer' },
+                NON: { el: document.getElementById('btnSmtFiltreNON'), active: 'px-3 py-1.5 rounded-lg border border-[#dc2626] bg-[#dc2626] text-white font-bold text-[11px] cursor-pointer', idle: 'px-3 py-1.5 rounded-lg border border-[#fecaca] bg-[#fef2f2] text-[#dc2626] font-bold text-[11px] cursor-pointer' },
+                OUI: { el: document.getElementById('btnSmtFiltreOUI'), active: 'px-3 py-1.5 rounded-lg border border-[#15803d] bg-[#15803d] text-white font-bold text-[11px] cursor-pointer', idle: 'px-3 py-1.5 rounded-lg border border-[#bbf7d0] bg-[#ecfdf5] text-[#15803d] font-bold text-[11px] cursor-pointer' }
+            };
+            Object.entries(btns).forEach(([k, cfg]) => {
+                if (cfg.el) cfg.el.className = (k === _smtFiltre) ? cfg.active : cfg.idle;
+            });
+            renderAuditSmtRows();
+        }
+
+        function renderAuditSmtRows() {
+            const list = (_smtItemsCache || []).filter(it => {
+                if (_smtFiltre === 'NON') return !it.eligible_smt_cgu;
+                if (_smtFiltre === 'OUI') return !!it.eligible_smt_cgu;
+                return true;
+            });
+            document.getElementById('auditerSmtBody').innerHTML = list.map(it => {
+                const depTxt = it.depassement_fcfa > 0
+                    ? `<span class="text-[#dc2626] font-bold">+${fmtF(it.depassement_fcfa)}</span> / ${fmtF(it.seuil_fcfa || 0)}`
+                    : `<span class="text-[#64748b]">Seuil ${fmtF(it.seuil_fcfa || 0)}</span>`;
+                return `
+                <tr class="${it.eligible_smt_cgu ? '' : 'bg-[#fef2f2]/40'}">
                     <td class="p-2.5 font-bold">${escHtml(it.nom_entreprise)}</td>
                     <td class="p-2.5">${escHtml(it.regime_fiscal)}</td>
                     <td class="p-2.5 text-right font-bold">${fmtF(it.ca_fcfa)}</td>
+                    <td class="p-2.5 text-right text-[11px]">${depTxt}</td>
                     <td class="p-2.5 text-right">${fmtF(it.achats_fcfa)}</td>
                     <td class="p-2.5"><span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${it.eligible_smt_cgu ? 'bg-[#ecfdf5] text-[#15803d]' : 'bg-[#fef2f2] text-[#dc2626]'}">${escHtml(it.statut_label)}</span></td>
                     <td class="p-2.5 text-right">
                         <button type="button" data-ph="${escHtml(it.phone)}" onclick="ouvrirLiassePourPhone(this.dataset.ph)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10.5px] cursor-pointer">${it.eligible_smt_cgu ? 'Liasse fiscale' : 'Journal / Bilan'}</button>
                     </td>
-                </tr>`).join('') || '<tr><td colspan="6" class="p-6 text-center text-[#64748b]">Aucune entreprise affectée.</td></tr>';
+                </tr>`;
+            }).join('') || '<tr><td colspan="7" class="p-6 text-center text-[#64748b]">Aucune entreprise dans ce filtre.</td></tr>';
+        }
+
+        async function lancerAuditSmt() {
+            const r = await fetch('/api/audit-comptable/auditer-smt', { credentials: 'include' });
+            if (!r.ok) return;
+            const d = await r.json();
+            _smtItemsCache = d.items || [];
+            const nbNon = _smtItemsCache.filter(x => !x.eligible_smt_cgu).length;
+            const nbOui = _smtItemsCache.filter(x => !!x.eligible_smt_cgu).length;
+            document.getElementById('smtCountAll').textContent = String(_smtItemsCache.length);
+            document.getElementById('smtCountNon').textContent = String(nbNon);
+            document.getElementById('smtCountOui').textContent = String(nbOui);
+            renderAuditSmtRows();
         }
 
         function ouvrirLiassePourPhone(ph) {
