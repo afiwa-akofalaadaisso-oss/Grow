@@ -1072,6 +1072,22 @@
         function escHtml(v) {
             return String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
         }
+        function _badgeMoyenPaiementAudit(it) {
+            const raw = `${(it && it.source_paiement) || ''} ${(it && it.journal) || ''} ${(it && it.libelle) || ''} ${(it && it.compte_syscohada) || ''}`.toLowerCase();
+            let lbl = 'Espèces', cls = 'bg-[#15803d] text-white', ico = '<img src="/static/especes_logo.jpg" alt="Espèces" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">';
+            if (raw.includes('mixx') || raw.includes('yas')) {
+                lbl = 'Mixx by Yas'; cls = 'bg-[#00337f] text-white'; ico = '<img src="/static/mixx_yas_logo.png" alt="Mixx by Yas" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">';
+            } else if (raw.includes('wave')) {
+                lbl = 'Wave'; cls = 'bg-[#0284c7] text-white'; ico = '<img src="/static/wave_logo.png" alt="Wave" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">';
+            } else if (raw.includes('orange') || raw.includes(' om ')) {
+                lbl = 'Orange Money'; cls = 'bg-[#ea580c] text-white'; ico = '<img src="/static/orange_money_logo.png" alt="Orange Money" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">';
+            } else if (raw.includes('banque') || raw.includes('5211')) {
+                lbl = 'Banque'; cls = 'bg-[#4338ca] text-white'; ico = '<img src="/static/banque_logo.jpg" alt="Banque" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">';
+            } else if (raw.includes('411') || raw.includes('credit') || raw.includes('crédit')) {
+                lbl = 'À crédit'; cls = 'bg-[#b45309] text-white'; ico = '<i class="fa-regular fa-clock text-[10px]"></i>';
+            }
+            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${cls}">${ico}<span>${escHtml(lbl)}</span></span>`;
+        }
         setInterval(() => {
             const el = document.getElementById('auditClock');
             if (el) el.textContent = new Date().toLocaleString('fr-FR');
@@ -1603,7 +1619,7 @@
                     : '<span class="text-[#94a3b8]">—</span>';
                 return `<tr class="hover:bg-[#f8fafc]">
                     <td class="p-3 whitespace-nowrap"><div class="font-bold text-[#0f172a]">${escHtml(dDay)}<span class="text-[#94a3b8] font-medium">${escHtml(dYr)}</span></div><div class="text-[10px] text-[#64748b]">${escHtml(dTime)}</div></td>
-                    <td class="p-3"><div class="font-bold text-[#0f172a]">${escHtml(op.libelle)}</div><div class="flex flex-wrap items-center gap-1.5 mt-1"><span class="px-1.5 py-0.5 rounded bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] font-bold text-[10px]">${escHtml(op.compte_syscohada || '—')}</span><span class="text-[10.5px] text-[#64748b] font-semibold">${escHtml(op.nom_entreprise)}</span><span class="text-[10px] text-[#94a3b8]">• Visé : ${escHtml(op.vise_par)}</span></div></td>
+                    <td class="p-3"><div class="font-bold text-[#0f172a]">${escHtml(op.libelle)}</div><div class="flex flex-wrap items-center gap-1.5 mt-1"><span class="px-1.5 py-0.5 rounded bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] font-bold text-[10px]">${escHtml(op.compte_syscohada || '—')}</span>${_badgeMoyenPaiementAudit(op)}<span class="text-[10.5px] text-[#64748b] font-semibold">${escHtml(op.nom_entreprise)}</span><span class="text-[10px] text-[#94a3b8]">• Visé : ${escHtml(op.vise_par)}</span></div></td>
                     <td class="p-3 text-right font-black text-[#0f172a] whitespace-nowrap">${deb ? fmtF(deb).replace(' F', '') : '-'}</td>
                     <td class="p-3 text-right font-black text-[#0f172a] whitespace-nowrap">${cred ? fmtF(cred).replace(' F', '') : '-'}</td>
                     <td class="p-3 text-center">${pieceCell}</td>
@@ -2014,7 +2030,7 @@
                     <div class="p-3 rounded-xl bg-[#faf8f5] border border-[#e5e7eb]"><div class="text-[10px] font-black uppercase text-[#5f5b5d] mb-1">Crédit</div>${credLines}</div>
                 </div>
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#e5e7eb]">
-                    <div class="flex items-center gap-3">${pieceBox}<span class="text-[#5f5b5d]">Journal : <strong>${escHtml(it.journal)}</strong></span></div>
+                    <div class="flex flex-wrap items-center gap-3">${pieceBox}<span class="text-[#5f5b5d]">Journal : <strong>${escHtml(it.journal)}</strong></span>${_badgeMoyenPaiementAudit(it)}</div>
                     <span class="px-2.5 py-1 rounded-full bg-[#faf8f5] border border-[#e5e7eb] text-[#0f0f10] font-bold">${it.equilibre_ok ? 'Équilibre débit / crédit OK' : 'Déséquilibre détecté'}</span>
                 </div>`;
         }
@@ -2123,7 +2139,7 @@
                     <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b] mb-1">Débit</div>${debLines}</div>
                     <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b] mb-1">Crédit</div>${credLines}</div>
                 </div>
-                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#e2e8f0]">${pieceBtn}<span class="text-[#64748b]">Journal : <strong>${escHtml(it.journal)}</strong></span></div>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#e2e8f0]">${pieceBtn}<div class="flex items-center gap-2"><span class="text-[#64748b]">Journal : <strong>${escHtml(it.journal)}</strong></span>${_badgeMoyenPaiementAudit(it)}</div></div>
                 <div class="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#e2e8f0]">
                     <button type="button" onclick="const d=window._auditDetailItem; if(!d)return; document.getElementById('auditOpDetailModal').classList.add('hidden'); voirDansLecteurById(d.id);" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Voir dans le lecteur</button>
                     <button type="button" onclick="const d=window._auditDetailItem; if(!d)return; document.getElementById('auditOpDetailModal').classList.add('hidden'); ouvrirQuestionPmeModal(d.id, d.phone||'', d.alerte||'', d.libelle||'', Number(d.debit_fcfa||d.credit_fcfa||0));" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Question PME</button>
@@ -2292,7 +2308,7 @@
                     <td class="p-2.5 whitespace-nowrap" onclick="event.stopPropagation()">${_streamPaused ? `<label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[#64748b]"><input type="checkbox" ${chk} data-id="${escHtml(it.id)}" onchange="toggleRowSelect(this.dataset.id, this.checked)"><span>L${ln}</span></label>` : `<span class="font-bold text-[#64748b]">L${ln}</span>`}</td>
                     <td class="p-2.5 whitespace-nowrap text-[#64748b]">${escHtml(it.date_heure)}</td>
                     <td class="p-2.5 font-bold text-[#0f172a]">${escHtml(it.nom_entreprise)}</td>
-                    <td class="p-2.5"><div class="font-semibold text-[#0f172a]">${escHtml(it.libelle)}</div><div class="text-[10px] text-[#64748b]">${escHtml(it.journal)}</div></td>
+                    <td class="p-2.5"><div class="font-semibold text-[#0f172a]">${escHtml(it.libelle)}</div><div class="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-[#64748b]"><span>${escHtml(it.journal)}</span>${_badgeMoyenPaiementAudit(it)}</div></td>
                     <td class="p-2.5 font-bold text-[#ca8a04]">${escHtml(it.compte_syscohada || '—')} / ${escHtml((it.lignes_credit && it.lignes_credit[0]?.compte) || (it.lignes_debit && it.lignes_debit[0]?.compte) || '—')}</td>
                     <td class="p-2.5 text-right font-black whitespace-nowrap ${it.debit_fcfa ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${fmtF(it.debit_fcfa || it.credit_fcfa)}</td>
                     <td class="p-2.5 text-center">${pB}</td>
