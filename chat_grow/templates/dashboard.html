@@ -5127,7 +5127,7 @@
             if (emptyEl) emptyEl.classList.add('hidden');
             if (cardsWrap) cardsWrap.classList.remove('hidden');
 
-            // 1. VENTES (STRICTEMENT CHIFFRE D'AFFAIRES : 70x + VENTES À CRÉDIT 411 HORS RÈGLEMENTS)
+            // 1. VENTES (STRICTEMENT CHIFFRE D'AFFAIRES : 70x + VENTES À CRÉDIT 411 HORS RÈGLEMENTS — FORMAT LIGNE)
             if (tab === 'ventes') {
                 const list = rawEcritures.filter(ec => {
                     const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
@@ -5135,7 +5135,8 @@
                     const lib = (ec.libelle || '').toLowerCase();
                     const isReglement = lib.includes('règlement') || lib.includes('reglement') || lib.includes('remboursement') || lib.includes('acompte') || lib.includes('avance');
                     const isVente = cpt.startsWith('70') || (cpt.startsWith('411') && cred > 0 && !isReglement);
-                    return isVente && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.credit || ''} ${ec.date || ''} ${ec.source || ''}`);
+                    const payLbl = _detecterMoyenPaiementPme(ec).label;
+                    return isVente && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.credit || ''} ${ec.debit || ''} ${ec.date || ''} ${ec.source || ''} ${payLbl}`);
                 });
                 const totVentes = list.reduce((s, x) => s + parseMontantNum(x.credit || x.debit), 0);
                 if (subBar) {
@@ -5147,36 +5148,39 @@
                     if (emptyEl) emptyEl.classList.remove('hidden');
                     return true;
                 }
-                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(ec => {
+                cardsWrap.innerHTML = `<div class="bg-white border border-[#e5e7eb] rounded-2xl overflow-hidden divide-y divide-[#f1f5f9]">${list.map(ec => {
                     const mt = parseMontantNum(ec.credit || ec.debit);
                     const pay = _detecterMoyenPaiementPme(ec);
                     const tiers = ec.tiers && ec.tiers !== '—' ? ec.tiers : 'Client comptoir';
-                    const init = (tiers[0] || 'V').toUpperCase();
                     const isCredit = pay.label === 'À crédit';
-                    return _mkPmeCarnetCard({
-                        icoHtml: esc(init),
-                        title: ec.libelle || 'Vente',
-                        subtitle: `${tiers} • ${pay.label}`,
-                        badgeText: pay.label,
-                        kpis: [
-                            { label: 'Montant', val: fmtF(mt), ico: 'fa-solid fa-coins', icoBg: 'bg-[#fff3e6] text-[#9a4a0c]', valCls: 'text-[#110f10]' },
-                            { label: 'Encaissé', val: isCredit ? '0 F' : fmtF(mt), ico: 'fa-solid fa-arrow-down', icoBg: 'bg-[#dcfce7] text-[#16a34a]', valCls: 'text-[#16a34a]' },
-                            { label: 'Reste', val: isCredit ? fmtF(mt) : '0 F', ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: isCredit ? 'text-[#dc2626]' : 'text-[#166534]' }
-                        ],
-                        pct: isCredit ? 0 : 100,
-                        footerLeft: `${ec.date || ''}${ec.heure ? ' · ' + ec.heure : ''}`,
-                        ecouterText: `Vente de ${fmtF(mt)} : ${ec.libelle || ''}, payé par ${pay.label}`
-                    });
+                    return `<div class="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#faf8f5] transition">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-8 h-8 rounded-xl bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] flex items-center justify-center shrink-0 text-xs font-black"><i class="fa-solid fa-cash-register"></i></div>
+                            <div class="min-w-0">
+                                <div class="text-xs font-extrabold text-[#110f10] truncate">${esc(ec.libelle || 'Vente')}</div>
+                                <div class="text-[11px] text-[#5f5b5d] flex flex-wrap items-center gap-1.5 mt-0.5">
+                                    <span>${esc(ec.date || '')}${ec.heure ? ' · ' + esc(ec.heure) : ''}</span>
+                                    <span>• ${esc(tiers)}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${pay.cls}">${esc(pay.label)}</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="text-sm font-black text-[#110f10] tabular-nums">+ ${esc(fmtF(mt))}</div>
+                            <div class="text-[10px] font-bold ${isCredit ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${isCredit ? 'À crédit' : 'Encaissé'}</div>
+                        </div>
+                    </div>`;
                 }).join('')}</div>`;
                 return true;
             }
 
-            // 2. CHARGES D'EXPLOITATION (STRICTEMENT COMPTES 6xx)
+            // 2. CHARGES D'EXPLOITATION (STRICTEMENT COMPTES 6xx — FORMAT LIGNE)
             if (tab === 'charges') {
                 const list = rawEcritures.filter(ec => {
                     const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
                     const isCharge = cpt.startsWith('6');
-                    return isCharge && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''} ${ec.date || ''} ${_detecterCategorieChargePme(ec)}`);
+                    const payLbl = _detecterMoyenPaiementPme(ec).label;
+                    return isCharge && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''} ${ec.credit || ''} ${ec.date || ''} ${_detecterCategorieChargePme(ec)} ${payLbl}`);
                 });
                 const totCharges = list.reduce((s, x) => s + parseMontantNum(x.debit || x.credit), 0);
                 if (subBar) {
@@ -5188,24 +5192,27 @@
                     if (emptyEl) emptyEl.classList.remove('hidden');
                     return true;
                 }
-                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(ec => {
+                cardsWrap.innerHTML = `<div class="bg-white border border-[#e5e7eb] rounded-2xl overflow-hidden divide-y divide-[#f1f5f9]">${list.map(ec => {
                     const mt = parseMontantNum(ec.debit || ec.credit);
                     const cat = _detecterCategorieChargePme(ec);
                     const pay = _detecterMoyenPaiementPme(ec);
-                    return _mkPmeCarnetCard({
-                        icoHtml: '<i class="fa-solid fa-receipt"></i>',
-                        title: ec.libelle || 'Dépense',
-                        subtitle: `${cat}${ec.tiers && ec.tiers !== '—' ? ' • ' + ec.tiers : ''}`,
-                        badgeText: pay.label,
-                        kpis: [
-                            { label: 'Montant', val: fmtF(mt), ico: 'fa-solid fa-tag', icoBg: 'bg-[#fff3e6] text-[#9a4a0c]', valCls: 'text-[#110f10]' },
-                            { label: 'Catégorie', val: cat.split(' ')[0], ico: 'fa-solid fa-layer-group', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: 'text-[#9a3412]' }
-                        ],
-                        pct: 100,
-                        hideProgress: true,
-                        footerLeft: `${ec.date || ''}${ec.heure ? ' · ' + ec.heure : ''}`,
-                        ecouterText: `Charge ${cat} de ${fmtF(mt)} : ${ec.libelle || ''}`
-                    });
+                    return `<div class="px-4 py-3 flex items-center justify-between gap-3 hover:bg-[#faf8f5] transition">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-8 h-8 rounded-xl bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] flex items-center justify-center shrink-0 text-xs font-black"><i class="fa-solid fa-receipt"></i></div>
+                            <div class="min-w-0">
+                                <div class="text-xs font-extrabold text-[#110f10] truncate">${esc(ec.libelle || 'Dépense')}</div>
+                                <div class="text-[11px] text-[#5f5b5d] flex flex-wrap items-center gap-1.5 mt-0.5">
+                                    <span>${esc(ec.date || '')}${ec.heure ? ' · ' + esc(ec.heure) : ''}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#fff7ed] text-[#9a3412] border border-[#fed7aa]">${esc(cat)}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${pay.cls}">${esc(pay.label)}</span>
+                                    ${ec.tiers && ec.tiers !== '—' ? `<span>• ${esc(ec.tiers)}</span>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="text-sm font-black text-[#9a3412] tabular-nums">- ${esc(fmtF(mt))}</div>
+                        </div>
+                    </div>`;
                 }).join('')}</div>`;
                 return true;
             }
@@ -5222,7 +5229,7 @@
                     const isAvCli = cpt.startsWith('419') || (lib.includes('acompte') && lib.includes('client'));
                     const isAvFourn = cpt.startsWith('409') || (lib.includes('avance') && lib.includes('fourn'));
                     const matchType = sub === 'clients' ? isAvCli : isAvFourn;
-                    return matchType && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''} ${ec.credit || ''}`);
+                    return matchType && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''} ${ec.credit || ''} ${ec.date || ''}`);
                 });
                 if (subBar) {
                     subBar.classList.remove('hidden');
@@ -5278,7 +5285,7 @@
             // 4. IMMOBILISATIONS (MATÉRIEL & DOTATIONS)
             if (tab === 'immo') {
                 let immoList = (Array.isArray(pme.tableau_amortissement) ? pme.tableau_amortissement : []).filter(it =>
-                    matchSearch(`${it.libelle || it.designation || ''} ${it.categorie || ''} ${it.date_acquisition || ''}`)
+                    matchSearch(`${it.libelle || it.designation || ''} ${it.categorie || ''} ${it.date_acquisition || ''} ${it.valeur_brute || it.valeur_origine || it.montant || ''} ${it.vnc || ''}`)
                 );
                 if (!immoList.length) {
                     immoList = rawEcritures.filter(ec => {
