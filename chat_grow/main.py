@@ -15146,6 +15146,7 @@ async def api_audit_comptable_flux(
             rev = reviews_map.get(tid) or {}
             t_sv = str(t.get("statut_validation") or "").strip().upper()
             rev_st = str(rev.get("statut") or "") or (t_sv if t_sv in ("VALIDE", "MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE") else "")
+            alerte = ""
             if mnt > 0 and dup_key in seen_dup:
                 alerte = "Doublon possible"
             elif not cpt:
