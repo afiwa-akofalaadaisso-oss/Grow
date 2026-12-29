@@ -16518,29 +16518,44 @@ async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str
             continue
         portefeuille.append(e)
 
-    context_lines = [f"Comptable connecté : {cnom} • Portefeuille : {len(portefeuille)} entreprise(s)."]
+    def _extract_ent_meta(e_obj: Dict[str, Any]) -> Dict[str, str]:
+        _ob = e_obj.get("donnees_onboarding") if isinstance(e_obj.get("donnees_onboarding"), dict) else {}
+        _fm = str(e_obj.get("forme_juridique") or e_obj.get("statut_juridique") or _ob.get("forme_juridique") or _ob.get("statut_juridique") or "EI").strip().upper()
+        _rg = str(e_obj.get("regime_fiscal") or _ob.get("regime_fiscal") or ("SMT" if any(k in _fm for k in ("SARL", "SAS", "SA", "SUARL", "SNC", "SCS")) else "CGU")).strip().upper()
+        _sec_info = _ob.get("secteur_info") if isinstance(_ob.get("secteur_info"), dict) else {}
+        _act = str(e_obj.get("secteur_activite") or _ob.get("secteur_activite") or _ob.get("secteur_smt") or _sec_info.get("secteur_label") or _ob.get("activite") or "Non précisée").strip()
+        return {"forme": _fm, "regime": _rg, "activite": _act}
+
+    target = None
     if req_phone:
         target = next((e for e in portefeuille if _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "") == req_phone), None)
-        if target:
-            ob = target.get("donnees_onboarding") if isinstance(target.get("donnees_onboarding"), dict) else {}
-            forme = str(target.get("forme_juridique") or target.get("statut_juridique") or ob.get("forme_juridique") or ob.get("statut_juridique") or "EI").upper()
-            reg = str(target.get("regime_fiscal") or ob.get("regime_fiscal") or ("SMT" if forme in ("SARL", "SAS", "SA", "SUARL") else "CGU")).upper()
-            txs = await asyncio.to_thread(get_transactions_resilient, str(target.get("id") or "")) if target.get("id") else []
-            ca_26 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("date_operation") or "").startswith("2026") and (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
-            ach_26 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("date_operation") or "").startswith("2026") and not (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
+    elif question:
+        q_low = question.lower()
+        target = next((e for e in portefeuille if str(e.get("nom_entreprise") or "").strip().lower() in q_low and len(str(e.get("nom_entreprise") or "").strip()) >= 3), None)
+
+    context_lines = [f"Comptable connecté : {cnom} • Portefeuille : {len(portefeuille)} entreprise(s)."]
+    if target:
+        meta = _extract_ent_meta(target)
+        t_ph = _normalize_pme_phone_digits(target.get("telephone_whatsapp") or "")
+        txs = await asyncio.to_thread(get_transactions_resilient, str(target.get("id") or "")) if target.get("id") else []
+        ca_26 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("date_operation") or "").startswith("2026") and (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
+        ach_26 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("date_operation") or "").startswith("2026") and not (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
+        context_lines.append(
+            f"Entreprise ciblée : {target.get('nom_entreprise') or t_ph} ({t_ph}) | Activité / Secteur : {meta['activite']} | Forme : {meta['forme']} | Régime : {meta['regime']} | CA 2026 : {ca_26} F | Achats/Charges 2026 : {ach_26} F | Nb écritures total : {len(txs)}."
+        )
+        for t in txs[:25]:
             context_lines.append(
-                f"Entreprise sélectionnée : {target.get('nom_entreprise') or req_phone} ({req_phone}) | Forme : {forme} | Régime : {reg} | CA 2026 : {ca_26} F | Achats/Charges 2026 : {ach_26} F | Nb écritures total : {len(txs)}."
+                f"  - {str(t.get('date_operation') or '')[:10]} | {t.get('type_flux')} | Cpt {t.get('compte_syscohada')} | {int(round(float(t.get('montant_fcfa') or 0)))} F | {t.get('libelle') or ''} | Statut={t.get('statut_validation') or 'VALIDE_PME'}"
             )
-            for t in txs[:25]:
-                context_lines.append(
-                    f"  - {str(t.get('date_operation') or '')[:10]} | {t.get('type_flux')} | Cpt {t.get('compte_syscohada')} | {int(round(float(t.get('montant_fcfa') or 0)))} F | {t.get('libelle') or ''} | Statut={t.get('statut_validation') or 'VALIDE_PME'}"
-                )
     else:
-        for e in portefeuille[:15]:
-            ob = e.get("donnees_onboarding") if isinstance(e.get("donnees_onboarding"), dict) else {}
-            forme = str(e.get("forme_juridique") or e.get("statut_juridique") or ob.get("forme_juridique") or "EI").upper()
-            reg = str(e.get("regime_fiscal") or ob.get("regime_fiscal") or "CGU").upper()
-            context_lines.append(f"  * {e.get('nom_entreprise') or e.get('telephone_whatsapp')} ({forme} / {reg})")
+        for e in portefeuille[:25]:
+            meta = _extract_ent_meta(e)
+            txs_e = await asyncio.to_thread(get_transactions_resilient, str(e.get("id") or "")) if e.get("id") else []
+            ca_e = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_e if str(t.get("date_operation") or "").startswith("2026") and (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
+            ach_e = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_e if str(t.get("date_operation") or "").startswith("2026") and not (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
+            context_lines.append(
+                f"  - {e.get('nom_entreprise') or e.get('telephone_whatsapp')} | Activité : {meta['activite']} | {meta['forme']} / {meta['regime']} | CA 2026 : {ca_e} F | Achats 2026 : {ach_e} F | Écritures : {len(txs_e)}"
+            )
 
     hist = payload.get("history") if isinstance(payload.get("history"), list) else []
     hist_txt = "\n".join(
@@ -16554,11 +16569,13 @@ async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY non configurée sur le serveur.")
 
     system_prompt = (
-        "Tu es l'Assistant Expert-Comptable IA du portail AUTOENGINE_Comptable (SYSCOHADA révisé & Code Général des Impôts du Sénégal).\n"
-        "Tu aides le comptable à comprendre les chiffres, taux, seuils (CGU 50M pour EI uniquement, SMT 60M pour sociétés SARL/SAS/SA/SUARL, Passage Réel), "
-        "écritures Débit/Crédit, anomalies, pièces justificatives, et démarches concrètes.\n"
-        "Réponds de façon claire, précise, structurée en français, en t'appuyant uniquement sur les données fournies ci-dessous quand tu cites un chiffre.\n\n"
-        "CONTEXTE PORTEFEUILLE :\n" + "\n".join(context_lines)
+        "Tu es l'Assistant Expert-Comptable IA de GROWTH (SYSCOHADA révisé & CGI Sénégal).\n"
+        "RÈGLES DE RÉPONSE STRICTES :\n"
+        "1. N'utilise JAMAIS de dièses (#, ##, ###), JAMAIS d'astérisques (**), ni de guillemets inutiles. Écris en texte brut propre, clair, direct et concis.\n"
+        "2. Va droit au but : donne la réponse concrète que le comptable cherche en t'appuyant sur l'activité réelle et les écritures exactes de l'entreprise dans le contexte ci-dessous (ne fais pas de longs cours théoriques avec 'si c'est du commerce ou si c'est du service' quand tu as déjà l'activité et les écritures).\n"
+        "3. Si un montant (ex: Total Achats = 0 F) vient du fait qu'aucune opération d'achat/charge n'a été enregistrée en base pour cette entreprise sur l'année, dis-le directement et indique exactement quoi vérifier ou demander à la PME.\n"
+        "4. Rappels seuils Sénégal : CGU = 50 000 000 F (EI uniquement), SMT = 60 000 000 F (Sociétés SARL/SAS/SA/SUARL), au-delà = Régime Réel.\n\n"
+        "DONNÉES DU PORTEFEUILLE :\n" + "\n".join(context_lines)
     )
     q_effective = question or "Analyse attentivement l'image et/ou la note vocale ci-jointe et réponds clairement au comptable."
     user_prompt = (f"Historique récent :\n{hist_txt}\n\n" if hist_txt else "") + f"Question du comptable : {q_effective}"
@@ -16617,6 +16634,8 @@ async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str
             continue
     if not reply_text:
         raise HTTPException(status_code=502, detail=f"Erreur Gemini : {last_err or 'réponse vide'}")
+    reply_text = re.sub(r"(?m)^\s*#{1,6}\s*", "", reply_text)
+    reply_text = reply_text.replace("**", "").replace("__", "").strip()
     return JSONResponse({"status": "ok", "reply": reply_text, "model": used_model}, headers=_NO_STORE_HEADERS)
 
 
