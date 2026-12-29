@@ -399,7 +399,7 @@
                 <section class="bg-white rounded-2xl border border-[#e2e8f0] p-5 space-y-3">
                     <div>
                         <span class="text-[10.5px] font-black uppercase text-[#ca8a04]">Transmission finale</span>
-                        <h2 class="text-base font-black text-[#0f172a]">Dossiers terminés prêts à envoyer aux PME sur GROW</h2>
+                        <h2 class="text-base font-black text-[#0f172a]">Dossiers terminés prêts à envoyer aux PME sur GROWTH</h2>
                     </div>
                     <div id="dossiersEnvoiList" class="space-y-2"></div>
                 </section>
@@ -925,7 +925,7 @@
                         <div class="font-bold text-[#0f172a]">${escHtml(dos.titre)}</div>
                         <div class="text-[10.5px] text-[#64748b]">PME : ${escHtml(dos.nom_entreprise)} (${escHtml(dos.phone)})</div>
                     </div>
-                    ${dos.statut === 'TERMINE' ? `<button type="button" data-did="${escHtml(dos.id)}" onclick="envoyerDossierPme(this.dataset.did)" class="px-4 py-2 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i class="fa-solid fa-paper-plane mr-1"></i>Envoyer à la PME</button>` : `<span class="px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#15803d] font-bold text-[10px]">Envoyé sur GROW PME</span>`}
+                    ${dos.statut === 'TERMINE' ? `<button type="button" data-did="${escHtml(dos.id)}" onclick="envoyerDossierPme(this.dataset.did)" class="px-4 py-2 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i class="fa-solid fa-paper-plane mr-1"></i>Envoyer à la PME</button>` : `<span class="px-2.5 py-1 rounded-full bg-[#ecfdf5] text-[#15803d] font-bold text-[10px]">Envoyé sur GROWTH PME</span>`}
                 </div>`).join('') || '<div class="text-[#64748b] py-4 text-center">Aucun dossier terminé prêt pour envoi.</div>';
         }
 
@@ -943,7 +943,7 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ dossier_id: did })
             });
-            if (r.ok) { alert('Dossier envoyé directement à la PME sur GROW !'); await chargerDossiersComptable(); }
+            if (r.ok) { alert('Dossier envoyé directement à la PME sur GROWTH !'); await chargerDossiersComptable(); }
         }
 
         function renderPlayer() {
