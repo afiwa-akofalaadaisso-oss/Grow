@@ -5203,7 +5203,7 @@
                                 <div class="text-xs font-extrabold text-[#110f10] truncate">${esc(ec.libelle || 'Dépense')}</div>
                                 <div class="text-[11px] text-[#5f5b5d] flex flex-wrap items-center gap-1.5 mt-0.5">
                                     <span>${esc(ec.date || '')}${ec.heure ? ' · ' + esc(ec.heure) : ''}</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0f0f10] text-white">${esc(cat)}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#0f0f10]/10 text-[#110f10]">${esc(cat)}</span>
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${pay.cls}">${esc(pay.label)}</span>
                                     ${ec.tiers && ec.tiers !== '—' ? `<span>• ${esc(ec.tiers)}</span>` : ''}
                                 </div>
