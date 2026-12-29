@@ -200,18 +200,18 @@
                 </section>
 
                 <!-- ENCADRÉ ANALYSE COMPTABLE -->
-                <section id="analyseComptableBox" class="bg-white rounded-2xl border-2 border-[#0f0f10] shadow-sm p-5 space-y-4 text-xs">
+                <section id="analyseComptableBox" class="bg-white rounded-2xl border border-[#e2e8f0] shadow-sm p-5 space-y-4 text-xs">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <span class="text-[10.5px] font-black uppercase text-[#ca8a04]">Analyse Comptable par Lot</span>
                             <h2 class="text-base font-black text-[#0f172a]">Récapitulatif des Piliers &amp; Code Rouge</h2>
                         </div>
-                        <span id="analyseLotBadge" class="px-3 py-1 rounded-full bg-[#f8fafc] border border-[#e2e8f0] font-bold text-[#64748b]">En attente de dépôt...</span>
+                        <span id="analyseLotBadge" class="px-3 py-1 rounded-full bg-[#f8fafc] font-bold text-[#64748b]">En attente de dépôt...</span>
                     </div>
                     <div id="analyseRecapList" class="space-y-2 text-[#0f172a]">
                         <div class="p-3 rounded-xl bg-[#f8fafc] text-[#64748b]">Cliquez sur <strong>Pause</strong>, puis <strong>Sélectionner tout</strong> et <strong>Déposer dans Analyse comptable</strong> pour obtenir le récapitulatif professionnel par pilier.</div>
                     </div>
-                    <div id="analyseCodeRougeBox" class="hidden p-4 rounded-xl bg-[#fef2f2] border border-[#fecaca] space-y-2">
+                    <div id="analyseCodeRougeBox" class="hidden p-4 rounded-xl bg-[#fef2f2] space-y-2">
                         <div class="font-black text-[#dc2626] flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation"></i><span>CODE ROUGE — Anomalies détectées par numéro de ligne</span></div>
                         <div id="analyseCodeRougeList" class="space-y-1.5"></div>
                     </div>
@@ -652,7 +652,7 @@
             const d = await r.json();
             document.getElementById('analyseLotBadge').textContent = `${d.nb_analyses} opérations analysées • Débit ${fmtF(d.total_debit_fcfa)} / Crédit ${fmtF(d.total_credit_fcfa)}`;
             document.getElementById('analyseRecapList').innerHTML = (d.recap_phrases || []).map(p =>
-                `<div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] font-medium leading-relaxed">${escHtml(p)}</div>`
+                `<div class="p-3 rounded-xl bg-[#f8fafc] font-medium leading-relaxed">${escHtml(p)}</div>`
             ).join('') || '<div class="p-3 rounded-xl bg-[#f8fafc] text-[#64748b]">Aucune écriture classée.</div>';
             const crBox = document.getElementById('analyseCodeRougeBox');
             const crList = document.getElementById('analyseCodeRougeList');
@@ -660,7 +660,7 @@
             if (cr.length) {
                 crBox.classList.remove('hidden');
                 crList.innerHTML = cr.map(c => `
-                    <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-white border border-[#fecaca]">
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-white">
                         <div><strong class="text-[#dc2626]">Ligne ${c.ligne}</strong> • <strong>${escHtml(c.nom_entreprise)}</strong> (${escHtml(c.libelle)}) — ${escHtml(c.motif)}</div>
                         <button type="button" data-ln="${c.ligne}" onclick="document.getElementById('searchLigneInput').value=this.dataset.ln; filterByLineNumber(); window.scrollTo({top:200,behavior:'smooth'});" class="px-2.5 py-1 rounded-lg bg-[#0f0f10] text-[#eab308] font-bold text-[10.5px] cursor-pointer">Voir Ligne ${c.ligne}</button>
                     </div>`).join('');
