@@ -5020,6 +5020,57 @@
             return 'Charges courantes';
         }
 
+        function _mkPmeCarnetCard(opts) {
+            const esc = (typeof _pmeEsc === 'function') ? _pmeEsc : (s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+            const kpis = Array.isArray(opts.kpis) ? opts.kpis : [];
+            const pct = Math.max(0, Math.min(100, Number(opts.pct || 0)));
+            const safeAudio = (opts.ecouterText || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+            return `
+            <div class="bg-white border border-[#e5e7eb] rounded-[20px] overflow-hidden shadow-[0_8px_24px_rgba(61,30,4,0.08)] flex flex-col">
+                <div class="relative overflow-hidden flex items-center justify-between gap-2.5 px-3.5 pt-3 pb-5 text-white"
+                    style="background: linear-gradient(135deg, #2b1b0e 0%, #432a14 55%, #5b391b 100%);">
+                    <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 360 110" preserveAspectRatio="none" aria-hidden="true">
+                        <path d="M120 110 C190 55, 250 15, 360 0 L360 110 Z" fill="rgba(255,255,255,0.09)"/>
+                        <path d="M180 110 C245 78, 300 68, 360 80 L360 110 Z" fill="rgba(255,255,255,0.14)"/>
+                    </svg>
+                    <div class="relative z-[1] flex items-center gap-2.5 min-w-0">
+                        <div class="w-[34px] h-[34px] rounded-[10px] bg-white text-[#4b2f17] font-black text-sm flex items-center justify-center shrink-0 shadow-xs">
+                            ${opts.icoHtml || '<i class="fa-solid fa-receipt"></i>'}
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-[14px] font-black text-white leading-tight truncate">${esc(opts.title)}</div>
+                            <div class="text-[11px] font-semibold text-white/80 truncate">${esc(opts.subtitle)}</div>
+                        </div>
+                    </div>
+                    ${opts.badgeText ? `<span class="relative z-[1] px-2.5 py-1 rounded-full text-[11px] font-extrabold whitespace-nowrap shrink-0 ${opts.badgeCls || 'bg-white/15 border border-white/25 text-white'}">${esc(opts.badgeText)}</span>` : ''}
+                </div>
+                <div class="bg-white rounded-t-[16px] -mt-[11px] px-3.5 pt-2.5 pb-3 relative z-[2] flex-1 flex flex-col justify-between gap-2.5">
+                    <div class="grid grid-cols-3 gap-2 items-center">
+                        ${kpis.map(k => `
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[10px] ${k.icoBg || 'bg-[#fff3e6] text-[#9a4a0c]'}">
+                                <i class="${k.ico || 'fa-solid fa-coins'}"></i>
+                            </span>
+                            <div class="min-w-0">
+                                <div class="text-[9.5px] font-bold uppercase tracking-wider text-[#64748b] truncate">${esc(k.label)}</div>
+                                <div class="text-xs font-black truncate ${k.valCls || 'text-[#110f10]'}">${esc(k.val)}</div>
+                            </div>
+                        </div>`).join('')}
+                    </div>
+                    <div class="w-full h-[5px] rounded-full bg-[#e2e8f0] overflow-hidden">
+                        <div class="h-full rounded-full" style="width:${pct}%; background: linear-gradient(90deg, #2b1b0e 0%, #5b391b 100%);"></div>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 pt-0.5">
+                        <div class="text-[11px] font-semibold text-[#5f5b5d] truncate">${esc(opts.footerLeft || '')}</div>
+                        ${safeAudio ? `<button type="button" onclick="ecouterTexteGrowth('${safeAudio}', this)"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f7efe6] hover:bg-[#ebdccb] border border-[#e7d6c3] text-[#3a2310] text-[11px] font-extrabold cursor-pointer transition shrink-0">
+                            <i class="fa-solid fa-volume-high text-[#432a14]"></i> <span>Écouter</span>
+                        </button>` : ''}
+                    </div>
+                </div>
+            </div>`;
+        }
+
         function _renderPmeOperationsMetier() {
             const pme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey) ? PME_DATABASE[currentPmeKey] : null;
             const tab = window._pmeOpTab || 'ventes';
@@ -5071,30 +5122,33 @@
                 const totVentes = list.reduce((s, x) => s + parseMontantNum(x.credit || x.debit), 0);
                 if (subBar) {
                     subBar.classList.remove('hidden');
-                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">${list.length} vente(s) / encaissement(s)</div><div class="px-3 py-1 rounded-full bg-[#fff7ed] border border-[#fed7aa] text-[#9a3412] text-xs font-black">Total : ${fmtF(totVentes)}</div>`;
+                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">${list.length} vente(s) / encaissement(s)</div><div class="px-3 py-1 rounded-full bg-[#f7efe6] border border-[#e7d6c3] text-[#3a2310] text-xs font-black">Total : ${fmtF(totVentes)}</div>`;
                 }
                 if (!list.length) {
                     cardsWrap.innerHTML = '';
                     if (emptyEl) emptyEl.classList.remove('hidden');
                     return true;
                 }
-                cardsWrap.innerHTML = `<div class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden divide-y divide-[#f1f5f9]">${list.map(ec => {
+                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(ec => {
                     const mt = parseMontantNum(ec.credit || ec.debit);
                     const pay = _detecterMoyenPaiementPme(ec);
                     const tiers = ec.tiers && ec.tiers !== '—' ? ec.tiers : 'Client comptoir';
-                    return `<div class="p-3.5 flex items-center justify-between gap-3 hover:bg-[#f8fafc] transition">
-                        <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5f5b5d] font-semibold">
-                                <span>${esc(ec.date || '')}${ec.heure ? ` · ${esc(ec.heure)}` : ''}</span>
-                                <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${pay.cls}">${esc(pay.label)}</span>
-                            </div>
-                            <div class="text-xs sm:text-sm font-bold text-[#110f10] truncate mt-0.5">${esc(ec.libelle || 'Vente')}</div>
-                            <div class="text-[11px] text-[#5f5b5d] truncate">${esc(tiers)}</div>
-                        </div>
-                        <div class="text-right shrink-0">
-                            <div class="text-sm sm:text-base font-black text-[#16a34a] tabular-nums">+ ${fmtF(mt)}</div>
-                        </div>
-                    </div>`;
+                    const init = (tiers[0] || 'V').toUpperCase();
+                    const isCredit = pay.label === 'À crédit';
+                    return _mkPmeCarnetCard({
+                        icoHtml: esc(init),
+                        title: ec.libelle || 'Vente',
+                        subtitle: `${tiers} • ${pay.label}`,
+                        badgeText: pay.label,
+                        kpis: [
+                            { label: 'Montant', val: fmtF(mt), ico: 'fa-solid fa-coins', icoBg: 'bg-[#fff3e6] text-[#9a4a0c]', valCls: 'text-[#110f10]' },
+                            { label: 'Encaissé', val: isCredit ? '0 F' : fmtF(mt), ico: 'fa-solid fa-arrow-down', icoBg: 'bg-[#dcfce7] text-[#16a34a]', valCls: 'text-[#16a34a]' },
+                            { label: 'Reste', val: isCredit ? fmtF(mt) : '0 F', ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: isCredit ? 'text-[#dc2626]' : 'text-[#166534]' }
+                        ],
+                        pct: isCredit ? 0 : 100,
+                        footerLeft: `${ec.date || ''}${ec.heure ? ' · ' + ec.heure : ''}`,
+                        ecouterText: `Vente de ${fmtF(mt)} : ${ec.libelle || ''}, payé par ${pay.label}`
+                    });
                 }).join('')}</div>`;
                 return true;
             }
@@ -5110,31 +5164,31 @@
                 const totCharges = list.reduce((s, x) => s + parseMontantNum(x.debit || x.credit), 0);
                 if (subBar) {
                     subBar.classList.remove('hidden');
-                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">${list.length} dépense(s) / charge(s)</div><div class="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black">Total : ${fmtF(totCharges)}</div>`;
+                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">${list.length} dépense(s) / charge(s)</div><div class="px-3 py-1 rounded-full bg-[#0f0f10] text-white text-xs font-black">Total : ${fmtF(totCharges)}</div>`;
                 }
                 if (!list.length) {
                     cardsWrap.innerHTML = '';
                     if (emptyEl) emptyEl.classList.remove('hidden');
                     return true;
                 }
-                cardsWrap.innerHTML = `<div class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden divide-y divide-[#f1f5f9]">${list.map(ec => {
+                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(ec => {
                     const mt = parseMontantNum(ec.debit || ec.credit);
                     const cat = _detecterCategorieChargePme(ec);
                     const pay = _detecterMoyenPaiementPme(ec);
-                    return `<div class="p-3.5 flex items-center justify-between gap-3 hover:bg-[#f8fafc] transition">
-                        <div class="min-w-0 flex-1">
-                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5f5b5d] font-semibold">
-                                <span>${esc(ec.date || '')}${ec.heure ? ` · ${esc(ec.heure)}` : ''}</span>
-                                <span class="px-2 py-0.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] text-[10px] font-bold">${esc(cat)}</span>
-                                <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${pay.cls}">${esc(pay.label)}</span>
-                            </div>
-                            <div class="text-xs sm:text-sm font-bold text-[#110f10] truncate mt-0.5">${esc(ec.libelle || 'Dépense')}</div>
-                            ${ec.tiers && ec.tiers !== '—' ? `<div class="text-[11px] text-[#5f5b5d] truncate">${esc(ec.tiers)}</div>` : ''}
-                        </div>
-                        <div class="text-right shrink-0">
-                            <div class="text-sm sm:text-base font-black text-[#9a3412] tabular-nums">- ${fmtF(mt)}</div>
-                        </div>
-                    </div>`;
+                    return _mkPmeCarnetCard({
+                        icoHtml: '<i class="fa-solid fa-receipt"></i>',
+                        title: ec.libelle || 'Dépense',
+                        subtitle: `${cat}${ec.tiers && ec.tiers !== '—' ? ' • ' + ec.tiers : ''}`,
+                        badgeText: pay.label,
+                        kpis: [
+                            { label: 'Dépense', val: fmtF(mt), ico: 'fa-solid fa-tag', icoBg: 'bg-[#fff3e6] text-[#9a4a0c]', valCls: 'text-[#110f10]' },
+                            { label: 'Payé', val: fmtF(mt), ico: 'fa-solid fa-check', icoBg: 'bg-[#dcfce7] text-[#16a34a]', valCls: 'text-[#16a34a]' },
+                            { label: 'Catégorie', val: cat.split(' ')[0], ico: 'fa-solid fa-layer-group', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: 'text-[#9a3412]' }
+                        ],
+                        pct: 100,
+                        footerLeft: `${ec.date || ''}${ec.heure ? ' · ' + ec.heure : ''}`,
+                        ecouterText: `Charge ${cat} de ${fmtF(mt)} : ${ec.libelle || ''}`
+                    });
                 }).join('')}</div>`;
                 return true;
             }
@@ -5155,32 +5209,46 @@
                 });
                 if (subBar) {
                     subBar.classList.remove('hidden');
-                    subBar.innerHTML = `<div class="flex items-center gap-1.5">
-                        <button type="button" onclick="setPmeAvanceSubTab('clients')" class="px-3 py-1.5 rounded-full text-xs font-extrabold cursor-pointer transition ${sub === 'clients' ? 'bg-[#110f10] text-white' : 'bg-[#f5f6f8] text-[#5f5b5d] border border-[#e5e7eb]'}">Acomptes clients (${fmtF(avClientsTot)})</button>
-                        <button type="button" onclick="setPmeAvanceSubTab('fournisseurs')" class="px-3 py-1.5 rounded-full text-xs font-extrabold cursor-pointer transition ${sub === 'fournisseurs' ? 'bg-[#110f10] text-white' : 'bg-[#f5f6f8] text-[#5f5b5d] border border-[#e5e7eb]'}">Avances fournisseurs (${fmtF(avFournTot)})</button>
+                    subBar.innerHTML = `<div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onclick="setPmeAvanceSubTab('clients')" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer transition ${sub === 'clients' ? 'bg-[#0f0f10] text-white' : 'bg-[#f7efe6] text-[#3a2310] border border-[#e7d6c3]'}">Acomptes clients (${fmtF(avClientsTot)})</button>
+                        <button type="button" onclick="setPmeAvanceSubTab('fournisseurs')" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold cursor-pointer transition ${sub === 'fournisseurs' ? 'bg-[#0f0f10] text-white' : 'bg-[#f7efe6] text-[#3a2310] border border-[#e7d6c3]'}">Avances fournisseurs (${fmtF(avFournTot)})</button>
                     </div>`;
                 }
                 if (!list.length) {
                     const totActif = sub === 'clients' ? avClientsTot : avFournTot;
-                    cardsWrap.innerHTML = `<div class="bg-white rounded-2xl border border-[#e5e7eb] p-6 text-center space-y-1">
-                        <div class="text-sm font-black text-[#110f10]">${sub === 'clients' ? 'Acomptes clients en cours' : 'Avances fournisseurs en cours'} : ${fmtF(totActif)}</div>
-                        <p class="text-xs text-[#5f5b5d]">Aucune ligne détaillée sur cette période.</p>
-                    </div>`;
+                    cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${_mkPmeCarnetCard({
+                        icoHtml: sub === 'clients' ? 'C' : 'F',
+                        title: sub === 'clients' ? 'Acomptes clients reçus' : 'Avances fournisseurs versées',
+                        subtitle: 'Carnet de suivi',
+                        badgeText: 'En cours',
+                        kpis: [
+                            { label: 'Total', val: fmtF(totActif), ico: 'fa-regular fa-credit-card', icoBg: 'bg-[#fff3e6] text-[#9a4a0c]' },
+                            { label: 'Imputé', val: '0 F', ico: 'fa-solid fa-arrow-down', icoBg: 'bg-[#dcfce7] text-[#16a34a]', valCls: 'text-[#16a34a]' },
+                            { label: 'En cours', val: fmtF(totActif), ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: 'text-[#dc2626]' }
+                        ],
+                        pct: totActif > 0 ? 35 : 0,
+                        footerLeft: 'Aucune ligne détaillée sur cette période',
+                        ecouterText: `${sub === 'clients' ? 'Acomptes clients' : 'Avances fournisseurs'} en cours : ${fmtF(totActif)}`
+                    })}</div>`;
                     return true;
                 }
-                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${list.map(ec => {
+                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(ec => {
                     const mt = parseMontantNum(ec.credit || ec.debit);
-                    return `<div class="bg-white rounded-2xl border border-[#e5e7eb] p-4 flex items-center justify-between gap-3">
-                        <div class="min-w-0">
-                            <div class="text-[11px] font-bold text-[#5f5b5d]">${esc(ec.date || '')}</div>
-                            <div class="text-sm font-black text-[#110f10] truncate mt-0.5">${esc(ec.tiers && ec.tiers !== '—' ? ec.tiers : (ec.libelle || 'Tiers'))}</div>
-                            <div class="text-xs text-[#5f5b5d] truncate">${esc(ec.libelle || '')}</div>
-                        </div>
-                        <div class="text-right shrink-0">
-                            <div class="text-sm font-black text-[#c2410c] tabular-nums">${fmtF(mt)}</div>
-                            <span class="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#fff7ed] text-[#9a3412] text-[10px] font-bold">En cours</span>
-                        </div>
-                    </div>`;
+                    const nomTiers = ec.tiers && ec.tiers !== '—' ? ec.tiers : (ec.libelle || 'Tiers');
+                    return _mkPmeCarnetCard({
+                        icoHtml: esc((nomTiers[0] || 'A').toUpperCase()),
+                        title: nomTiers,
+                        subtitle: ec.libelle || (sub === 'clients' ? 'Acompte client' : 'Avance fournisseur'),
+                        badgeText: 'En cours',
+                        kpis: [
+                            { label: 'Montant', val: fmtF(mt), ico: 'fa-regular fa-credit-card', icoBg: 'bg-[#fff3e6] text-[#9a4a0c]' },
+                            { label: 'Imputé', val: '0 F', ico: 'fa-solid fa-arrow-down', icoBg: 'bg-[#dcfce7] text-[#16a34a]', valCls: 'text-[#16a34a]' },
+                            { label: 'Reste', val: fmtF(mt), ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: 'text-[#dc2626]' }
+                        ],
+                        pct: 40,
+                        footerLeft: ec.date || '',
+                        ecouterText: `${nomTiers}, ${fmtF(mt)}`
+                    });
                 }).join('')}</div>`;
                 return true;
             }
@@ -5196,35 +5264,36 @@
                 if (subBar) {
                     subBar.classList.remove('hidden');
                     subBar.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs">
-                        <span class="px-3 py-1 rounded-full bg-[#110f10] text-white font-bold">Brut : ${fmtF(brutTot)}</span>
-                        <span class="px-3 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#5f5b5d] font-bold">Dotation / Usure : ${fmtF(dotTot)}</span>
-                        <span class="px-3 py-1 rounded-full bg-[#fff7ed] border border-[#fed7aa] text-[#9a3412] font-black">Valeur nette : ${fmtF(vncTot)}</span>
+                        <span class="px-3 py-1 rounded-full bg-[#0f0f10] text-white font-bold">Brut : ${fmtF(brutTot)}</span>
+                        <span class="px-3 py-1 rounded-full bg-[#f7efe6] border border-[#e7d6c3] text-[#3a2310] font-bold">Dotation : ${fmtF(dotTot)}</span>
+                        <span class="px-3 py-1 rounded-full bg-[#dcfce7] text-[#166534] font-black">Valeur nette : ${fmtF(vncTot)}</span>
                     </div>`;
                 }
                 if (!immoList.length) {
                     cardsWrap.innerHTML = `<div class="bg-white rounded-2xl border border-[#e5e7eb] p-6 text-center text-xs text-[#5f5b5d]">Aucune immobilisation enregistrée pour le moment.</div>`;
                     return true;
                 }
-                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${immoList.map(it => {
+                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${immoList.map(it => {
                     const nom = it.libelle || it.designation || 'Équipement';
                     const brut = Number(it.valeur_origine || it.montant || 0);
                     const amort = Number(it.amortissement_cumule || it.dotation_annuelle || 0);
                     const vnc = Number(it.vnc !== undefined ? it.vnc : Math.max(0, brut - amort));
                     const dur = Number(it.duree_ans || 0) > 0 ? `${it.duree_ans} ans` : 'Non amort.';
-                    return `<div class="bg-white rounded-2xl border border-[#e5e7eb] p-4 space-y-2">
-                        <div class="flex items-start justify-between gap-2">
-                            <div>
-                                <div class="text-sm font-black text-[#110f10]">${esc(nom)}</div>
-                                <div class="text-[11px] text-[#5f5b5d]">Acquis le ${esc(it.date_acquisition || '—')} • Durée ${esc(dur)}</div>
-                            </div>
-                            <span class="px-2.5 py-1 rounded-full bg-[#fff7ed] text-[#9a3412] text-xs font-black shrink-0">${fmtF(vnc)}</span>
-                        </div>
-                        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-[#f1f5f9] text-[11px]">
-                            <div><div class="text-[#5f5b5d]">Achat</div><div class="font-bold text-[#110f10]">${fmtF(brut)}</div></div>
-                            <div><div class="text-[#5f5b5d]">Usure</div><div class="font-bold text-[#9a3412]">${fmtF(amort)}</div></div>
-                            <div><div class="text-[#5f5b5d]">Valeur nette</div><div class="font-bold text-[#16a34a]">${fmtF(vnc)}</div></div>
-                        </div>
-                    </div>`;
+                    const pctUsure = brut > 0 ? Math.round((amort / brut) * 100) : 0;
+                    return _mkPmeCarnetCard({
+                        icoHtml: '<i class="fa-solid fa-cubes"></i>',
+                        title: nom,
+                        subtitle: `Équipement • Durée ${dur}`,
+                        badgeText: `${pctUsure}% amorti`,
+                        kpis: [
+                            { label: 'Achat', val: fmtF(brut), ico: 'fa-solid fa-tag', icoBg: 'bg-[#fff3e6] text-[#9a4a0c]' },
+                            { label: 'Nette', val: fmtF(vnc), ico: 'fa-solid fa-shield-halved', icoBg: 'bg-[#dcfce7] text-[#16a34a]', valCls: 'text-[#16a34a]' },
+                            { label: 'Usure', val: fmtF(amort), ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: 'text-[#dc2626]' }
+                        ],
+                        pct: pctUsure,
+                        footerLeft: `Acquis le ${it.date_acquisition || '—'}`,
+                        ecouterText: `${nom}, valeur d'achat ${fmtF(brut)}, valeur nette ${fmtF(vnc)}`
+                    });
                 }).join('')}</div>`;
                 return true;
             }
@@ -5233,35 +5302,47 @@
             if (tab === 'treso') {
                 const t = pme.tresorerie_detail_smt || {};
                 const channels = [
-                    { label: 'Caisse Espèces', val: Number(t.caisse_571 || 0), ico: 'fa-coins' },
-                    { label: 'Wave Business', val: Number(t.wave_5212 || 0), ico: 'fa-wallet' },
-                    { label: 'Orange Business', val: Number(t.orange_5213 || 0), ico: 'fa-mobile-screen-button' },
-                    { label: 'Banque', val: Number(t.banque_5211 || 0), ico: 'fa-building-columns' }
+                    { label: 'Caisse Espèces', sub: 'Disponible en caisse', val: Number(t.caisse_571 || 0), ico: 'fa-solid fa-coins' },
+                    { label: 'Wave Business', sub: 'Portefeuille Wave', val: Number(t.wave_5212 || 0), ico: 'fa-solid fa-wallet' },
+                    { label: 'Orange Business', sub: 'Portefeuille OM', val: Number(t.orange_5213 || 0), ico: 'fa-solid fa-mobile-screen-button' },
+                    { label: 'Banque', sub: 'Compte bancaire', val: Number(t.banque_5211 || 0), ico: 'fa-solid fa-building-columns' }
                 ];
                 if (Array.isArray(t.custom_channels)) {
-                    t.custom_channels.forEach(ch => { if (ch && ch.label) channels.push({ label: ch.label, val: Number(ch.solde || 0), ico: 'fa-money-bill-transfer' }); });
+                    t.custom_channels.forEach(ch => { if (ch && ch.label) channels.push({ label: ch.label, sub: 'Canal personnalisé', val: Number(ch.solde || 0), ico: 'fa-solid fa-money-bill-transfer' }); });
                 }
                 const totTreso = channels.reduce((s, c) => s + c.val, 0);
                 if (subBar) {
                     subBar.classList.remove('hidden');
-                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">Soldes en temps réel</div><div class="px-3 py-1 rounded-full bg-[#110f10] text-white text-xs font-black">Total Trésorerie : ${fmtF(totTreso)}</div>`;
+                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">Soldes en temps réel</div><div class="px-3 py-1 rounded-full bg-[#0f0f10] text-white text-xs font-black">Total Trésorerie : ${fmtF(totTreso)}</div>`;
                 }
-                const mvts = rawEcritures.filter(ec => matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.source || ''} ${ec.date || ''}`)).slice(0, 30);
+                const mvts = rawEcritures.filter(ec => matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.source || ''} ${ec.date || ''}`)).slice(0, 18);
                 cardsWrap.innerHTML = `
-                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">${channels.map(c => `
-                        <div class="bg-white rounded-2xl border border-[#e5e7eb] p-3.5">
-                            <div class="flex items-center justify-between text-[11px] font-bold text-[#5f5b5d]"><span>${esc(c.label)}</span><i class="fa-solid ${c.ico} text-[#c2410c]"></i></div>
-                            <div class="text-base font-black mt-1 tabular-nums ${c.val < 0 ? 'text-rose-600' : 'text-[#110f10]'}">${fmtF(c.val)}</div>
-                        </div>`).join('')}
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">${channels.map(c => {
+                        const pctShare = totTreso > 0 ? Math.max(0, Math.min(100, Math.round((c.val / totTreso) * 100))) : 0;
+                        return _mkPmeCarnetCard({
+                            icoHtml: `<i class="${c.ico}"></i>`,
+                            title: c.label,
+                            subtitle: c.sub,
+                            badgeText: `${pctShare}%`,
+                            kpis: [
+                                { label: 'Solde', val: fmtF(c.val), ico: c.ico, icoBg: 'bg-[#fff3e6] text-[#9a4a0c]', valCls: c.val < 0 ? 'text-[#dc2626]' : 'text-[#16a34a]' },
+                                { label: 'Part', val: `${pctShare}%`, ico: 'fa-solid fa-chart-pie', icoBg: 'bg-[#dcfce7] text-[#16a34a]' },
+                                { label: 'État', val: c.val >= 0 ? 'Positif' : 'Négatif', ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]' }
+                            ],
+                            pct: pctShare,
+                            footerLeft: 'Solde actualisé',
+                            ecouterText: `${c.label} : ${fmtF(c.val)}`
+                        });
+                    }).join('')}
                     </div>
-                    <div class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden divide-y divide-[#f1f5f9]">
+                    <div class="bg-white rounded-[20px] border border-[#e5e7eb] overflow-hidden divide-y divide-[#f1f5f9] shadow-[0_6px_20px_rgba(61,30,4,0.05)]">
                         ${mvts.length ? mvts.map(ec => {
                             const cred = parseMontantNum(ec.credit);
                             const deb = parseMontantNum(ec.debit);
                             const isIn = cred >= deb && cred > 0;
                             const mt = isIn ? cred : deb;
                             const pay = _detecterMoyenPaiementPme(ec);
-                            return `<div class="p-3 flex items-center justify-between gap-3">
+                            return `<div class="p-3.5 flex items-center justify-between gap-3">
                                 <div class="min-w-0">
                                     <div class="flex items-center gap-1.5 text-[11px] text-[#5f5b5d]"><span>${esc(ec.date || '')}</span><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${pay.cls}">${esc(pay.label)}</span></div>
                                     <div class="text-xs font-bold text-[#110f10] truncate mt-0.5">${esc(ec.libelle || '')}</div>
