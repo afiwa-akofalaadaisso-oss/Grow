@@ -231,9 +231,15 @@
                             <div id="journalTitreJour" class="text-[11px] text-[#64748b] font-medium">Opérations du --/--/2026</div>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
-                            <select id="selJournalEntreprise" onchange="chargerJournalJour()" class="px-3 py-1.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] font-bold text-[#0f172a] text-xs min-w-[220px]">
-                                <option value="">Toutes les entreprises</option>
-                            </select>
+                            <div class="relative">
+                                <input type="hidden" id="selJournalEntreprise" value="">
+                                <button type="button" id="btnJournalEntPicker" onclick="toggleJournalEntPopover()" class="px-3.5 py-1.5 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] text-[#0f172a] font-bold text-xs inline-flex items-center gap-2 cursor-pointer transition">
+                                    <i class="fa-solid fa-building text-[#c2410c] text-[11px]"></i>
+                                    <span id="lblJournalEnt">Toutes les entreprises (0 op.)</span>
+                                    <i class="fa-solid fa-chevron-down text-[10px] text-[#64748b]"></i>
+                                </button>
+                                <div id="journalEntPopover" class="hidden absolute right-0 top-full mt-2 z-50 w-72 bg-white rounded-2xl border border-[#e2e8f0] shadow-xl p-2 space-y-1 max-h-72 overflow-y-auto"></div>
+                            </div>
                             <span id="journalPlageLbl" class="px-3 py-1.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] font-semibold text-[#64748b]">-- → --</span>
                         </div>
                     </div>
@@ -900,7 +906,50 @@
             if (pop && !pop.classList.contains('hidden') && !pop.contains(ev.target) && (!btn || !btn.contains(ev.target))) {
                 pop.classList.add('hidden');
             }
+            const entPop = document.getElementById('journalEntPopover');
+            const entBtn = document.getElementById('btnJournalEntPicker');
+            if (entPop && !entPop.classList.contains('hidden') && !entPop.contains(ev.target) && (!entBtn || !entBtn.contains(ev.target))) {
+                entPop.classList.add('hidden');
+            }
         });
+
+        let _journalEntList = [];
+        let _journalEntTotal = 0;
+        function toggleJournalEntPopover() {
+            const pop = document.getElementById('journalEntPopover');
+            if (!pop) return;
+            pop.classList.toggle('hidden');
+            if (!pop.classList.contains('hidden')) renderJournalEntPopover();
+        }
+        function pickJournalEntreprise(ph) {
+            const hid = document.getElementById('selJournalEntreprise');
+            if (hid) hid.value = ph || '';
+            document.getElementById('journalEntPopover')?.classList.add('hidden');
+            chargerJournalJour();
+        }
+        function renderJournalEntPopover() {
+            const pop = document.getElementById('journalEntPopover');
+            const cur = document.getElementById('selJournalEntreprise')?.value || '';
+            const lbl = document.getElementById('lblJournalEnt');
+            const allTxt = `Toutes les entreprises (${_journalEntTotal} op.)`;
+            let activeTxt = allTxt;
+            const items = [{ phone: '', label: 'Toutes les entreprises', nb_ops: _journalEntTotal }, ..._journalEntList.map(e => ({ phone: e.phone, label: e.nom_entreprise, nb_ops: e.nb_ops }))];
+            if (cur) {
+                const found = items.find(i => i.phone === cur);
+                if (found) activeTxt = `${found.label} (${found.nb_ops} op.)`;
+            }
+            if (lbl) lbl.textContent = activeTxt;
+            if (!pop) return;
+            pop.innerHTML = items.map(it => {
+                const act = it.phone === cur;
+                const cls = act ? 'bg-[#fff7ed] text-[#c2410c] font-bold' : 'hover:bg-[#f8fafc] text-[#0f172a] font-semibold';
+                const badgeCls = act ? 'bg-[#c2410c] text-white' : 'bg-[#f1f5f9] text-[#64748b]';
+                return `<button type="button" onclick="pickJournalEntreprise('${escHtml(it.phone)}')" class="w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition ${cls}">
+                    <span class="truncate">${escHtml(it.label)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${badgeCls}">${it.nb_ops} op.</span>
+                </button>`;
+            }).join('');
+        }
 
         let _journalCourantRaw = [];
         let _journalCat = 'ALL';
@@ -963,14 +1012,9 @@
             const r = await fetch(url, { credentials: 'include' });
             if (!r.ok) return;
             const d = await r.json();
-            const selE = document.getElementById('selJournalEntreprise');
-            if (selE) {
-                const curPh = selE.value;
-                const ents = d.entreprises_journal || [];
-                selE.innerHTML = `<option value="">Toutes les entreprises (${d.total_toutes_entreprises || 0} op.)</option>` +
-                    ents.map(e => `<option value="${escHtml(e.phone)}">${escHtml(e.nom_entreprise)} (${e.nb_ops} op.)</option>`).join('');
-                selE.value = curPh;
-            }
+            _journalEntList = d.entreprises_journal || [];
+            _journalEntTotal = d.total_toutes_entreprises || 0;
+            renderJournalEntPopover();
             document.getElementById('journalTitreJour').textContent = `Opérations du ${d.date_jour} (${d.nb_entreprises} entreprises)`;
             document.getElementById('journalPlageLbl').textContent = `${d.debut_session} → ${d.fin_session}`;
             const k = d.indicateurs_jour || {};
