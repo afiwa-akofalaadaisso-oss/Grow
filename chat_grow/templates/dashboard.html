@@ -2008,12 +2008,12 @@
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center justify-between gap-2">
                             <h1 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight leading-tight">
-                                Journal <span class="text-[#9a3412]">Général</span>
+                                Suivi des <span class="text-[#9a3412]">Opérations</span>
                             </h1>
 
                         </div>
                         <p class="text-[11px] sm:text-[11.5px] font-medium text-[#5f5b5d] truncate mt-0.5">
-                            Suivi simple de vos entrées et sorties &bull; Journal de caisse
+                            Ventes, charges, avances &amp; acomptes, immobilisations et trésorerie
                         </p>
                     </div>
 
@@ -2285,47 +2285,23 @@
                     </div>
                 </div>
 
-                <!-- Rangée 2 : Filtres Rapides (scroll mobile + wrap lisible desktop sans coupure) -->
+                <!-- Rangée 2 : 5 Onglets Métier PME (sans jargon comptable ni codes SYSCOHADA) -->
                 <div class="flex items-center md:flex-wrap gap-1.5 overflow-x-auto md:overflow-visible pb-1 md:pb-0 scrollbar-none w-full"
                     id="filterPillsContainer" style="-webkit-overflow-scrolling: touch;">
-                    <button type="button" class="filter-pill active" onclick="filtrerParCompte('', this)">Tous</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('701', this)">Ventes
-                        (701)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('601', this)">Achats
-                        (601)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('wave', this)">Wave Business</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('orange', this)">OM Business</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('571', this)">Espèces /
-                        Caisse
-                        (571)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('521', this)">Banque
-                        (521)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('624', this)">Transport
-                        &
-                        Courses (624)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('605', this)">Énergie &
-                        Factures
-                        (605)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('622', this)">Loyer &
-                        Charges
-                        (622)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('661', this)">Salaires &
-                        Paie
-                        (661)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('632', this)">Commissions
-                        (632)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('411', this)">Crédits
-                        Clients
-                        (411)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('401', this)">Fournisseurs &
-                        Dettes (401)</button>
-                    <button type="button" class="filter-pill" onclick="filtrerParCompte('241', this)">Matériel &
-                        Immo
-                        (241)</button>
+                    <button type="button" class="filter-pill active" data-op-tab="ventes" onclick="setPmeOpTab('ventes', this)"><i class="fa-solid fa-cash-register mr-1.5 text-[10px]"></i>Ventes &amp; Encaissements</button>
+                    <button type="button" class="filter-pill" data-op-tab="charges" onclick="setPmeOpTab('charges', this)"><i class="fa-solid fa-receipt mr-1.5 text-[10px]"></i>Charges d'exploitation</button>
+                    <button type="button" class="filter-pill" data-op-tab="avances" onclick="setPmeOpTab('avances', this)"><i class="fa-solid fa-handshake mr-1.5 text-[10px]"></i>Avances &amp; Acomptes</button>
+                    <button type="button" class="filter-pill" data-op-tab="immo" onclick="setPmeOpTab('immo', this)"><i class="fa-solid fa-cubes mr-1.5 text-[10px]"></i>Immobilisations</button>
+                    <button type="button" class="filter-pill" data-op-tab="treso" onclick="setPmeOpTab('treso', this)"><i class="fa-solid fa-wallet mr-1.5 text-[10px]"></i>Trésorerie</button>
                 </div>
+
+                <!-- Sous-barre dédiée (Résumé / Carnet Avances / Détails) -->
+                <div id="pmeOpSubBar" class="hidden flex flex-wrap items-center justify-between gap-2 pt-1"></div>
 
             </div>
 
+
+            <div id="pmeOpCardsWrap" class="hidden space-y-3 mb-6"></div>
 
             <!-- ========================================================================= -->
             <!-- VUE TABLEAU DES ÉCRITURES (IDENTIQUE AU PORTAIL COMPTABLE)                -->
@@ -2469,9 +2445,9 @@
                 <span class="mob-tab-dot"></span>
             </button>
             <button type="button" id="pmeMobTabJournal" onclick="switchPmeTopView('journal')" class="growth-pill-tab"
-                data-ico="fa-solid fa-book-journal-whills">
-                <i class="fa-solid fa-book-journal-whills mob-tab-ico"></i>
-                <span class="mob-tab-lbl font-bold truncate max-w-full">Journal</span>
+                data-ico="fa-solid fa-layer-group">
+                <i class="fa-solid fa-layer-group mob-tab-ico"></i>
+                <span class="mob-tab-lbl font-bold truncate max-w-full">Opérations</span>
                 <span class="mob-tab-dot"></span>
             </button>
             <button type="button" id="pmeMobTabEtats" onclick="switchPmeTopView('etats')" class="growth-pill-tab"
@@ -5005,6 +4981,300 @@
             rendreJournal();
         }
 
+        window._pmeOpTab = 'ventes';
+        window._pmeAvanceSubTab = 'clients';
+
+        function setPmeOpTab(tab, btnEl) {
+            window._pmeOpTab = tab || 'ventes';
+            document.querySelectorAll('#filterPillsContainer .filter-pill').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.opTab === window._pmeOpTab);
+            });
+            if (btnEl) btnEl.classList.add('active');
+            ecrituresCurrentPage = 1;
+            rendreJournal();
+        }
+
+        function setPmeAvanceSubTab(sub) {
+            window._pmeAvanceSubTab = sub === 'fournisseurs' ? 'fournisseurs' : 'clients';
+            rendreJournal();
+        }
+
+        function _detecterMoyenPaiementPme(ec) {
+            const raw = `${ec.source || ''} ${ec.libelle || ''} ${ec.compte || ''}`.toLowerCase();
+            if (raw.includes('wave')) return { label: 'Wave', cls: 'bg-sky-50 text-sky-700 border-sky-200' };
+            if (raw.includes('orange') || raw.includes(' om ')) return { label: 'Orange Money', cls: 'bg-orange-50 text-orange-700 border-orange-200' };
+            if (raw.includes('banque') || raw.includes('5211')) return { label: 'Banque', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' };
+            if (raw.includes('411') || raw.includes('credit') || raw.includes('crédit')) return { label: 'À crédit', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+            return { label: 'Espèces', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+        }
+
+        function _detecterCategorieChargePme(ec) {
+            const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+            const lib = (ec.libelle || '').toLowerCase();
+            if (cpt.startsWith('622') || lib.includes('loyer')) return 'Loyer & Locaux';
+            if (cpt.startsWith('605') || lib.includes('eau') || lib.includes('elec') || lib.includes('senelec') || lib.includes('woyofal')) return 'Énergie & Factures';
+            if (cpt.startsWith('624') || lib.includes('transport') || lib.includes('livraison') || lib.includes('carburant')) return 'Transport & Courses';
+            if (cpt.startsWith('661') || cpt.startsWith('664') || lib.includes('salaire') || lib.includes('paie')) return 'Salaires & Paie';
+            if (cpt.startsWith('631') || cpt.startsWith('632') || lib.includes('frais') || lib.includes('commission')) return 'Frais & Services';
+            if (cpt.startsWith('601') || cpt.startsWith('602') || lib.includes('achat') || lib.includes('stock')) return 'Achats & Marchandises';
+            return 'Charges courantes';
+        }
+
+        function _renderPmeOperationsMetier() {
+            const pme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey) ? PME_DATABASE[currentPmeKey] : null;
+            const tab = window._pmeOpTab || 'ventes';
+            const subBar = document.getElementById('pmeOpSubBar');
+            const cardsWrap = document.getElementById('pmeOpCardsWrap');
+            const tblWrap = document.getElementById('containerVueTableau');
+            const mobWrap = document.getElementById('containerVueCartes');
+            const emptyEl = document.getElementById('emptyResultsState');
+            const pagEl = document.getElementById('paginationControls');
+            const esc = (typeof _pmeEsc === 'function') ? _pmeEsc : (s => String(s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+            const fmtF = (typeof fmtMontantPtGlobal === 'function') ? (v => `${fmtMontantPtGlobal(v)} F`) : (v => `${Number(v || 0).toLocaleString('fr-FR')} F`);
+
+            if (!pme) {
+                if (cardsWrap) { cardsWrap.classList.remove('hidden'); cardsWrap.innerHTML = '<div class="bg-white rounded-2xl border border-[#e5e7eb] p-6 text-center text-xs text-[#5f5b5d]">Chargez une entreprise pour afficher ses opérations.</div>'; }
+                if (tblWrap) tblWrap.style.display = 'none';
+                if (mobWrap) mobWrap.style.display = 'none';
+                if (pagEl) pagEl.classList.add('hidden');
+                return true;
+            }
+
+            const q = (currentSearchQuery || '').trim().toLowerCase();
+            const matchSearch = (txt) => !q || (typeof _growthMatchSearch === 'function' ? _growthMatchSearch(txt, q) : txt.toLowerCase().includes(q));
+            const matchDate = (dateStr) => {
+                if (!filterDateDebut && !filterDateFin) return true;
+                const d = (typeof parseDateEcriture === 'function') ? parseDateEcriture(dateStr) : null;
+                if (!d) return true;
+                const t = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+                if (filterDateDebut && t < new Date(filterDateDebut.getFullYear(), filterDateDebut.getMonth(), filterDateDebut.getDate()).getTime()) return false;
+                if (filterDateFin && t > new Date(filterDateFin.getFullYear(), filterDateFin.getMonth(), filterDateFin.getDate()).getTime()) return false;
+                return true;
+            };
+
+            const rawEcritures = Array.isArray(pme.ecritures) ? pme.ecritures : [];
+            if (tblWrap) tblWrap.style.display = 'none';
+            if (mobWrap) mobWrap.style.display = 'none';
+            if (pagEl) pagEl.classList.add('hidden');
+            if (emptyEl) emptyEl.classList.add('hidden');
+            if (cardsWrap) cardsWrap.classList.remove('hidden');
+
+            // 1. VENTES & ENCAISSEMENTS
+            if (tab === 'ventes') {
+                const list = rawEcritures.filter(ec => {
+                    const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                    const cred = parseMontantNum(ec.credit);
+                    const lib = (ec.libelle || '').toLowerCase();
+                    const isVente = cpt.startsWith('70') || (cred > 0 && !cpt.startsWith('419') && !cpt.startsWith('6') && !lib.includes('avance'));
+                    return isVente && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.credit || ''} ${ec.date || ''} ${ec.source || ''}`);
+                });
+                const totVentes = list.reduce((s, x) => s + parseMontantNum(x.credit || x.debit), 0);
+                if (subBar) {
+                    subBar.classList.remove('hidden');
+                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">${list.length} vente(s) / encaissement(s)</div><div class="px-3 py-1 rounded-full bg-[#fff7ed] border border-[#fed7aa] text-[#9a3412] text-xs font-black">Total : ${fmtF(totVentes)}</div>`;
+                }
+                if (!list.length) {
+                    cardsWrap.innerHTML = '';
+                    if (emptyEl) emptyEl.classList.remove('hidden');
+                    return true;
+                }
+                cardsWrap.innerHTML = `<div class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden divide-y divide-[#f1f5f9]">${list.map(ec => {
+                    const mt = parseMontantNum(ec.credit || ec.debit);
+                    const pay = _detecterMoyenPaiementPme(ec);
+                    const tiers = ec.tiers && ec.tiers !== '—' ? ec.tiers : 'Client comptoir';
+                    return `<div class="p-3.5 flex items-center justify-between gap-3 hover:bg-[#f8fafc] transition">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5f5b5d] font-semibold">
+                                <span>${esc(ec.date || '')}${ec.heure ? ` · ${esc(ec.heure)}` : ''}</span>
+                                <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${pay.cls}">${esc(pay.label)}</span>
+                            </div>
+                            <div class="text-xs sm:text-sm font-bold text-[#110f10] truncate mt-0.5">${esc(ec.libelle || 'Vente')}</div>
+                            <div class="text-[11px] text-[#5f5b5d] truncate">${esc(tiers)}</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="text-sm sm:text-base font-black text-[#16a34a] tabular-nums">+ ${fmtF(mt)}</div>
+                        </div>
+                    </div>`;
+                }).join('')}</div>`;
+                return true;
+            }
+
+            // 2. CHARGES D'EXPLOITATION
+            if (tab === 'charges') {
+                const list = rawEcritures.filter(ec => {
+                    const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                    const deb = parseMontantNum(ec.debit);
+                    const isCharge = cpt.startsWith('6') || (deb > 0 && !cpt.startsWith('2') && !cpt.startsWith('409') && !cpt.startsWith('5'));
+                    return isCharge && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''} ${ec.date || ''} ${_detecterCategorieChargePme(ec)}`);
+                });
+                const totCharges = list.reduce((s, x) => s + parseMontantNum(x.debit || x.credit), 0);
+                if (subBar) {
+                    subBar.classList.remove('hidden');
+                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">${list.length} dépense(s) / charge(s)</div><div class="px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-700 text-xs font-black">Total : ${fmtF(totCharges)}</div>`;
+                }
+                if (!list.length) {
+                    cardsWrap.innerHTML = '';
+                    if (emptyEl) emptyEl.classList.remove('hidden');
+                    return true;
+                }
+                cardsWrap.innerHTML = `<div class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden divide-y divide-[#f1f5f9]">${list.map(ec => {
+                    const mt = parseMontantNum(ec.debit || ec.credit);
+                    const cat = _detecterCategorieChargePme(ec);
+                    const pay = _detecterMoyenPaiementPme(ec);
+                    return `<div class="p-3.5 flex items-center justify-between gap-3 hover:bg-[#f8fafc] transition">
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-[#5f5b5d] font-semibold">
+                                <span>${esc(ec.date || '')}${ec.heure ? ` · ${esc(ec.heure)}` : ''}</span>
+                                <span class="px-2 py-0.5 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#110f10] text-[10px] font-bold">${esc(cat)}</span>
+                                <span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${pay.cls}">${esc(pay.label)}</span>
+                            </div>
+                            <div class="text-xs sm:text-sm font-bold text-[#110f10] truncate mt-0.5">${esc(ec.libelle || 'Dépense')}</div>
+                            ${ec.tiers && ec.tiers !== '—' ? `<div class="text-[11px] text-[#5f5b5d] truncate">${esc(ec.tiers)}</div>` : ''}
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="text-sm sm:text-base font-black text-[#9a3412] tabular-nums">- ${fmtF(mt)}</div>
+                        </div>
+                    </div>`;
+                }).join('')}</div>`;
+                return true;
+            }
+
+            // 3. AVANCES & ACOMPTES (FORMAT CARNET)
+            if (tab === 'avances') {
+                const tiers = pme.etats_tiers_smt || {};
+                const avClientsTot = Number((tiers.passif_circulant || {}).avances_clients_4191 || 0);
+                const avFournTot = Number((tiers.actif_circulant || {}).avances_fournisseurs_4091 || 0);
+                const sub = window._pmeAvanceSubTab || 'clients';
+                const list = rawEcritures.filter(ec => {
+                    const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                    const lib = (ec.libelle || '').toLowerCase();
+                    const isAvCli = cpt.startsWith('419') || (lib.includes('acompte') && lib.includes('client'));
+                    const isAvFourn = cpt.startsWith('409') || (lib.includes('avance') && lib.includes('fourn'));
+                    const matchType = sub === 'clients' ? isAvCli : isAvFourn;
+                    return matchType && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''} ${ec.credit || ''}`);
+                });
+                if (subBar) {
+                    subBar.classList.remove('hidden');
+                    subBar.innerHTML = `<div class="flex items-center gap-1.5">
+                        <button type="button" onclick="setPmeAvanceSubTab('clients')" class="px-3 py-1.5 rounded-full text-xs font-extrabold cursor-pointer transition ${sub === 'clients' ? 'bg-[#110f10] text-white' : 'bg-[#f5f6f8] text-[#5f5b5d] border border-[#e5e7eb]'}">Acomptes clients (${fmtF(avClientsTot)})</button>
+                        <button type="button" onclick="setPmeAvanceSubTab('fournisseurs')" class="px-3 py-1.5 rounded-full text-xs font-extrabold cursor-pointer transition ${sub === 'fournisseurs' ? 'bg-[#110f10] text-white' : 'bg-[#f5f6f8] text-[#5f5b5d] border border-[#e5e7eb]'}">Avances fournisseurs (${fmtF(avFournTot)})</button>
+                    </div>`;
+                }
+                if (!list.length) {
+                    const totActif = sub === 'clients' ? avClientsTot : avFournTot;
+                    cardsWrap.innerHTML = `<div class="bg-white rounded-2xl border border-[#e5e7eb] p-6 text-center space-y-1">
+                        <div class="text-sm font-black text-[#110f10]">${sub === 'clients' ? 'Acomptes clients en cours' : 'Avances fournisseurs en cours'} : ${fmtF(totActif)}</div>
+                        <p class="text-xs text-[#5f5b5d]">Aucune ligne détaillée sur cette période.</p>
+                    </div>`;
+                    return true;
+                }
+                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${list.map(ec => {
+                    const mt = parseMontantNum(ec.credit || ec.debit);
+                    return `<div class="bg-white rounded-2xl border border-[#e5e7eb] p-4 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="text-[11px] font-bold text-[#5f5b5d]">${esc(ec.date || '')}</div>
+                            <div class="text-sm font-black text-[#110f10] truncate mt-0.5">${esc(ec.tiers && ec.tiers !== '—' ? ec.tiers : (ec.libelle || 'Tiers'))}</div>
+                            <div class="text-xs text-[#5f5b5d] truncate">${esc(ec.libelle || '')}</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="text-sm font-black text-[#c2410c] tabular-nums">${fmtF(mt)}</div>
+                            <span class="inline-block mt-1 px-2 py-0.5 rounded-full bg-[#fff7ed] text-[#9a3412] text-[10px] font-bold">En cours</span>
+                        </div>
+                    </div>`;
+                }).join('')}</div>`;
+                return true;
+            }
+
+            // 4. IMMOBILISATIONS (MATÉRIEL & DOTATIONS)
+            if (tab === 'immo') {
+                const immoList = (Array.isArray(pme.tableau_amortissement) ? pme.tableau_amortissement : []).filter(it =>
+                    matchSearch(`${it.libelle || it.designation || ''} ${it.categorie || ''} ${it.date_acquisition || ''}`)
+                );
+                const brutTot = Number(pme.immobilisations_brut_total || 0);
+                const vncTot = Number(pme.immobilisations_vnc_total || 0);
+                const dotTot = Number(((pme.etats_pilier6_charges_paie || {}).cascade_resultat || {}).dotations_681 || pme.amortissement_exercice_fcfa || 0);
+                if (subBar) {
+                    subBar.classList.remove('hidden');
+                    subBar.innerHTML = `<div class="flex flex-wrap items-center gap-2 text-xs">
+                        <span class="px-3 py-1 rounded-full bg-[#110f10] text-white font-bold">Brut : ${fmtF(brutTot)}</span>
+                        <span class="px-3 py-1 rounded-full bg-[#f5f6f8] border border-[#e5e7eb] text-[#5f5b5d] font-bold">Dotation / Usure : ${fmtF(dotTot)}</span>
+                        <span class="px-3 py-1 rounded-full bg-[#fff7ed] border border-[#fed7aa] text-[#9a3412] font-black">Valeur nette : ${fmtF(vncTot)}</span>
+                    </div>`;
+                }
+                if (!immoList.length) {
+                    cardsWrap.innerHTML = `<div class="bg-white rounded-2xl border border-[#e5e7eb] p-6 text-center text-xs text-[#5f5b5d]">Aucune immobilisation enregistrée pour le moment.</div>`;
+                    return true;
+                }
+                cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${immoList.map(it => {
+                    const nom = it.libelle || it.designation || 'Équipement';
+                    const brut = Number(it.valeur_origine || it.montant || 0);
+                    const amort = Number(it.amortissement_cumule || it.dotation_annuelle || 0);
+                    const vnc = Number(it.vnc !== undefined ? it.vnc : Math.max(0, brut - amort));
+                    const dur = Number(it.duree_ans || 0) > 0 ? `${it.duree_ans} ans` : 'Non amort.';
+                    return `<div class="bg-white rounded-2xl border border-[#e5e7eb] p-4 space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="text-sm font-black text-[#110f10]">${esc(nom)}</div>
+                                <div class="text-[11px] text-[#5f5b5d]">Acquis le ${esc(it.date_acquisition || '—')} • Durée ${esc(dur)}</div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full bg-[#fff7ed] text-[#9a3412] text-xs font-black shrink-0">${fmtF(vnc)}</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2 pt-2 border-t border-[#f1f5f9] text-[11px]">
+                            <div><div class="text-[#5f5b5d]">Achat</div><div class="font-bold text-[#110f10]">${fmtF(brut)}</div></div>
+                            <div><div class="text-[#5f5b5d]">Usure</div><div class="font-bold text-[#9a3412]">${fmtF(amort)}</div></div>
+                            <div><div class="text-[#5f5b5d]">Valeur nette</div><div class="font-bold text-[#16a34a]">${fmtF(vnc)}</div></div>
+                        </div>
+                    </div>`;
+                }).join('')}</div>`;
+                return true;
+            }
+
+            // 5. TRÉSORERIE (CAISSE & MOBILE MONEY)
+            if (tab === 'treso') {
+                const t = pme.tresorerie_detail_smt || {};
+                const channels = [
+                    { label: 'Caisse Espèces', val: Number(t.caisse_571 || 0), ico: 'fa-coins' },
+                    { label: 'Wave Business', val: Number(t.wave_5212 || 0), ico: 'fa-wallet' },
+                    { label: 'Orange Business', val: Number(t.orange_5213 || 0), ico: 'fa-mobile-screen-button' },
+                    { label: 'Banque', val: Number(t.banque_5211 || 0), ico: 'fa-building-columns' }
+                ];
+                if (Array.isArray(t.custom_channels)) {
+                    t.custom_channels.forEach(ch => { if (ch && ch.label) channels.push({ label: ch.label, val: Number(ch.solde || 0), ico: 'fa-money-bill-transfer' }); });
+                }
+                const totTreso = channels.reduce((s, c) => s + c.val, 0);
+                if (subBar) {
+                    subBar.classList.remove('hidden');
+                    subBar.innerHTML = `<div class="text-xs font-bold text-[#5f5b5d]">Soldes en temps réel</div><div class="px-3 py-1 rounded-full bg-[#110f10] text-white text-xs font-black">Total Trésorerie : ${fmtF(totTreso)}</div>`;
+                }
+                const mvts = rawEcritures.filter(ec => matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.source || ''} ${ec.date || ''}`)).slice(0, 30);
+                cardsWrap.innerHTML = `
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5">${channels.map(c => `
+                        <div class="bg-white rounded-2xl border border-[#e5e7eb] p-3.5">
+                            <div class="flex items-center justify-between text-[11px] font-bold text-[#5f5b5d]"><span>${esc(c.label)}</span><i class="fa-solid ${c.ico} text-[#c2410c]"></i></div>
+                            <div class="text-base font-black mt-1 tabular-nums ${c.val < 0 ? 'text-rose-600' : 'text-[#110f10]'}">${fmtF(c.val)}</div>
+                        </div>`).join('')}
+                    </div>
+                    <div class="bg-white rounded-2xl border border-[#e5e7eb] overflow-hidden divide-y divide-[#f1f5f9]">
+                        ${mvts.length ? mvts.map(ec => {
+                            const cred = parseMontantNum(ec.credit);
+                            const deb = parseMontantNum(ec.debit);
+                            const isIn = cred >= deb && cred > 0;
+                            const mt = isIn ? cred : deb;
+                            const pay = _detecterMoyenPaiementPme(ec);
+                            return `<div class="p-3 flex items-center justify-between gap-3">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 text-[11px] text-[#5f5b5d]"><span>${esc(ec.date || '')}</span><span class="px-2 py-0.5 rounded-full border text-[10px] font-bold ${pay.cls}">${esc(pay.label)}</span></div>
+                                    <div class="text-xs font-bold text-[#110f10] truncate mt-0.5">${esc(ec.libelle || '')}</div>
+                                </div>
+                                <div class="text-xs sm:text-sm font-black tabular-nums shrink-0 ${isIn ? 'text-[#16a34a]' : 'text-[#9a3412]'}">${isIn ? '+' : '-'} ${fmtF(mt)}</div>
+                            </div>`;
+                        }).join('') : '<div class="p-6 text-center text-xs text-[#5f5b5d]">Aucun mouvement sur cette période.</div>'}
+                    </div>`;
+                return true;
+            }
+            return false;
+        }
+
         // Rendu complet du journal (Tableau & Cartes)
         function rendreJournal() {
             if (window._activePmeTopView && window._activePmeTopView !== 'journal') {
@@ -5012,6 +5282,7 @@
                 return;
             }
             window._journalNeedsRender = false;
+            if (_renderPmeOperationsMetier()) return;
             const pme = PME_DATABASE[currentPmeKey] || PME_DATABASE['diop'];
             let allList = pme.ecritures || [];
 
@@ -11972,12 +12243,9 @@
                     const data = await resp.json();
                     if (fb) {
                         fb.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-800', 'bg-amber-50', 'text-amber-800', 'bg-rose-50', 'text-rose-800');
-                        if (data && data.alerts && data.alerts.length) {
-                            fb.classList.add('bg-amber-50', 'text-amber-800');
-                            fb.textContent = '⚠️ Justificatif archivé avec alerte anti-fraude : ' + data.alerts.join(' · ');
-                        } else if (data && data.url) {
+                        if (data && data.url) {
                             fb.classList.add('bg-emerald-50', 'text-emerald-800');
-                            fb.textContent = '✅ Pièce justificative vérifiée (date & montant conformes) et stockée dans le Journal.';
+                            fb.textContent = "✅ Le document est bien reçu, ça sera audité par un comptable, sera vérifié par l'équipe Grow.";
                         } else {
                             throw new Error('Erreur envoi');
                         }
@@ -12114,6 +12382,7 @@
                                 <div>
                                     <div class="text-xs font-black text-[#110f10]">${_escNotif(q.anomalie || 'Validation comptable')}</div>
                                     <div class="text-xs text-[#374151] mt-0.5">${_escNotif(q.question)}</div>
+                                    ${q.comptable_piece_url ? `<a href="${_escNotif(q.comptable_piece_url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 mt-1.5 px-2.5 py-1 rounded-lg bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] text-[11px] font-bold hover:bg-[#ffedd5]"><i class="fa-solid fa-paperclip"></i><span>Voir la pièce jointe par le comptable</span></a>` : ''}
                                 </div>
                                 ${q.reponse ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${q.reponse === 'OUI' ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}">${_escNotif(q.reponse)}</span>` : ''}
                             </div>
@@ -16262,10 +16531,9 @@
                     const upResp = await fetch('/api/depenses/justificatif', { method: 'POST', body: fd });
                     const upData = await upResp.json();
                     if (upData && upData.url) {
-                        const hasAlerts = Array.isArray(upData.alerts) && upData.alerts.length > 0;
-                        if (camBtn) camBtn.textContent = hasAlerts ? '⚠️ Alerte détectée' : '✅ Photo vérifiée';
-                        if (upBtn) upBtn.textContent = hasAlerts ? '⚠️ Vérifier' : '✅ Archivée';
-                        _gvlSetUi('Vérification…', 'Orus analyse votre pièce justificative…', false);
+                        if (camBtn) camBtn.textContent = '✅ Document reçu';
+                        if (upBtn) upBtn.textContent = '✅ Reçu';
+                        _gvlSetUi('Document reçu', 'Le document est bien reçu, ça sera audité par un comptable, sera vérifié par l’équipe Grow.', false);
                         try { if (_gvlPlayCtx && _gvlPlayCtx.state === 'suspended') _gvlPlayCtx.resume().catch(() => { }); } catch (_) { }
                         try { if (_gvlLkRoom && typeof _gvlLkRoom.startAudio === 'function') _gvlLkRoom.startAudio().catch(() => { }); } catch (_) { }
                         if (_gvlLkAudioEls && _gvlLkAudioEls.length) {
