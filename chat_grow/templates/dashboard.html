@@ -5065,9 +5065,9 @@
                             </div>
                         </div>`).join('')}
                     </div>
-                    <div class="w-full h-[5px] rounded-full bg-[#e2e8f0] overflow-hidden">
+                    ${opts.hideProgress ? '' : `<div class="w-full h-[5px] rounded-full bg-[#e2e8f0] overflow-hidden">
                         <div class="h-full rounded-full" style="width:${pct}%; background: linear-gradient(90deg, #2b1b0e 0%, #5b391b 100%);"></div>
-                    </div>
+                    </div>`}
                     ${opts.footerLeft ? `<div class="flex items-center justify-between gap-2 pt-0.5">
                         <div class="text-[11px] font-semibold text-[#5f5b5d] truncate">${esc(opts.footerLeft)}</div>
                     </div>` : ''}
@@ -5200,6 +5200,7 @@
                             { label: 'Catégorie', val: cat.split(' ')[0], ico: 'fa-solid fa-layer-group', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: 'text-[#9a3412]' }
                         ],
                         pct: 100,
+                        hideProgress: true,
                         footerLeft: `${ec.date || ''}${ec.heure ? ' · ' + ec.heure : ''}`,
                         ecouterText: `Charge ${cat} de ${fmtF(mt)} : ${ec.libelle || ''}`
                     });
