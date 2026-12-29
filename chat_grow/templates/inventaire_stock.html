@@ -2121,11 +2121,7 @@
                         <span class="text-[10px] font-semibold text-[#5f5b5d]">Marge</span>
                         <span id="rowMarge_${idx}" class="whitespace-nowrap">${margeHtml}</span>
                     </div>
-                    <div class="col-span-12 flex items-center justify-between gap-2 pt-1 order-11">
-                        <button type="button" onclick="ecouterProduitStock(${idx}, this)"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f7efe6] hover:bg-[#ebdccb] border border-[#e7d6c3] text-[#3a2310] text-[11px] font-extrabold cursor-pointer transition">
-                            <i class="fa-solid fa-volume-high text-[#432a14]"></i> <span>Écouter</span>
-                        </button>
+                    <div class="col-span-12 flex items-center justify-end gap-2 pt-1 order-11">
                         <button type="button" onclick="removeRow(${idx})" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0f0f10] hover:bg-[#262224] text-white text-[11px] font-extrabold cursor-pointer transition shadow-2xs" title="Supprimer cette ligne">
                             <i class="fa-solid fa-trash-can text-[10px]"></i> <span>Supprimer</span>
                         </button>

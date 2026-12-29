@@ -5060,13 +5060,9 @@
                     <div class="w-full h-[5px] rounded-full bg-[#e2e8f0] overflow-hidden">
                         <div class="h-full rounded-full" style="width:${pct}%; background: linear-gradient(90deg, #2b1b0e 0%, #5b391b 100%);"></div>
                     </div>
-                    <div class="flex items-center justify-between gap-2 pt-0.5">
-                        <div class="text-[11px] font-semibold text-[#5f5b5d] truncate">${esc(opts.footerLeft || '')}</div>
-                        ${safeAudio ? `<button type="button" onclick="ecouterTexteGrowth('${safeAudio}', this)"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f7efe6] hover:bg-[#ebdccb] border border-[#e7d6c3] text-[#3a2310] text-[11px] font-extrabold cursor-pointer transition shrink-0">
-                            <i class="fa-solid fa-volume-high text-[#432a14]"></i> <span>Écouter</span>
-                        </button>` : ''}
-                    </div>
+                    ${opts.footerLeft ? `<div class="flex items-center justify-between gap-2 pt-0.5">
+                        <div class="text-[11px] font-semibold text-[#5f5b5d] truncate">${esc(opts.footerLeft)}</div>
+                    </div>` : ''}
                 </div>
             </div>`;
         }
