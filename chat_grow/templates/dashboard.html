@@ -4863,6 +4863,7 @@
             rendreJournal();
             if (typeof renderPmeDossierStrip === 'function') renderPmeDossierStrip();
             if (typeof renderPmeIdentiteDashboard === 'function') renderPmeIdentiteDashboard();
+            if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
         }
 
         // Journal verrouillé en mode Tableau / Liste
@@ -4978,9 +4979,9 @@
             return hdrPh || urlPh || lsPh || '';
         }
 
-        function _refreshPmeOpDataQuiet(force) {
+        function _refreshPmeOpDataQuiet() {
             const now = Date.now();
-            if (!force && window._lastPmeOpSyncTs && (now - window._lastPmeOpSyncTs) < 1500) return;
+            if (window._lastPmeOpSyncTs && (now - window._lastPmeOpSyncTs) < 15000) return;
             window._lastPmeOpSyncTs = now;
             const ph = _getActivePmePhoneSafe();
             if (ph && typeof connecterParTelephone === 'function') {
@@ -4998,7 +4999,7 @@
             });
             ecrituresCurrentPage = 1;
             rendreJournal();
-            _refreshPmeOpDataQuiet(true);
+            _refreshPmeOpDataQuiet();
         }
 
         function setPmeAvanceSubTab(sub) {
@@ -9240,9 +9241,8 @@
                 if (mainEl) mainEl.classList.add('hidden');
                 if (etatsEl) etatsEl.classList.add('hidden');
                 if (identiteEl) identiteEl.classList.remove('hidden');
-                if (activePh && typeof connecterParTelephone === 'function') {
+                if (!window._pmeJournalLoadedOnce && typeof connecterParTelephone === 'function') {
                     window._pmeJournalLoadedOnce = true;
-                    window._lastPmeOpSyncTs = Date.now();
                     try { connecterParTelephone(activePh); } catch (e) { }
                 }
                 if (typeof renderPmeIdentiteDashboard === 'function') renderPmeIdentiteDashboard();
@@ -9258,9 +9258,8 @@
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.add('hidden');
                 if (etatsEl) etatsEl.classList.remove('hidden');
-                if (activePh && typeof connecterParTelephone === 'function') {
+                if (!window._pmeJournalLoadedOnce && typeof connecterParTelephone === 'function') {
                     window._pmeJournalLoadedOnce = true;
-                    window._lastPmeOpSyncTs = Date.now();
                     try { connecterParTelephone(activePh); } catch (e) { }
                 }
                 if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
@@ -9296,9 +9295,11 @@
                     try { rendreJournal(); } catch (e) { }
                 }
                 if (activePh && typeof connecterParTelephone === 'function') {
-                    window._pmeJournalLoadedOnce = true;
-                    window._lastPmeOpSyncTs = Date.now();
-                    try { connecterParTelephone(activePh); } catch (e) { }
+                    if (!window._pmeJournalLoadedOnce || !window._lastPmeOpSyncTs || (Date.now() - window._lastPmeOpSyncTs) > 15000) {
+                        window._pmeJournalLoadedOnce = true;
+                        window._lastPmeOpSyncTs = Date.now();
+                        try { connecterParTelephone(activePh); } catch (e) { }
+                    }
                 } else if (typeof chargerDonneesDashboard === 'function') {
                     try { chargerDonneesDashboard(); } catch (e) { }
                 }
@@ -9336,7 +9337,14 @@
             const extraStr = extraQ.length ? '&' + extraQ.join('&') : '';
             const baseRootKey = baseUrl + '|embed=1|' + (activePh || '');
             const fullKey = baseRootKey + extraStr;
-            if (activeFr && activeFr.getAttribute('data-base-url') === baseRootKey && activeFr.contentWindow) {
+            const lastLoadTs = Number(activeFr ? (activeFr.getAttribute('data-last-load-ts') || 0) : 0);
+            const shouldReloadFrame = !activeFr || activeFr.getAttribute('data-base-url') !== baseRootKey || activeFr.getAttribute('data-loaded-url') !== fullKey || (Date.now() - lastLoadTs) > 1500;
+            if (activeFr && shouldReloadFrame) {
+                activeFr.src = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '') + extraStr + '&_ts=' + Date.now();
+                activeFr.setAttribute('data-loaded-url', fullKey);
+                activeFr.setAttribute('data-base-url', baseRootKey);
+                activeFr.setAttribute('data-last-load-ts', String(Date.now()));
+            } else if (activeFr && activeFr.getAttribute('data-base-url') === baseRootKey && activeFr.contentWindow) {
                 try {
                     if (targetView === 'stock' && viewOpts && viewOpts.produit) {
                         activeFr.contentWindow.postMessage({ type: 'GROWTH_FOCUS_STOCK', produit: viewOpts.produit }, '*');
@@ -9350,12 +9358,6 @@
                         activeFr.contentWindow.scrollTo(0, 0);
                     }
                 } catch (e) { }
-            } else if (activeFr && activeFr.getAttribute('data-loaded-url') !== fullKey) {
-                activeFr.src = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '') + extraStr + '&_ts=' + Date.now();
-                activeFr.setAttribute('data-loaded-url', fullKey);
-                activeFr.setAttribute('data-base-url', baseRootKey);
-            } else if (activeFr && activeFr.contentWindow) {
-                try { activeFr.contentWindow.scrollTo(0, 0); } catch (e) { }
             }
         };
         window.toggleIdentiteDrawer = function () {
