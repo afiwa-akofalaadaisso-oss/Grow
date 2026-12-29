@@ -1451,10 +1451,14 @@
     <!-- ========================================================================= -->
     <div class="flex-1 min-w-0 flex flex-col w-full">
 
-        <!-- VUE INTÉGRÉE CARNETS / STOCK (sous la barre Espace PME toujours visible) -->
+        <!-- VUE INTÉGRÉE CARNETS / STOCK (2 iframes persistantes pour bascule instantanée) -->
         <div id="pmeEmbeddedViewWrap" class="hidden fixed w-full max-w-full pme-embed-h overflow-hidden z-10">
-            <iframe id="pmeEmbeddedFrame" src="" title="Module Espace PME" scrolling="yes"
+            <iframe id="pmeEmbeddedFrame" src="" title="Module Stock PME" scrolling="yes"
                 onload="window._syncIframeTheme && window._syncIframeTheme()"
+                style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: #ffffff;"></iframe>
+            <iframe id="pmeCarnetFrame" src="" title="Module Carnets PME" scrolling="yes"
+                onload="window._syncIframeTheme && window._syncIframeTheme()"
+                class="hidden"
                 style="width: 100%; min-width: 100%; max-width: 100%; height: 100%; border: none; display: block; background: #ffffff;"></iframe>
         </div>
 
@@ -4976,7 +4980,7 @@
 
         function _refreshPmeOpDataQuiet() {
             const now = Date.now();
-            if (window._lastPmeOpSyncTs && (now - window._lastPmeOpSyncTs) < 2000) return;
+            if (window._lastPmeOpSyncTs && (now - window._lastPmeOpSyncTs) < 15000) return;
             window._lastPmeOpSyncTs = now;
             const ph = _getActivePmePhoneSafe();
             if (ph && typeof connecterParTelephone === 'function') {
@@ -9288,8 +9292,11 @@
                     try { rendreJournal(); } catch (e) { }
                 }
                 if (activePh && typeof connecterParTelephone === 'function') {
-                    window._pmeJournalLoadedOnce = true;
-                    try { connecterParTelephone(activePh); } catch (e) { }
+                    if (!window._pmeJournalLoadedOnce || !window._lastPmeOpSyncTs || (Date.now() - window._lastPmeOpSyncTs) > 15000) {
+                        window._pmeJournalLoadedOnce = true;
+                        window._lastPmeOpSyncTs = Date.now();
+                        try { connecterParTelephone(activePh); } catch (e) { }
+                    }
                 } else if (typeof chargerDonneesDashboard === 'function') {
                     try { chargerDonneesDashboard(); } catch (e) { }
                 }
@@ -9308,6 +9315,11 @@
             document.body.style.overflow = 'hidden';
             window.scrollTo({ top: 0, behavior: 'auto' });
             const baseUrl = targetView === 'stock' ? '/inventaire-stock' : '/carnet-dettes';
+            const stockFr = document.getElementById('pmeEmbeddedFrame');
+            const carnetFr = document.getElementById('pmeCarnetFrame');
+            const activeFr = (targetView === 'carnets' && carnetFr) ? carnetFr : stockFr;
+            if (stockFr) stockFr.classList.toggle('hidden', targetView === 'carnets' && Boolean(carnetFr));
+            if (carnetFr) carnetFr.classList.toggle('hidden', targetView !== 'carnets');
             const extraQ = [];
             if (viewOpts && viewOpts.produit) extraQ.push('produit=' + encodeURIComponent(viewOpts.produit));
             if (viewOpts && viewOpts.tab) extraQ.push('tab=' + encodeURIComponent(viewOpts.tab));
@@ -9315,28 +9327,26 @@
             const extraStr = extraQ.length ? '&' + extraQ.join('&') : '';
             const baseRootKey = baseUrl + '|embed=1|' + (activePh || '');
             const fullKey = baseRootKey + extraStr;
-            if (frameEl && frameEl.getAttribute('data-base-url') === baseRootKey && frameEl.contentWindow) {
+            if (activeFr && activeFr.getAttribute('data-base-url') === baseRootKey && activeFr.contentWindow) {
                 try {
                     if (targetView === 'stock' && viewOpts && viewOpts.produit) {
-                        frameEl.contentWindow.postMessage({ type: 'GROWTH_FOCUS_STOCK', produit: viewOpts.produit }, '*');
+                        activeFr.contentWindow.postMessage({ type: 'GROWTH_FOCUS_STOCK', produit: viewOpts.produit }, '*');
                     } else if (targetView === 'stock') {
-                        frameEl.contentWindow.postMessage({ type: 'GROWTH_REFRESH_STOCK' }, '*');
-                        frameEl.contentWindow.scrollTo(0, 0);
+                        activeFr.contentWindow.scrollTo(0, 0);
                     } else if (targetView === 'carnets' && viewOpts && (viewOpts.focus_id || viewOpts.tab)) {
-                        frameEl.contentWindow.postMessage({ type: 'GROWTH_FOCUS_CARNET', focus_id: viewOpts.focus_id || '', tab: viewOpts.tab || '' }, '*');
+                        activeFr.contentWindow.postMessage({ type: 'GROWTH_FOCUS_CARNET', focus_id: viewOpts.focus_id || '', tab: viewOpts.tab || '' }, '*');
                     } else if (targetView === 'carnets') {
-                        frameEl.contentWindow.postMessage({ type: 'GROWTH_REFRESH_CARNET' }, '*');
-                        frameEl.contentWindow.scrollTo(0, 0);
+                        activeFr.contentWindow.scrollTo(0, 0);
                     } else {
-                        frameEl.contentWindow.scrollTo(0, 0);
+                        activeFr.contentWindow.scrollTo(0, 0);
                     }
                 } catch (e) { }
-            } else if (frameEl && frameEl.getAttribute('data-loaded-url') !== fullKey) {
-                frameEl.src = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '') + extraStr + '&_ts=' + Date.now();
-                frameEl.setAttribute('data-loaded-url', fullKey);
-                frameEl.setAttribute('data-base-url', baseRootKey);
-            } else if (frameEl && frameEl.contentWindow) {
-                try { frameEl.contentWindow.scrollTo(0, 0); } catch (e) { }
+            } else if (activeFr && activeFr.getAttribute('data-loaded-url') !== fullKey) {
+                activeFr.src = baseUrl + '?embed=1' + (activePh ? '&phone=' + encodeURIComponent(activePh) : '') + extraStr + '&_ts=' + Date.now();
+                activeFr.setAttribute('data-loaded-url', fullKey);
+                activeFr.setAttribute('data-base-url', baseRootKey);
+            } else if (activeFr && activeFr.contentWindow) {
+                try { activeFr.contentWindow.scrollTo(0, 0); } catch (e) { }
             }
         };
     </script>
