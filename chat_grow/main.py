@@ -14846,6 +14846,181 @@ async def api_admin_comptables_repartir_auto(request: Request, payload: Dict[str
     return {"status": "ok", "assigned_count": assigned}
 
 
+@app.get("/fondatrice-interne", response_class=HTMLResponse)
+async def serve_fondatrice_interne(request: Request):
+    """Portail exécutif Fondatrice AUTOENGINE (Dashboard mensuel, Entreprises & Assignation comptables)."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès Fondatrice AUTOENGINE requis.")
+    tpl_path = os.path.join(TEMPLATES_DIR, "fondatrice_interne.html")
+    if not os.path.exists(tpl_path):
+        raise HTTPException(status_code=404, detail="Template fondatrice_interne.html introuvable.")
+    with open(tpl_path, "r", encoding="utf-8") as f:
+        return HTMLResponse(content=f.read(), headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/admin/fondatrice/dashboard")
+async def api_admin_fondatrice_dashboard(request: Request, q: str = ""):
+    """Retourne le tableau de bord Fondatrice : CA mensuel, évolution du nombre d'entreprises (hausse/baisse) et liste complète avec recherche."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès Admin Fondatrice requis.")
+
+    all_ents = await asyncio.to_thread(get_all_entreprises_resilient) or []
+    reg = _load_audit_comptables_registry()
+    affs = reg.get("affectations") or {}
+
+    now_dt = datetime.now()
+    cur_ym = now_dt.strftime("%Y-%m")
+    # Construire les 12 derniers mois YYYY-MM dans l'ordre chronologique
+    months_12: List[str] = []
+    y_i, m_i = now_dt.year, now_dt.month
+    for _ in range(12):
+        months_12.append(f"{y_i:04d}-{m_i:02d}")
+        m_i -= 1
+        if m_i == 0:
+            m_i = 12
+            y_i -= 1
+    months_12.reverse()
+    prev_ym = months_12[-2] if len(months_12) >= 2 else cur_ym
+    _mois_fr = {
+        "01": "Jan", "02": "Fév", "03": "Mar", "04": "Avr",
+        "05": "Mai", "06": "Juin", "07": "Juil", "08": "Août",
+        "09": "Sep", "10": "Oct", "11": "Nov", "12": "Déc",
+    }
+
+    ca_abo_by_m: Dict[str, int] = {ym: 0 for ym in months_12}
+    nb_pay_by_m: Dict[str, int] = {ym: 0 for ym in months_12}
+    ca_pme_by_m: Dict[str, int] = {ym: 0 for ym in months_12}
+    new_ent_by_m: Dict[str, int] = {ym: 0 for ym in months_12}
+    abo_by_phone: Dict[str, Dict[str, Any]] = {}
+
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        try:
+            for r in conn.execute(
+                "SELECT telephone, plan, montant_fcfa, date_paiement, statut FROM abonnements_growth ORDER BY id DESC"
+            ).fetchall():
+                ph_a = _normalize_pme_phone_digits(str(r["telephone"] or ""))
+                st_a = str(r["statut"] or "").upper()
+                dt_a = str(r["date_paiement"] or "")[:7]
+                mnt_a = int(round(float(r["montant_fcfa"] or 0)))
+                if ph_a and ph_a not in abo_by_phone:
+                    abo_by_phone[ph_a] = {"statut": st_a, "plan": str(r["plan"] or "Starter")}
+                if st_a == "PAYE" and dt_a in ca_abo_by_m:
+                    ca_abo_by_m[dt_a] += mnt_a
+                    nb_pay_by_m[dt_a] += 1
+        except Exception:
+            pass
+        try:
+            for r_tx in conn.execute(
+                "SELECT date_operation, created_at, type_flux, montant_fcfa FROM transactions WHERE UPPER(COALESCE(type_flux, '')) IN ('ENTREE', 'RECETTE')"
+            ).fetchall():
+                ym_t = str(r_tx["date_operation"] or r_tx["created_at"] or "")[:7]
+                if ym_t in ca_pme_by_m:
+                    ca_pme_by_m[ym_t] += int(round(float(r_tx["montant_fcfa"] or 0)))
+        except Exception:
+            pass
+    finally:
+        conn.close()
+
+    q_low = str(q or "").strip().lower()
+    entreprises_out: List[Dict[str, Any]] = []
+    ent_before_window = 0
+    window_start = months_12[0]
+
+    for e in all_ents:
+        ph = _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "")
+        ob_e = e.get("donnees_onboarding") if isinstance(e.get("donnees_onboarding"), dict) else {}
+        nom = str(e.get("nom_entreprise") or ph or "Entreprise")
+        reg_f = str(e.get("regime_fiscal") or ob_e.get("regime_fiscal") or "CGU")
+        forme_f = str(e.get("forme_juridique") or e.get("statut_juridique") or ob_e.get("forme_juridique") or "EI")
+        ninea = str(e.get("ninea") or "")
+        dt_ins = str(e.get("date_inscription") or e.get("created_at") or e.get("updated_at") or "")
+        ym_ins = dt_ins[:7] if len(dt_ins) >= 7 else cur_ym
+        if ym_ins in new_ent_by_m:
+            new_ent_by_m[ym_ins] += 1
+        elif ym_ins < window_start:
+            ent_before_window += 1
+
+        aff = affs.get(ph) if ph else None
+        cpt_id = str(aff.get("comptable_id") or "") if isinstance(aff, dict) else ""
+        cpt_nom = str(aff.get("comptable_nom") or "") if isinstance(aff, dict) else ""
+        abo_info = abo_by_phone.get(ph) or {}
+        row_item = {
+            "id": str(e.get("id") or ""),
+            "phone": ph,
+            "nom_entreprise": nom,
+            "forme_juridique": forme_f,
+            "regime_fiscal": reg_f,
+            "ninea": ninea,
+            "date_inscription": dt_ins[:10] if dt_ins else "",
+            "comptable_id": cpt_id,
+            "comptable_nom": cpt_nom,
+            "abonnement_statut": abo_info.get("statut") or "ESSAI",
+            "abonnement_plan": abo_info.get("plan") or "Starter",
+        }
+        if not q_low or q_low in f"{nom} {ph} {ninea} {reg_f} {forme_f} {cpt_nom}".lower():
+            entreprises_out.append(row_item)
+
+    ca_mensuel: List[Dict[str, Any]] = []
+    cumul_ent = ent_before_window
+    prev_new_cnt: Optional[int] = None
+    for ym in months_12:
+        new_cnt = new_ent_by_m[ym]
+        cumul_ent += new_cnt
+        if prev_new_cnt is None:
+            diff_m = 0
+            tend_m = "STABLE"
+        else:
+            diff_m = new_cnt - prev_new_cnt
+            tend_m = "HAUSSE" if diff_m > 0 else ("BAISSE" if diff_m < 0 else "STABLE")
+        prev_new_cnt = new_cnt
+        y_str, m_str = ym.split("-")
+        ca_mensuel.append({
+            "mois": ym,
+            "label": f"{_mois_fr.get(m_str, m_str)} {y_str}",
+            "ca_abonnements_fcfa": ca_abo_by_m[ym],
+            "nb_paiements": nb_pay_by_m[ym],
+            "ca_pme_fcfa": ca_pme_by_m[ym],
+            "nouvelles_entreprises": new_cnt,
+            "total_entreprises_cumul": cumul_ent,
+            "evolution_entreprises": diff_m,
+            "tendance": tend_m,
+        })
+
+    ent_cur = new_ent_by_m.get(cur_ym, 0)
+    ent_prev = new_ent_by_m.get(prev_ym, 0)
+    evo_ent = ent_cur - ent_prev
+    tend_ent = "HAUSSE" if evo_ent > 0 else ("BAISSE" if evo_ent < 0 else "STABLE")
+    ca_cur = ca_abo_by_m.get(cur_ym, 0)
+    ca_prev = ca_abo_by_m.get(prev_ym, 0)
+    evo_ca = ca_cur - ca_prev
+    tend_ca = "HAUSSE" if evo_ca > 0 else ("BAISSE" if evo_ca < 0 else "STABLE")
+
+    return JSONResponse({
+        "status": "ok",
+        "mois_courant": cur_ym,
+        "kpis": {
+            "total_entreprises": len(all_ents),
+            "entreprises_ce_mois": ent_cur,
+            "entreprises_mois_precedent": ent_prev,
+            "evolution_entreprises": evo_ent,
+            "tendance_entreprises": tend_ent,
+            "ca_ce_mois_fcfa": ca_cur,
+            "ca_mois_precedent_fcfa": ca_prev,
+            "evolution_ca_fcfa": evo_ca,
+            "tendance_ca": tend_ca,
+            "ca_total_12_mois_fcfa": sum(ca_abo_by_m.values()),
+            "ca_pme_ce_mois_fcfa": ca_pme_by_m.get(cur_ym, 0),
+            "nb_comptables": len([c for c in (reg.get("comptables") or []) if c.get("actif", True)]),
+            "nb_affectees": sum(1 for x in entreprises_out if x["comptable_id"]) if not q_low else sum(1 for e in all_ents if _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "") in affs),
+        },
+        "ca_mensuel": ca_mensuel,
+        "entreprises": entreprises_out,
+        "total_entreprises_filtrees": len(entreprises_out),
+    }, headers=_NO_STORE_HEADERS)
+
+
 @app.get("/api/audit-comptable/profils")
 async def api_audit_comptable_profils():
     reg = _load_audit_comptables_registry()

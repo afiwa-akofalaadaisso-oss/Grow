@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AUTOENGINE Fondatrice — Pilotage &amp; Assignation</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { font-family: Inter, system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; }
+        .nav-item.active { background: rgba(234, 179, 8, 0.16); border-left: 3px solid #eab308; color: #ffffff; font-weight: 700; }
+        .mono { font-variant-numeric: tabular-nums; }
+    </style>
+</head>
+<body class="h-screen flex overflow-hidden">
+    <!-- Sidebar Fondatrice (uniquement Dashboard, Assignation Comptables, Toutes les Entreprises) -->
+    <aside class="w-64 bg-[#0f0f10] text-white flex flex-col shrink-0 border-r border-white/10">
+        <div class="px-5 py-5 border-b border-white/10">
+            <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-lg bg-[#eab308] text-[#0f0f10] font-black flex items-center justify-center text-sm">G</div>
+                <div>
+                    <div class="text-sm font-black tracking-tight text-white">AUTOENGINE</div>
+                    <div class="text-[10.5px] font-bold uppercase tracking-wider text-[#eab308]">Espace Fondatrice</div>
+                </div>
+            </div>
+        </div>
+        <nav class="flex-1 p-3 space-y-1.5 text-xs font-medium text-white/75">
+            <button type="button" onclick="showTab('dashboard')" data-tab="dashboard" class="nav-item active w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between">
+                <span>Tableau de bord</span>
+            </button>
+            <button type="button" onclick="showTab('comptables')" data-tab="comptables" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2">
+                <span>Assignation Comptables</span>
+                <span id="navNewPmeCount" class="hidden px-1.5 py-0.5 rounded-full bg-[#eab308] text-[#0f0f10] text-[10px] font-black">0</span>
+            </button>
+            <button type="button" onclick="showTab('entreprises')" data-tab="entreprises" class="nav-item w-full px-3 py-2.5 rounded-lg text-left hover:bg-white/10 cursor-pointer flex items-center justify-between gap-2">
+                <span>Toutes les Entreprises</span>
+                <span id="navEntTotalCount" class="px-1.5 py-0.5 rounded-full bg-white/15 text-white text-[10px] font-bold">0</span>
+            </button>
+        </nav>
+        <div class="p-4 border-t border-white/10 text-[11px] text-white/50 flex items-center justify-between">
+            <span id="connStatusLbl">Connecté</span>
+            <button type="button" onclick="rafraichirTout()" class="px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-white font-semibold cursor-pointer">Actualiser</button>
+        </div>
+    </aside>
+
+    <!-- Contenu principal -->
+    <main class="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <header class="bg-white border-b border-[#e2e8f0] px-6 py-3.5 flex items-center justify-between gap-4 shrink-0">
+            <div>
+                <h1 id="pageTitle" class="text-base font-extrabold text-[#0f172a]">Tableau de bord Fondatrice</h1>
+                <p id="pageSub" class="text-xs text-[#64748b]">Chiffre d'affaires mensuel &amp; évolution du portefeuille d'entreprises</p>
+            </div>
+            <div class="text-xs text-[#64748b] font-medium mono" id="lastSyncTime">--</div>
+        </header>
+
+        <div class="flex-1 overflow-y-auto p-6 space-y-5">
+            <!-- TAB 1 : DASHBOARD -->
+            <div id="tab-dashboard" class="tab-pane space-y-5">
+                <section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+                    <div class="bg-white rounded-xl border border-[#e2e8f0] p-4 space-y-1.5">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">Nombre d'entreprises</div>
+                        <div class="flex items-baseline justify-between gap-2">
+                            <div id="kpiTotalEnt" class="text-2xl font-black text-[#0f172a] mono">0</div>
+                            <span id="kpiEntTrendBadge" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#f1f5f9] text-[#475569]">→ Stable</span>
+                        </div>
+                        <div id="kpiEntSub" class="text-[11px] text-[#64748b]">0 ce mois vs 0 le mois précédent</div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-[#e2e8f0] p-4 space-y-1.5">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">Chiffre d'affaires du mois</div>
+                        <div class="flex items-baseline justify-between gap-2">
+                            <div id="kpiCaMois" class="text-2xl font-black text-[#0f172a] mono">0 F</div>
+                            <span id="kpiCaTrendBadge" class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#f1f5f9] text-[#475569]">→ Stable</span>
+                        </div>
+                        <div id="kpiCaSub" class="text-[11px] text-[#64748b]">Abonnements Growth payés</div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-[#e2e8f0] p-4 space-y-1.5">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">CA Cumulé (12 mois)</div>
+                        <div id="kpiCa12M" class="text-2xl font-black text-[#0f172a] mono">0 F</div>
+                        <div id="kpiCaPmeMois" class="text-[11px] text-[#64748b]">Volume ventes PME ce mois : 0 F</div>
+                    </div>
+
+                    <div class="bg-white rounded-xl border border-[#e2e8f0] p-4 space-y-1.5">
+                        <div class="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">Assignation Comptables</div>
+                        <div id="kpiAffectees" class="text-2xl font-black text-[#0f172a] mono">0</div>
+                        <div id="kpiComptablesCnt" class="text-[11px] text-[#64748b]">0 comptable(s) actif(s)</div>
+                    </div>
+                </section>
+
+                <!-- Tableau mensuel : CA de chaque mois + Évolution Entreprises (monte / descend) -->
+                <section class="bg-white rounded-xl border border-[#e2e8f0] overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-[#e2e8f0] flex items-center justify-between">
+                        <div>
+                            <h2 class="text-sm font-extrabold text-[#0f172a]">Chiffre d'affaires &amp; Nombre d'entreprises par mois (12 mois)</h2>
+                            <p class="text-[11px] text-[#64748b]">Suivi mensuel du CA et de la progression (hausse / baisse) des inscriptions</p>
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-[#f8fafc] text-[#475569] uppercase text-[10.5px] font-bold border-b border-[#e2e8f0]">
+                                <tr>
+                                    <th class="px-4 py-2.5">Mois</th>
+                                    <th class="px-4 py-2.5 text-right">CA Growth (Abonnements)</th>
+                                    <th class="px-4 py-2.5 text-right">Volume Ventes PME</th>
+                                    <th class="px-4 py-2.5 text-right">Nouvelles Entreprises</th>
+                                    <th class="px-4 py-2.5 text-right">Cumul Entreprises</th>
+                                    <th class="px-4 py-2.5 text-center">Évolution (Monte / Descend)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tblCaMensuelBody" class="divide-y divide-[#f1f5f9]">
+                                <tr><td colspan="6" class="px-4 py-6 text-center text-[#64748b]">Chargement des données mensuelles…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+
+            <!-- TAB 2 : ASSIGNATION D'ENTREPRISE AU COMPTABLE -->
+            <div id="tab-comptables" class="tab-pane hidden space-y-4">
+                <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    <div class="bg-white rounded-xl border border-[#e2e8f0] p-4 space-y-3">
+                        <h2 class="text-sm font-extrabold text-[#0f172a]">Comptables du cabinet</h2>
+                        <form onsubmit="creerComptableAdmin(event)" class="space-y-2 text-xs">
+                            <input id="admCptNom" type="text" required placeholder="Nom du comptable" class="w-full px-3 py-2 rounded-lg border border-[#cbd5e1] outline-none focus:border-[#0f172a]">
+                            <input id="admCptCode" type="password" required minlength="4" placeholder="Code secret (min. 4 car.)" class="w-full px-3 py-2 rounded-lg border border-[#cbd5e1] outline-none focus:border-[#0f172a]">
+                            <button type="submit" class="w-full py-2 rounded-lg bg-[#0f0f10] hover:bg-[#1e293b] text-white font-bold cursor-pointer">+ Créer un comptable</button>
+                        </form>
+                        <div id="admComptablesList" class="space-y-2 text-xs max-h-80 overflow-y-auto pt-2 border-t border-[#f1f5f9]"></div>
+                    </div>
+
+                    <div class="lg:col-span-2 bg-white rounded-xl border border-[#e2e8f0] p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 text-xs">
+                                <button id="btnTabNewEnt" type="button" onclick="setAdmEntMode('NEW')" class="px-3 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-bold cursor-pointer">Non assignées (<span id="lblNewEntCnt">0</span>)</button>
+                                <button id="btnTabOldEnt" type="button" onclick="setAdmEntMode('OLD')" class="px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] font-semibold cursor-pointer">Déjà assignées (<span id="lblOldEntCnt">0</span>)</button>
+                            </div>
+                            <button type="button" onclick="repartirAutoComptables()" class="px-3 py-1.5 rounded-lg bg-[#0f172a] hover:bg-[#1e293b] text-white text-xs font-bold cursor-pointer">Répartir auto (max 50/comptable)</button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <input id="admEntSearch" type="text" oninput="renderAdmEntList()" placeholder="Rechercher une entreprise à assigner (nom, tél, NINEA)…" class="flex-1 min-w-[200px] px-3 py-2 rounded-lg border border-[#cbd5e1] outline-none focus:border-[#0f172a]">
+                            <button type="button" onclick="cocherLot50()" class="px-2.5 py-2 rounded-lg bg-[#f1f5f9] hover:bg-[#e2e8f0] font-bold cursor-pointer">Cocher 50</button>
+                            <button type="button" onclick="decocherToutAdm()" class="px-2.5 py-2 rounded-lg bg-[#f1f5f9] hover:bg-[#e2e8f0] font-semibold cursor-pointer">Décocher</button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 text-xs bg-[#f8fafc] p-2.5 rounded-lg border border-[#e2e8f0]">
+                            <select id="admTargetComptable" class="flex-1 min-w-[200px] px-3 py-2 rounded-lg border border-[#cbd5e1] bg-white font-semibold"></select>
+                            <button type="button" onclick="affecterSelectionComptable()" class="px-4 py-2 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-black cursor-pointer">Assigner la sélection</button>
+                        </div>
+
+                        <div id="admEntListBox" class="divide-y divide-[#f1f5f9] max-h-[380px] overflow-y-auto border border-[#e2e8f0] rounded-lg text-xs"></div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- TAB 3 : TOUTES LES ENTREPRISES AVEC BARRE DE RECHERCHE -->
+            <div id="tab-entreprises" class="tab-pane hidden space-y-4">
+                <section class="bg-white rounded-xl border border-[#e2e8f0] p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="relative flex-1 min-w-[260px]">
+                            <input id="searchEntreprisesInput" type="text" oninput="filtrerToutesEntreprises()" placeholder="Rechercher parmi toutes les entreprises (nom, téléphone, NINEA, régime, comptable)…" class="w-full px-4 py-2.5 rounded-xl border border-[#cbd5e1] text-xs font-medium outline-none focus:border-[#0f172a]">
+                        </div>
+                        <div class="text-xs font-bold text-[#475569] mono">
+                            <span id="lblEntFiltreesCount">0</span> entreprise(s) affichée(s)
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl">
+                        <table class="w-full text-xs text-left">
+                            <thead class="bg-[#f8fafc] text-[#475569] uppercase text-[10.5px] font-bold border-b border-[#e2e8f0]">
+                                <tr>
+                                    <th class="px-4 py-2.5">Entreprise</th>
+                                    <th class="px-4 py-2.5">Téléphone</th>
+                                    <th class="px-4 py-2.5">Forme / Régime</th>
+                                    <th class="px-4 py-2.5">NINEA</th>
+                                    <th class="px-4 py-2.5">Inscription</th>
+                                    <th class="px-4 py-2.5">Comptable assigné</th>
+                                    <th class="px-4 py-2.5">Abonnement</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tblToutesEntreprisesBody" class="divide-y divide-[#f1f5f9]">
+                                <tr><td colspan="7" class="px-4 py-6 text-center text-[#64748b]">Chargement des entreprises…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        function escHtml(s) {
+            return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+        function fmtFcfa(n) {
+            return (Math.round(Number(n || 0))).toLocaleString('fr-FR') + ' F';
+        }
+
+        let _fondatriceData = { kpis: {}, ca_mensuel: [], entreprises: [] };
+
+        function showTab(tabId) {
+            document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+            document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+            const pane = document.getElementById('tab-' + tabId);
+            if (pane) pane.classList.remove('hidden');
+            const btn = document.querySelector(`.nav-item[data-tab="${tabId}"]`);
+            if (btn) btn.classList.add('active');
+            const titles = {
+                dashboard: ['Tableau de bord Fondatrice', "Chiffre d'affaires mensuel & évolution du portefeuille d'entreprises"],
+                comptables: ["Assignation d'entreprise au comptable", 'Créer des comptables et affecter les PME'],
+                entreprises: ['Toutes les entreprises', 'Recherche instantanée sur tout le portefeuille'],
+            };
+            const t = titles[tabId] || titles.dashboard;
+            document.getElementById('pageTitle').textContent = t[0];
+            document.getElementById('pageSub').textContent = t[1];
+        }
+
+        function renderTrendBadge(tend, diff) {
+            if (tend === 'HAUSSE') {
+                const dTxt = diff > 0 ? `+${diff}` : '';
+                return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#ecfdf5] text-[#15803d]">↗ Monte ${dTxt}</span>`;
+            }
+            if (tend === 'BAISSE') {
+                return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#fef2f2] text-[#dc2626]">↘ Descend ${diff}</span>`;
+            }
+            return `<span class="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#f1f5f9] text-[#475569]">→ Stable</span>`;
+        }
+
+        async function chargerDashboardFondatrice() {
+            const r = await fetch('/api/admin/fondatrice/dashboard', { credentials: 'include' });
+            if (!r.ok) return;
+            _fondatriceData = await r.json();
+            const k = _fondatriceData.kpis || {};
+            document.getElementById('kpiTotalEnt').textContent = String(k.total_entreprises || 0);
+            document.getElementById('navEntTotalCount').textContent = String(k.total_entreprises || 0);
+            document.getElementById('kpiEntTrendBadge').outerHTML = `<span id="kpiEntTrendBadge">${renderTrendBadge(k.tendance_entreprises, k.evolution_entreprises)}</span>`;
+            document.getElementById('kpiEntSub').textContent = `${k.entreprises_ce_mois || 0} ce mois vs ${k.entreprises_mois_precedent || 0} le mois précédent`;
+
+            document.getElementById('kpiCaMois').textContent = fmtFcfa(k.ca_ce_mois_fcfa || 0);
+            document.getElementById('kpiCaTrendBadge').outerHTML = `<span id="kpiCaTrendBadge">${renderTrendBadge(k.tendance_ca, Math.round(k.evolution_ca_fcfa || 0))}</span>`;
+            document.getElementById('kpiCa12M').textContent = fmtFcfa(k.ca_total_12_mois_fcfa || 0);
+            document.getElementById('kpiCaPmeMois').textContent = `Volume ventes PME ce mois : ${fmtFcfa(k.ca_pme_ce_mois_fcfa || 0)}`;
+            document.getElementById('kpiAffectees').textContent = `${k.nb_affectees || 0} / ${k.total_entreprises || 0}`;
+            document.getElementById('kpiComptablesCnt').textContent = `${k.nb_comptables || 0} comptable(s) actif(s)`;
+
+            const rowsM = (_fondatriceData.ca_mensuel || []).slice().reverse();
+            document.getElementById('tblCaMensuelBody').innerHTML = rowsM.map(m => `
+                <tr class="hover:bg-[#f8fafc]">
+                    <td class="px-4 py-2.5 font-bold text-[#0f172a]">${escHtml(m.label)} <span class="text-[10px] text-[#94a3b8] font-normal">(${escHtml(m.mois)})</span></td>
+                    <td class="px-4 py-2.5 text-right font-extrabold text-[#0f172a] mono">${fmtFcfa(m.ca_abonnements_fcfa)}</td>
+                    <td class="px-4 py-2.5 text-right text-[#475569] mono">${fmtFcfa(m.ca_pme_fcfa)}</td>
+                    <td class="px-4 py-2.5 text-right font-bold mono">+${m.nouvelles_entreprises}</td>
+                    <td class="px-4 py-2.5 text-right font-extrabold mono">${m.total_entreprises_cumul}</td>
+                    <td class="px-4 py-2.5 text-center">${renderTrendBadge(m.tendance, m.evolution_entreprises)}</td>
+                </tr>`).join('') || '<tr><td colspan="6" class="px-4 py-6 text-center text-[#64748b]">Aucune donnée mensuelle.</td></tr>';
+
+            filtrerToutesEntreprises();
+            document.getElementById('lastSyncTime').textContent = 'Mis à jour ' + new Date().toLocaleTimeString('fr-FR');
+        }
+
+        function filtrerToutesEntreprises() {
+            const q = (document.getElementById('searchEntreprisesInput')?.value || '').trim().toLowerCase();
+            const list = (_fondatriceData.entreprises || []).filter(e =>
+                !q || `${e.nom_entreprise} ${e.phone} ${e.ninea} ${e.regime_fiscal} ${e.forme_juridique} ${e.comptable_nom}`.toLowerCase().includes(q)
+            );
+            document.getElementById('lblEntFiltreesCount').textContent = String(list.length);
+            document.getElementById('tblToutesEntreprisesBody').innerHTML = list.map(e => {
+                const cptBadge = e.comptable_nom
+                    ? `<span class="px-2 py-0.5 rounded-full bg-[#fefce8] border border-[#fde047] text-[#854d0e] font-bold text-[10px]">${escHtml(e.comptable_nom)}</span>`
+                    : `<span class="px-2 py-0.5 rounded-full bg-[#f1f5f9] text-[#64748b] font-semibold text-[10px]">Non assignée</span>`;
+                const aboBadge = e.abonnement_statut === 'PAYE'
+                    ? `<span class="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#15803d] font-bold text-[10px]">PAYÉ • ${escHtml(e.abonnement_plan)}</span>`
+                    : `<span class="px-2 py-0.5 rounded-full bg-[#f8fafc] border border-[#e2e8f0] text-[#64748b] font-semibold text-[10px]">${escHtml(e.abonnement_statut || 'ESSAI')}</span>`;
+                return `<tr class="hover:bg-[#f8fafc]">
+                    <td class="px-4 py-2.5 font-bold text-[#0f172a]">${escHtml(e.nom_entreprise)}</td>
+                    <td class="px-4 py-2.5 mono text-[#334155]">${escHtml(e.phone)}</td>
+                    <td class="px-4 py-2.5 text-[#475569]">${escHtml(e.forme_juridique)} • ${escHtml(e.regime_fiscal)}</td>
+                    <td class="px-4 py-2.5 mono text-[#475569]">${escHtml(e.ninea || '-')}</td>
+                    <td class="px-4 py-2.5 mono text-[#64748b]">${escHtml(e.date_inscription || '-')}</td>
+                    <td class="px-4 py-2.5">${cptBadge}</td>
+                    <td class="px-4 py-2.5">${aboBadge}</td>
+                </tr>`;
+            }).join('') || '<tr><td colspan="7" class="px-4 py-8 text-center text-[#64748b]">Aucune entreprise ne correspond à votre recherche.</td></tr>';
+        }
+
+        // --- Assignation Comptables ---
+        let _admCptData = { comptables: [], nouvelles_entreprises: [], entreprises_affectees: [] };
+        let _admEntMode = 'NEW';
+        const _admCheckedPhones = new Set();
+
+        async function chargerAdminComptablesPortefeuille() {
+            const r = await fetch('/api/admin/comptables-portefeuille', { credentials: 'include' });
+            if (!r.ok) return;
+            _admCptData = await r.json();
+            const cpts = _admCptData.comptables || [];
+            const news = _admCptData.nouvelles_entreprises || [];
+            const olds = _admCptData.entreprises_affectees || [];
+            document.getElementById('lblNewEntCnt').textContent = String(news.length);
+            document.getElementById('lblOldEntCnt').textContent = String(olds.length);
+            const b = document.getElementById('navNewPmeCount');
+            if (b) { b.textContent = String(news.length); b.classList.toggle('hidden', news.length === 0); }
+
+            document.getElementById('admComptablesList').innerHTML = cpts.map(c => `
+                <div class="p-2.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="font-bold text-[#0f172a] truncate">${escHtml(c.nom)}</div>
+                        <div class="text-[10.5px] text-[#64748b]">${c.nb_entreprises} entreprise(s) liée(s)</div>
+                    </div>
+                    <button type="button" data-cid="${escHtml(c.id)}" onclick="supprimerComptableAdmin(this.dataset.cid)" class="px-2 py-1 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-bold text-[10px] cursor-pointer">Retirer</button>
+                </div>`).join('') || '<div class="text-[#64748b] py-3 text-center">Aucun comptable créé.</div>';
+
+            const sel = document.getElementById('admTargetComptable');
+            if (sel) {
+                sel.innerHTML = '<option value="">-- Choisir le comptable cible --</option>' +
+                    cpts.map(c => `<option value="${escHtml(c.id)}">${escHtml(c.nom)} (${c.nb_entreprises} PME)</option>`).join('');
+            }
+            renderAdmEntList();
+        }
+        function setAdmEntMode(mode) {
+            _admEntMode = mode === 'OLD' ? 'OLD' : 'NEW';
+            _admCheckedPhones.clear();
+            const bN = document.getElementById('btnTabNewEnt');
+            const bO = document.getElementById('btnTabOldEnt');
+            if (bN && bO) {
+                bN.className = _admEntMode === 'NEW' ? 'px-3 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-bold cursor-pointer' : 'px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] font-semibold cursor-pointer';
+                bO.className = _admEntMode === 'OLD' ? 'px-3 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-bold cursor-pointer' : 'px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] font-semibold cursor-pointer';
+            }
+            renderAdmEntList();
+        }
+        function renderAdmEntList() {
+            const q = (document.getElementById('admEntSearch')?.value || '').trim().toLowerCase();
+            const src = _admEntMode === 'NEW' ? (_admCptData.nouvelles_entreprises || []) : (_admCptData.entreprises_affectees || []);
+            const list = src.filter(e => !q || `${e.nom_entreprise} ${e.phone} ${e.ninea || ''} ${e.comptable_nom || ''}`.toLowerCase().includes(q));
+            document.getElementById('admEntListBox').innerHTML = list.map(e => {
+                const chk = _admCheckedPhones.has(e.phone) ? 'checked' : '';
+                const badge = e.comptable_nom ? `<span class="px-2 py-0.5 rounded-full bg-[#fefce8] border border-[#fde047] text-[#854d0e] font-bold text-[10px]">${escHtml(e.comptable_nom)}</span>` : `<span class="px-2 py-0.5 rounded-full bg-[#ecfdf5] text-[#15803d] font-bold text-[10px]">Nouvelle</span>`;
+                return `<label class="p-2.5 flex items-center justify-between gap-2 hover:bg-[#f8fafc] cursor-pointer">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <input type="checkbox" ${chk} data-ph="${escHtml(e.phone)}" onchange="toggleAdmPhone(this.dataset.ph, this.checked)" class="w-4 h-4">
+                        <div class="min-w-0">
+                            <div class="font-bold text-[#0f172a] truncate">${escHtml(e.nom_entreprise)}</div>
+                            <div class="text-[10.5px] text-[#64748b]">${escHtml(e.phone)} • ${escHtml(e.regime_fiscal || 'CGU')} ${e.ninea ? '• NINEA ' + escHtml(e.ninea) : ''}</div>
+                        </div>
+                    </div>
+                    ${badge}
+                </label>`;
+            }).join('') || '<div class="p-6 text-center text-[#64748b]">Aucune entreprise dans cette liste.</div>';
+        }
+        function toggleAdmPhone(ph, checked) {
+            if (checked) _admCheckedPhones.add(ph);
+            else _admCheckedPhones.delete(ph);
+        }
+        function cocherLot50() {
+            const q = (document.getElementById('admEntSearch')?.value || '').trim().toLowerCase();
+            const src = _admEntMode === 'NEW' ? (_admCptData.nouvelles_entreprises || []) : (_admCptData.entreprises_affectees || []);
+            const list = src.filter(e => !q || `${e.nom_entreprise} ${e.phone} ${e.ninea || ''} ${e.comptable_nom || ''}`.toLowerCase().includes(q));
+            _admCheckedPhones.clear();
+            list.slice(0, 50).forEach(e => _admCheckedPhones.add(e.phone));
+            renderAdmEntList();
+        }
+        function decocherToutAdm() {
+            _admCheckedPhones.clear();
+            renderAdmEntList();
+        }
+        async function creerComptableAdmin(ev) {
+            ev.preventDefault();
+            const nom = (document.getElementById('admCptNom').value || '').trim();
+            const code_secret = (document.getElementById('admCptCode').value || '').trim();
+            const r = await fetch('/api/admin/comptables/creer', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nom, code_secret })
+            });
+            if (r.ok) {
+                document.getElementById('admCptNom').value = '';
+                document.getElementById('admCptCode').value = '';
+                await rafraichirTout();
+            } else {
+                const d = await r.json().catch(() => ({}));
+                alert(d.detail || 'Erreur création comptable');
+            }
+        }
+        async function supprimerComptableAdmin(cid) {
+            if (!cid || !confirm('Retirer ce comptable ? Ses entreprises redeviendront non assignées.')) return;
+            const r = await fetch('/api/admin/comptables/supprimer', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ comptable_id: cid })
+            });
+            if (r.ok) await rafraichirTout();
+        }
+        async function affecterSelectionComptable() {
+            const cid = (document.getElementById('admTargetComptable').value || '').trim();
+            const phones = Array.from(_admCheckedPhones);
+            if (!cid) { alert('Choisissez d\'abord le comptable cible.'); return; }
+            if (!phones.length) { alert('Cochez au moins une entreprise.'); return; }
+            const r = await fetch('/api/admin/comptables/affecter', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ comptable_id: cid, phones })
+            });
+            if (r.ok) {
+                _admCheckedPhones.clear();
+                await rafraichirTout();
+            }
+        }
+        async function repartirAutoComptables() {
+            const r = await fetch('/api/admin/comptables/repartir-auto', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ taille_tranche: 50, uniquement_nouvelles: true })
+            });
+            if (r.ok) await rafraichirTout();
+            else {
+                const d = await r.json().catch(() => ({}));
+                alert(d.detail || 'Erreur répartition');
+            }
+        }
+
+        async function rafraichirTout() {
+            await Promise.all([chargerDashboardFondatrice(), chargerAdminComptablesPortefeuille()]);
+        }
+        window.addEventListener('DOMContentLoaded', () => {
+            rafraichirTout();
+        });
+    </script>
+</body>
+</html>
