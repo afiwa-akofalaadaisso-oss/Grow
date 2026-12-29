@@ -606,7 +606,7 @@
         function debouncedAuditSearch() { clearTimeout(_searchTimer); _searchTimer = setTimeout(() => { _auditPage = 1; chargerFluxAudit(true); }, 250); }
         function changeAuditPage(delta) { _auditPage = Math.max(1, Math.min(_auditTotalPages, _auditPage + delta)); chargerFluxAudit(true); }
 
-        function toggleStreamPause(pause) {
+        async function toggleStreamPause(pause) {
             _streamPaused = Boolean(pause);
             const banner = document.getElementById('streamPauseBanner');
             const dot = document.getElementById('fluxDot');
@@ -616,10 +616,21 @@
                 const dayStr = new Date().toLocaleDateString('fr-FR');
                 const prevTime = _lastPauseLabelTime;
                 _lastPauseTime = nowStr;
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-[#eab308]';
+                if (lbl) lbl.textContent = 'En pause (chargement du lot...)';
+                try {
+                    const q = (document.getElementById('auditSearchInput')?.value || '').trim();
+                    const rAll = await fetch(`/api/audit-comptable/flux?page=1&limit=1000&filtre=${encodeURIComponent(_auditFiltre)}&q=${encodeURIComponent(q)}&phone=${encodeURIComponent(_auditPhone)}`, { credentials: 'include' });
+                    if (rAll.ok) {
+                        const dAll = await rAll.json();
+                        if (Array.isArray(dAll.items)) _items = dAll.items;
+                    }
+                } catch (_) {}
                 const hadPrev = _lastPauseSeenIds.size > 0;
                 const newSlice = (_items || []).filter(x => x && x.id && !_lastPauseSeenIds.has(x.id) && x.review_statut !== 'VALIDE' && !x.alerte_vue);
                 (_items || []).forEach(x => { if (x && x.id) _lastPauseSeenIds.add(x.id); });
                 _lastPauseLabelTime = nowStr;
+                _auditPage = 1;
                 window._tableItems = newSlice;
                 _selectedIds.clear();
                 renderTableRows();
@@ -631,7 +642,6 @@
                         : `Fenêtre Pause (→ ${nowStr} du ${dayStr}) : ${newSlice.length} opération(s) à superviser`;
                     banner.classList.remove('hidden');
                 }
-                if (dot) dot.className = 'w-2 h-2 rounded-full bg-[#eab308]';
                 if (lbl) lbl.textContent = 'En pause (PME actives en base)';
             } else {
                 if (banner) banner.classList.add('hidden');

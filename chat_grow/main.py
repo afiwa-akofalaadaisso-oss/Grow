@@ -14850,7 +14850,7 @@ async def api_audit_comptable_flux(
 ):
     if not check_audit_comptable_access(request):
         raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
-    lim = max(10, min(100, int(limit or 50)))
+    lim = max(10, min(1000, int(limit or 50)))
     pg = max(1, int(page or 1))
     now_ts = time.time()
 
@@ -15148,9 +15148,9 @@ async def api_audit_comptable_flux(
         "nb_entreprises": len(portefeuille) if allowed_set is not None else stats_obj.get("nb_entreprises", len(portefeuille)),
         "ops_per_min": stats_obj.get("ops_per_min", 0),
         "nb_alertes": sum(1 for r in enriched if r.get("alerte")),
-        "nb_a_controler": sum(1 for r in enriched if r.get("alerte") or r.get("review_statut") != "VALIDE"),
-        "nb_alertes_vues": sum(1 for r in enriched if (r.get("alerte") or r.get("review_statut") != "VALIDE") and r.get("alerte_vue")),
-        "nb_alertes_non_vues": sum(1 for r in enriched if (r.get("alerte") or r.get("review_statut") != "VALIDE") and not r.get("alerte_vue")),
+        "nb_a_controler": sum(1 for r in enriched if r.get("alerte") or r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")),
+        "nb_alertes_vues": sum(1 for r in enriched if (r.get("alerte") or r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")) and r.get("alerte_vue")),
+        "nb_alertes_non_vues": sum(1 for r in enriched if (r.get("alerte") or r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")) and not r.get("alerte_vue")),
         "nb_sans_piece": sum(1 for r in enriched if not r.get("piece_url")),
         "nb_avec_piece": sum(1 for r in enriched if r.get("piece_url")),
         "nb_corrections": sum(1 for r in enriched if r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE")),
@@ -15165,11 +15165,11 @@ async def api_audit_comptable_flux(
     for row in enriched:
         if ph_filter and row["phone"] != ph_filter:
             continue
-        if f_up == "ALERTES" and (not row["alerte"] and row["review_statut"] == "VALIDE"):
+        if f_up == "ALERTES" and not (row["alerte"] or row["review_statut"] in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")):
             continue
-        if f_up == "ALERTES_VUES" and not ((row["alerte"] or row["review_statut"] != "VALIDE") and row.get("alerte_vue")):
+        if f_up == "ALERTES_VUES" and not ((row["alerte"] or row["review_statut"] in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")) and row.get("alerte_vue")):
             continue
-        if f_up == "ALERTES_NON_VUES" and not ((row["alerte"] or row["review_statut"] != "VALIDE") and not row.get("alerte_vue")):
+        if f_up == "ALERTES_NON_VUES" and not ((row["alerte"] or row["review_statut"] in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE")) and not row.get("alerte_vue")):
             continue
         if f_up == "SANS_PIECE" and row["piece_url"]:
             continue
