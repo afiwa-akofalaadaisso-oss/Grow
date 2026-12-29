@@ -422,14 +422,19 @@
                         <button type="button" onclick="remplirQuestionChat('Pourquoi le seuil / régime fiscal (CGU, SMT ou Réel) est-il appliqué ainsi ?')" class="px-2.5 py-1 rounded-full bg-[#f8fafc] hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Pourquoi ce taux / seuil ?</button>
                         <button type="button" onclick="remplirQuestionChat('Comment dois-je m\'y prendre et que dois-je faire pour régulariser ce dossier ?')" class="px-2.5 py-1 rounded-full bg-[#f8fafc] hover:bg-[#eab308]/20 border border-[#cbd5e1] text-[10.5px] font-semibold cursor-pointer">Comment m'y prendre / Que faire ?</button>
                     </div>
-                    <div id="chatComptableMessages" class="h-80 overflow-y-auto p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] space-y-2.5">
+                    <div id="chatComptableMessages" ondragover="event.preventDefault()" ondrop="handleChatDropImage(event)" class="h-80 overflow-y-auto p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] space-y-2.5">
                         <div class="p-3 rounded-xl bg-white border border-[#e2e8f0] text-[#334155]">
                             <div class="text-[10px] font-black uppercase text-[#ca8a04] mb-1">Assistant IA Comptable (Gemini)</div>
-                            Bonjour ! Sélectionnez une entreprise (ou gardez tout votre portefeuille) et posez votre question sur un montant, un taux, un compte SYSCOHADA, une anomalie ou une étape fiscale.
+                            Bonjour ! Sélectionnez une entreprise, posez votre question par écrit ou en <strong>note vocale</strong>, et joignez/collez (<strong>Ctrl+V</strong>) une <strong>photo ou capture</strong> de la partie exacte qui vous pose problème.
                         </div>
                     </div>
-                    <form onsubmit="envoyerChatComptable(event)" class="flex gap-2">
-                        <input id="inpChatComptable" type="text" placeholder="Ex : Pourquoi ce chiffre ? Comment dois-je m'y prendre ?" class="flex-1 px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs font-medium focus:outline-none focus:border-[#0f0f10]" />
+                    <div id="chatAttachPreview" class="hidden flex flex-wrap items-center gap-2.5 p-2.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1]"></div>
+                    <form onsubmit="envoyerChatComptable(event)" class="flex flex-wrap items-center gap-2">
+                        <input id="inpChatFile" type="file" accept="image/*" class="hidden" onchange="handleChatFileInput(event)" />
+                        <button type="button" onclick="document.getElementById('inpChatFile').click()" title="Déposer une photo / image" class="px-3 py-2.5 rounded-xl bg-[#f8fafc] hover:bg-[#e2e8f0] border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-image"></i></button>
+                        <button type="button" id="btnChatCapture" onclick="capturerEcranPourChat()" title="Capturer la partie exacte à l'écran" class="px-3 py-2.5 rounded-xl bg-[#f8fafc] hover:bg-[#eab308]/25 border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-camera mr-1"></i>Capture</button>
+                        <button type="button" id="btnChatMic" onclick="toggleChatVoiceRecord()" title="Enregistrer une note vocale" class="px-3 py-2.5 rounded-xl bg-[#f8fafc] hover:bg-[#fee2e2] border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-microphone mr-1"></i><span id="lblChatMic">Vocal</span></button>
+                        <input id="inpChatComptable" type="text" onpaste="handleChatPasteImage(event)" placeholder="Posez votre question, collez (Ctrl+V) une capture ou faites un vocal..." class="flex-1 min-w-[200px] px-3.5 py-2.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] text-xs font-medium focus:outline-none focus:border-[#0f0f10]" />
                         <button type="submit" id="btnSendChatComptable" class="px-5 py-2.5 rounded-xl bg-[#0f0f10] hover:bg-[#1e293b] text-white font-bold cursor-pointer whitespace-nowrap">Envoyer</button>
                     </form>
                 </section>
@@ -1203,19 +1208,162 @@
         }
 
         let _chatComptableHistory = [];
+        let _chatPendingImage = null; // { b64, mime, dataUrl }
+        let _chatPendingAudio = null; // { b64, mime, url }
+        let _chatMediaRecorder = null;
+        let _chatAudioChunks = [];
 
         function remplirQuestionChat(q) {
             const inp = document.getElementById('inpChatComptable');
             if (inp) { inp.value = q; inp.focus(); }
         }
 
-        function appendChatComptableBubble(role, text) {
+        function renderChatAttachPreview() {
+            const box = document.getElementById('chatAttachPreview');
+            if (!box) return;
+            box.innerHTML = '';
+            if (!_chatPendingImage && !_chatPendingAudio) {
+                box.classList.add('hidden');
+                return;
+            }
+            box.classList.remove('hidden');
+            if (_chatPendingImage) {
+                const wrap = document.createElement('div');
+                wrap.className = 'relative inline-flex items-center gap-2 p-1.5 rounded-lg bg-white border border-[#cbd5e1]';
+                const img = document.createElement('img');
+                img.src = _chatPendingImage.dataUrl;
+                img.className = 'h-14 w-auto rounded object-cover';
+                const rm = document.createElement('button');
+                rm.type = 'button';
+                rm.textContent = '×';
+                rm.className = 'px-1.5 py-0.5 rounded bg-[#dc2626] text-white text-[10px] font-bold cursor-pointer';
+                rm.onclick = () => { _chatPendingImage = null; renderChatAttachPreview(); };
+                wrap.appendChild(img);
+                wrap.appendChild(rm);
+                box.appendChild(wrap);
+            }
+            if (_chatPendingAudio) {
+                const wrap = document.createElement('div');
+                wrap.className = 'inline-flex items-center gap-2 p-1.5 rounded-lg bg-white border border-[#cbd5e1]';
+                const aud = document.createElement('audio');
+                aud.controls = true;
+                aud.src = _chatPendingAudio.url;
+                aud.className = 'h-8';
+                const rm = document.createElement('button');
+                rm.type = 'button';
+                rm.textContent = '×';
+                rm.className = 'px-1.5 py-0.5 rounded bg-[#dc2626] text-white text-[10px] font-bold cursor-pointer';
+                rm.onclick = () => { _chatPendingAudio = null; renderChatAttachPreview(); };
+                wrap.appendChild(aud);
+                wrap.appendChild(rm);
+                box.appendChild(wrap);
+            }
+        }
+
+        function attachImageFileToChat(file) {
+            if (!file || !file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const dataUrl = String(reader.result || '');
+                const b64 = dataUrl.includes(',') ? dataUrl.split(',', 2)[1] : dataUrl;
+                _chatPendingImage = { b64, mime: file.type || 'image/png', dataUrl };
+                renderChatAttachPreview();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function handleChatFileInput(ev) {
+            const f = ev?.target?.files?.[0];
+            if (f) attachImageFileToChat(f);
+            if (ev?.target) ev.target.value = '';
+        }
+
+        function handleChatDropImage(ev) {
+            ev.preventDefault();
+            const f = ev?.dataTransfer?.files?.[0];
+            if (f) attachImageFileToChat(f);
+        }
+
+        function handleChatPasteImage(ev) {
+            const items = ev?.clipboardData?.items || [];
+            for (const it of items) {
+                if (it.type && it.type.startsWith('image/')) {
+                    const f = it.getAsFile();
+                    if (f) { attachImageFileToChat(f); ev.preventDefault(); break; }
+                }
+            }
+        }
+
+        async function capturerEcranPourChat() {
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+                alert('Capture directe non supportée ici. Utilisez Win+Maj+S puis Ctrl+V dans le champ message, ou le bouton Image.');
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+                const video = document.createElement('video');
+                video.srcObject = stream;
+                await video.play();
+                const canvas = document.createElement('canvas');
+                canvas.width = video.videoWidth || 1280;
+                canvas.height = video.videoHeight || 720;
+                canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+                stream.getTracks().forEach(t => t.stop());
+                const dataUrl = canvas.toDataURL('image/png');
+                _chatPendingImage = { b64: dataUrl.split(',', 2)[1], mime: 'image/png', dataUrl };
+                renderChatAttachPreview();
+            } catch (_e) {
+                // Annulé par l'utilisateur ou non autorisé
+            }
+        }
+
+        async function toggleChatVoiceRecord() {
+            const btn = document.getElementById('btnChatMic');
+            const lbl = document.getElementById('lblChatMic');
+            if (_chatMediaRecorder && _chatMediaRecorder.state === 'recording') {
+                _chatMediaRecorder.stop();
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                alert('Microphone non accessible sur cet appareil.');
+                return;
+            }
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                _chatAudioChunks = [];
+                const mime = MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+                _chatMediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+                _chatMediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) _chatAudioChunks.push(e.data); };
+                _chatMediaRecorder.onstop = () => {
+                    stream.getTracks().forEach(t => t.stop());
+                    if (btn) btn.className = 'px-3 py-2.5 rounded-xl bg-[#f8fafc] hover:bg-[#fee2e2] border border-[#cbd5e1] text-[#0f172a] font-bold cursor-pointer';
+                    if (lbl) lbl.textContent = 'Vocal';
+                    const blob = new Blob(_chatAudioChunks, { type: _chatMediaRecorder.mimeType || 'audio/webm' });
+                    const url = URL.createObjectURL(blob);
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                        const res = String(reader.result || '');
+                        const b64 = res.includes(',') ? res.split(',', 2)[1] : res;
+                        _chatPendingAudio = { b64, mime: blob.type || 'audio/webm', url };
+                        renderChatAttachPreview();
+                    };
+                    reader.readAsDataURL(blob);
+                };
+                _chatMediaRecorder.start();
+                if (btn) btn.className = 'px-3 py-2.5 rounded-xl bg-[#dc2626] text-white border border-[#991b1b] font-bold cursor-pointer animate-pulse';
+                if (lbl) lbl.textContent = 'Stop';
+            } catch (_e) {
+                alert('Impossible d\'accéder au microphone.');
+            }
+        }
+
+        function appendChatComptableBubble(role, text, imgUrl = null, hasAudio = false) {
             const box = document.getElementById('chatComptableMessages');
             if (!box) return;
             const isUser = role === 'user';
             const div = document.createElement('div');
             div.className = isUser
-                ? 'ml-auto max-w-[85%] p-3 rounded-xl bg-[#0f0f10] text-white text-xs whitespace-pre-wrap'
+                ? 'ml-auto max-w-[85%] p-3 rounded-xl bg-[#0f0f10] text-white text-xs whitespace-pre-wrap space-y-2'
                 : 'mr-auto max-w-[90%] p-3 rounded-xl bg-white border border-[#e2e8f0] text-[#0f172a] text-xs whitespace-pre-wrap';
             if (!isUser) {
                 const hdr = document.createElement('div');
@@ -1223,9 +1371,23 @@
                 hdr.textContent = 'Assistant IA Comptable (Gemini)';
                 div.appendChild(hdr);
             }
-            const body = document.createElement('div');
-            body.textContent = text;
-            div.appendChild(body);
+            if (imgUrl) {
+                const im = document.createElement('img');
+                im.src = imgUrl;
+                im.className = 'max-h-44 rounded-lg border border-white/20';
+                div.appendChild(im);
+            }
+            if (hasAudio) {
+                const tag = document.createElement('div');
+                tag.className = 'text-[10px] font-bold text-[#eab308]';
+                tag.textContent = '🎤 Note vocale envoyée';
+                div.appendChild(tag);
+            }
+            if (text) {
+                const body = document.createElement('div');
+                body.textContent = text;
+                div.appendChild(body);
+            }
             box.appendChild(div);
             box.scrollTop = box.scrollHeight;
         }
@@ -1235,16 +1397,29 @@
             const inp = document.getElementById('inpChatComptable');
             const btn = document.getElementById('btnSendChatComptable');
             const q = (inp?.value || '').trim();
-            if (!q || (btn && btn.disabled)) return;
+            if ((!q && !_chatPendingImage && !_chatPendingAudio) || (btn && btn.disabled)) return;
             const ph = document.getElementById('selChatEnt')?.value || '';
+            const imgSend = _chatPendingImage;
+            const audSend = _chatPendingAudio;
             inp.value = '';
-            appendChatComptableBubble('user', q);
+            _chatPendingImage = null;
+            _chatPendingAudio = null;
+            renderChatAttachPreview();
+            appendChatComptableBubble('user', q || (audSend ? '' : 'Analyse cette image'), imgSend ? imgSend.dataUrl : null, !!audSend);
             if (btn) { btn.disabled = true; btn.textContent = 'Analyse...'; }
             try {
                 const r = await fetch('/api/audit-comptable/assistant-chat', {
                     method: 'POST', credentials: 'include',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ question: q, phone: ph, history: _chatComptableHistory.slice(-8) })
+                    body: JSON.stringify({
+                        question: q,
+                        phone: ph,
+                        history: _chatComptableHistory.slice(-8),
+                        image_b64: imgSend ? imgSend.b64 : '',
+                        image_mime: imgSend ? imgSend.mime : '',
+                        audio_b64: audSend ? audSend.b64 : '',
+                        audio_mime: audSend ? audSend.mime : ''
+                    })
                 });
                 const d = await r.json().catch(() => ({}));
                 if (!r.ok) {
@@ -1252,7 +1427,7 @@
                     return;
                 }
                 const rep = d.reply || '';
-                _chatComptableHistory.push({ role: 'user', text: q }, { role: 'assistant', text: rep });
+                _chatComptableHistory.push({ role: 'user', text: q || '[Image/Vocal]' }, { role: 'assistant', text: rep });
                 appendChatComptableBubble('assistant', rep);
             } catch (_e) {
                 appendChatComptableBubble('assistant', 'Erreur réseau lors de la connexion à Gemini.');

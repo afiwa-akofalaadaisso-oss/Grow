@@ -16499,8 +16499,12 @@ async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str
     allowed_set = ctx.get("allowed_phones")
     cnom = str(ctx.get("comptable_nom") or "Comptable")
     question = str(payload.get("question") or "").strip()[:4000]
-    if not question:
-        raise HTTPException(status_code=400, detail="Veuillez poser une question.")
+    image_b64 = str(payload.get("image_b64") or "").strip()
+    image_mime = str(payload.get("image_mime") or "image/png").strip().lower()
+    audio_b64 = str(payload.get("audio_b64") or "").strip()
+    audio_mime = str(payload.get("audio_mime") or "audio/webm").strip().lower()
+    if not question and not image_b64 and not audio_b64:
+        raise HTTPException(status_code=400, detail="Veuillez poser une question, joindre une image ou enregistrer une note vocale.")
     req_phone = _normalize_pme_phone_digits(str(payload.get("phone") or ""))
     if req_phone and allowed_set is not None and req_phone not in allowed_set:
         raise HTTPException(status_code=403, detail="Entreprise hors de votre portefeuille.")
@@ -16556,9 +16560,43 @@ async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str
         "Réponds de façon claire, précise, structurée en français, en t'appuyant uniquement sur les données fournies ci-dessous quand tu cites un chiffre.\n\n"
         "CONTEXTE PORTEFEUILLE :\n" + "\n".join(context_lines)
     )
-    user_prompt = (f"Historique récent :\n{hist_txt}\n\n" if hist_txt else "") + f"Question du comptable : {question}"
+    q_effective = question or "Analyse attentivement l'image et/ou la note vocale ci-jointe et réponds clairement au comptable."
+    user_prompt = (f"Historique récent :\n{hist_txt}\n\n" if hist_txt else "") + f"Question du comptable : {q_effective}"
 
     from google import genai
+    from google.genai import types as genai_types
+    contents_parts: List[Any] = [f"{system_prompt}\n\n{user_prompt}"]
+    if image_b64:
+        if "," in image_b64 and image_b64.startswith("data:"):
+            image_b64 = image_b64.split(",", 1)[1]
+        if image_mime not in ("image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif"):
+            image_mime = "image/png"
+        try:
+            img_bytes = base64.b64decode(image_b64, validate=True)
+            if len(img_bytes) > 6 * 1024 * 1024:
+                raise HTTPException(status_code=400, detail="Image trop volumineuse (max 6 Mo).")
+            contents_parts.append(genai_types.Part.from_bytes(data=img_bytes, mime_type=image_mime))
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=400, detail="Image invalide.")
+    if audio_b64:
+        if "," in audio_b64 and audio_b64.startswith("data:"):
+            audio_b64 = audio_b64.split(",", 1)[1]
+        if ";" in audio_mime:
+            audio_mime = audio_mime.split(";", 1)[0].strip()
+        if audio_mime not in ("audio/webm", "audio/mp4", "audio/ogg", "audio/wav", "audio/mpeg"):
+            audio_mime = "audio/webm"
+        try:
+            aud_bytes = base64.b64decode(audio_b64, validate=True)
+            if len(aud_bytes) > 8 * 1024 * 1024:
+                raise HTTPException(status_code=400, detail="Note vocale trop volumineuse (max 8 Mo).")
+            contents_parts.append(genai_types.Part.from_bytes(data=aud_bytes, mime_type=audio_mime))
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=400, detail="Audio invalide.")
+
     client = genai.Client(api_key=api_key)
     reply_text = ""
     used_model = "gemini-2.5-flash"
@@ -16567,7 +16605,7 @@ async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str
         try:
             resp = await client.aio.models.generate_content(
                 model=mdl,
-                contents=f"{system_prompt}\n\n{user_prompt}",
+                contents=contents_parts,
             )
             txt = (getattr(resp, "text", None) or "").strip()
             if txt:
