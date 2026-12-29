@@ -293,14 +293,22 @@
                         <div class="flex flex-wrap items-center gap-2">
                             <div class="relative">
                                 <input type="hidden" id="selJournalEntreprise" value="">
-                                <button type="button" id="btnJournalEntPicker" onclick="toggleJournalEntPopover()"
-                                    class="px-3.5 py-1.5 rounded-full bg-[#f8fafc] hover:bg-[#f1f5f9] text-[#0f172a] font-bold text-xs inline-flex items-center gap-2 cursor-pointer transition">
-                                    <i class="fa-solid fa-building text-[#c2410c] text-[11px]"></i>
-                                    <span id="lblJournalEnt">Toutes les entreprises (0 op.)</span>
-                                    <i class="fa-solid fa-chevron-down text-[10px] text-[#64748b]"></i>
-                                </button>
+                                <div
+                                    class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#f8fafc] border border-[#e2e8f0] focus-within:border-[#c2410c] focus-within:bg-white transition w-64 sm:w-72">
+                                    <i class="fa-solid fa-magnifying-glass text-[#c2410c] text-[11px] shrink-0"></i>
+                                    <input id="journalEntSearchInput" type="text" autocomplete="off"
+                                        onfocus="openJournalEntPopover()" oninput="onJournalEntSearchInput()"
+                                        onkeydown="onJournalEntSearchKey(event)"
+                                        placeholder="Rechercher une entreprise..."
+                                        class="flex-1 min-w-0 text-xs font-semibold text-[#0f172a] placeholder-[#94a3b8] bg-transparent border-0 outline-none focus:outline-none">
+                                    <button type="button" id="btnClearJournalEnt" onclick="clearJournalEntreprise()"
+                                        title="Toutes les entreprises"
+                                        class="hidden w-5 h-5 rounded-full bg-[#e2e8f0] hover:bg-[#cbd5e1] text-[#475569] inline-flex items-center justify-center text-[10px] cursor-pointer shrink-0">
+                                        <i class="fa-solid fa-xmark"></i>
+                                    </button>
+                                </div>
                                 <div id="journalEntPopover"
-                                    class="hidden absolute right-0 top-full mt-2 z-50 w-72 bg-white rounded-2xl border border-[#e2e8f0] shadow-xl p-2 space-y-1 max-h-72 overflow-y-auto">
+                                    class="hidden absolute right-0 top-full mt-2 z-50 w-72 sm:w-80 bg-white rounded-2xl border border-[#e2e8f0] shadow-xl p-1.5 space-y-0.5 max-h-64 overflow-y-auto">
                                 </div>
                             </div>
                             <span id="journalPlageLbl"
@@ -409,8 +417,8 @@
                                 journal de ces entreprises à cette date (ce journal deviendra définitivement
                                 immuable).</span>
                         </label>
-                        <button type="button" onclick="scellerJournalJour()"
-                            class="px-5 py-2.5 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i
+                        <button type="button" id="btnScellerJournal" onclick="scellerJournalJour()"
+                            class="px-5 py-2.5 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"><i
                                 class="fa-solid fa-lock mr-1.5"></i>Valider et sceller le journal du jour
                             (Immuable)</button>
                     </div>
@@ -930,10 +938,16 @@
     <div id="auditDocModal" class="hidden fixed inset-0 z-[70] bg-black/70 flex items-center justify-center p-4">
         <div
             class="bg-white rounded-2xl border border-[#e5e7eb] shadow-2xl w-full max-w-3xl h-[82vh] flex flex-col overflow-hidden">
-            <div class="px-4 py-3 border-b border-[#e5e7eb] flex items-center justify-between bg-[#faf8f5]">
-                <div id="auditDocTitle" class="text-xs font-black text-[#110f10]">Pièce justificative privée</div>
-                <button type="button" onclick="fermerAuditDoc()"
-                    class="px-3 py-1.5 rounded-lg bg-white border border-[#e5e7eb] text-xs font-bold cursor-pointer">Fermer</button>
+            <div class="px-4 py-3 border-b border-[#e5e7eb] flex items-center justify-between gap-2 bg-[#faf8f5]">
+                <div id="auditDocTitle" class="text-xs font-black text-[#110f10] truncate">Pièce justificative privée</div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <a id="auditDocDownloadBtn" href="#" download="piece_justificative"
+                        class="hidden px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] text-xs font-bold inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-download"></i><span>Télécharger</span>
+                    </a>
+                    <button type="button" onclick="fermerAuditDoc()"
+                        class="px-3 py-1.5 rounded-lg bg-white border border-[#e5e7eb] text-xs font-bold cursor-pointer">Fermer</button>
+                </div>
             </div>
             <div id="auditDocBody" class="flex-1 bg-[#110f10] flex items-center justify-center overflow-auto p-3"></div>
         </div>
@@ -1003,6 +1017,11 @@
                 id="aqAnomalie"><input type="hidden" id="aqLibelle"><input type="hidden" id="aqMontant">
             <textarea id="aqQuestionText" rows="3" required
                 class="w-full px-3 py-2 rounded-lg bg-[#f8fafc] font-medium"></textarea>
+            <div class="space-y-1">
+                <label class="text-[11px] font-bold text-[#475569] block">Joindre une image ou un PDF (optionnel — ex. pièce non conforme)</label>
+                <input type="file" id="aqPieceFile" accept="image/*,.pdf"
+                    class="w-full text-[11px] text-[#0f172a] file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-[#f1f5f9] file:text-[#0f172a] file:font-bold hover:file:bg-[#e2e8f0] cursor-pointer">
+            </div>
             <button type="submit"
                 class="w-full py-2.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer">Envoyer
                 la notification à la PME</button>
@@ -1364,48 +1383,108 @@
                 pop.classList.add('hidden');
             }
             const entPop = document.getElementById('journalEntPopover');
-            const entBtn = document.getElementById('btnJournalEntPicker');
-            if (entPop && !entPop.classList.contains('hidden') && !entPop.contains(ev.target) && (!entBtn || !entBtn.contains(ev.target))) {
+            const entInp = document.getElementById('journalEntSearchInput');
+            if (entPop && !entPop.classList.contains('hidden') && !entPop.contains(ev.target) && (!entInp || !entInp.parentElement.contains(ev.target))) {
                 entPop.classList.add('hidden');
             }
         });
 
         let _journalEntList = [];
         let _journalEntTotal = 0;
-        function toggleJournalEntPopover() {
+        function openJournalEntPopover() {
             const pop = document.getElementById('journalEntPopover');
             if (!pop) return;
-            pop.classList.toggle('hidden');
-            if (!pop.classList.contains('hidden')) renderJournalEntPopover();
+            renderJournalEntPopover();
+            pop.classList.remove('hidden');
+        }
+        function onJournalEntSearchInput() {
+            const inp = document.getElementById('journalEntSearchInput');
+            const clearBtn = document.getElementById('btnClearJournalEnt');
+            const hid = document.getElementById('selJournalEntreprise');
+            const val = (inp?.value || '').trim();
+            if (clearBtn) clearBtn.classList.toggle('hidden', !val && !(hid?.value));
+            if (!val && hid && hid.value) {
+                hid.value = '';
+                chargerJournalJour();
+            }
+            openJournalEntPopover();
+        }
+        function onJournalEntSearchKey(ev) {
+            if (ev.key === 'Escape') {
+                document.getElementById('journalEntPopover')?.classList.add('hidden');
+                return;
+            }
+            if (ev.key === 'Enter') {
+                ev.preventDefault();
+                const q = (document.getElementById('journalEntSearchInput')?.value || '').trim().toLowerCase();
+                if (!q) {
+                    clearJournalEntreprise();
+                    return;
+                }
+                const match = _journalEntList.find(e => (e.nom_entreprise || '').toLowerCase().includes(q) || (e.phone || '').toLowerCase().includes(q));
+                if (match) pickJournalEntreprise(match.phone);
+            }
+        }
+        function clearJournalEntreprise() {
+            const hid = document.getElementById('selJournalEntreprise');
+            const inp = document.getElementById('journalEntSearchInput');
+            const clearBtn = document.getElementById('btnClearJournalEnt');
+            const hadFilter = !!(hid?.value);
+            if (hid) hid.value = '';
+            if (inp) inp.value = '';
+            if (clearBtn) clearBtn.classList.add('hidden');
+            document.getElementById('journalEntPopover')?.classList.add('hidden');
+            if (hadFilter) chargerJournalJour();
         }
         function pickJournalEntreprise(ph) {
             const hid = document.getElementById('selJournalEntreprise');
+            const inp = document.getElementById('journalEntSearchInput');
+            const clearBtn = document.getElementById('btnClearJournalEnt');
             if (hid) hid.value = ph || '';
+            if (inp) {
+                const found = _journalEntList.find(e => e.phone === ph);
+                inp.value = ph && found ? found.nom_entreprise : '';
+            }
+            if (clearBtn) clearBtn.classList.toggle('hidden', !ph);
             document.getElementById('journalEntPopover')?.classList.add('hidden');
             chargerJournalJour();
         }
         function renderJournalEntPopover() {
             const pop = document.getElementById('journalEntPopover');
             const cur = document.getElementById('selJournalEntreprise')?.value || '';
-            const lbl = document.getElementById('lblJournalEnt');
-            const allTxt = `Toutes les entreprises (${_journalEntTotal} op.)`;
-            let activeTxt = allTxt;
-            const items = [{ phone: '', label: 'Toutes les entreprises', nb_ops: _journalEntTotal }, ..._journalEntList.map(e => ({ phone: e.phone, label: e.nom_entreprise, nb_ops: e.nb_ops }))];
-            if (cur) {
-                const found = items.find(i => i.phone === cur);
-                if (found) activeTxt = `${found.label} (${found.nb_ops} op.)`;
-            }
-            if (lbl) lbl.textContent = activeTxt;
+            const inp = document.getElementById('journalEntSearchInput');
+            const clearBtn = document.getElementById('btnClearJournalEnt');
+            const q = (inp?.value || '').trim().toLowerCase();
+            if (inp) inp.placeholder = `Rechercher une entreprise (${_journalEntTotal} op.)...`;
+            if (clearBtn) clearBtn.classList.toggle('hidden', !q && !cur);
             if (!pop) return;
-            pop.innerHTML = items.map(it => {
-                const act = it.phone === cur;
+            const filtered = q
+                ? _journalEntList.filter(e => (e.nom_entreprise || '').toLowerCase().includes(q) || (e.phone || '').toLowerCase().includes(q))
+                : _journalEntList;
+            const visible = filtered.slice(0, 12);
+            const rows = [];
+            if (cur || !q) {
+                const actAll = !cur;
+                rows.push(`<button type="button" onclick="pickJournalEntreprise('')" class="w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition ${actAll ? 'bg-[#fff7ed] text-[#c2410c] font-bold' : 'hover:bg-[#f8fafc] text-[#0f172a] font-semibold'}">
+                    <span class="truncate"><i class="fa-solid fa-layer-group mr-1.5 text-[10px]"></i>Toutes les entreprises</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${actAll ? 'bg-[#c2410c] text-white' : 'bg-[#f1f5f9] text-[#64748b]'}">${_journalEntTotal} op.</span>
+                </button>`);
+            }
+            visible.forEach(e => {
+                const act = e.phone === cur;
                 const cls = act ? 'bg-[#fff7ed] text-[#c2410c] font-bold' : 'hover:bg-[#f8fafc] text-[#0f172a] font-semibold';
                 const badgeCls = act ? 'bg-[#c2410c] text-white' : 'bg-[#f1f5f9] text-[#64748b]';
-                return `<button type="button" onclick="pickJournalEntreprise('${escHtml(it.phone)}')" class="w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition ${cls}">
-                    <span class="truncate">${escHtml(it.label)}</span>
-                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${badgeCls}">${it.nb_ops} op.</span>
-                </button>`;
-            }).join('');
+                rows.push(`<button type="button" onclick="pickJournalEntreprise('${escHtml(e.phone)}')" class="w-full px-3 py-2 rounded-xl text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition ${cls}">
+                    <span class="truncate">${escHtml(e.nom_entreprise)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${badgeCls}">${e.nb_ops} op.</span>
+                </button>`);
+            });
+            if (q && !visible.length) {
+                rows.push('<div class="px-3 py-3 text-center text-[11px] text-[#64748b]">Aucune entreprise trouvée</div>');
+            } else if (filtered.length > visible.length) {
+                rows.push(`<div class="px-3 py-1.5 text-center text-[10px] text-[#94a3b8] font-medium">+${filtered.length - visible.length} autres — affinez la recherche</div>`);
+            }
+            pop.innerHTML = rows.join('');
         }
 
         let _journalCourantRaw = [];
@@ -1499,19 +1578,25 @@
                 alert('Cochez d\'abord la déclaration nominative d\'engagement.');
                 return;
             }
-            const decl = document.getElementById('lblJournalEngagement').textContent;
-            const r = await fetch('/api/audit-comptable/journal-jour/sceller', {
-                method: 'POST', credentials: 'include',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ declaration_texte: decl })
-            });
-            if (r.ok) {
-                document.getElementById('chkJournalEngagement').checked = false;
-                alert('Journal du jour scellé et rendu immuable. La journée suivante repart sur une page vierge.');
-                await chargerJournalJour();
-            } else {
-                const d = await r.json().catch(() => ({}));
-                alert(d.detail || 'Impossible de sceller.');
+            const btn = document.getElementById('btnScellerJournal');
+            setBtnLoading(btn, true, 'Scellement...');
+            try {
+                const decl = document.getElementById('lblJournalEngagement').textContent;
+                const r = await fetch('/api/audit-comptable/journal-jour/sceller', {
+                    method: 'POST', credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ declaration_texte: decl })
+                });
+                if (r.ok) {
+                    document.getElementById('chkJournalEngagement').checked = false;
+                    alert('Journal du jour scellé et rendu immuable. La journée suivante repart sur une page vierge.');
+                    await chargerJournalJour();
+                } else {
+                    const d = await r.json().catch(() => ({}));
+                    alert(d.detail || 'Impossible de sceller.');
+                }
+            } finally {
+                setBtnLoading(btn, false);
             }
         }
 
@@ -1888,6 +1973,8 @@
         async function ouvrirPieceAudit(url, titre) {
             document.getElementById('auditDocTitle').textContent = titre || 'Pièce justificative privée';
             document.getElementById('auditDocBody').innerHTML = '<div class="text-white text-xs font-bold">Chargement...</div>';
+            const dlBtn = document.getElementById('auditDocDownloadBtn');
+            if (dlBtn) { dlBtn.classList.add('hidden'); dlBtn.href = '#'; }
             document.getElementById('auditDocModal').classList.remove('hidden');
             try {
                 const r = await fetch(url, { credentials: 'include' });
@@ -1896,12 +1983,24 @@
                 const blob = await r.blob();
                 if (_blobUrl) URL.revokeObjectURL(_blobUrl);
                 _blobUrl = URL.createObjectURL(blob);
+                if (dlBtn) {
+                    const ext = ctype.includes('pdf') ? '.pdf' : (ctype.includes('png') ? '.png' : (ctype.includes('webp') ? '.webp' : '.jpg'));
+                    const base = String(titre || 'piece_justificative').replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40) || 'piece_justificative';
+                    dlBtn.href = _blobUrl;
+                    dlBtn.download = `${base}${ext}`;
+                    dlBtn.classList.remove('hidden');
+                }
                 const body = document.getElementById('auditDocBody');
                 if (ctype.startsWith('image/')) body.innerHTML = `<img src="${_blobUrl}" class="max-w-full max-h-full object-contain rounded-xl shadow">`;
                 else body.innerHTML = `<iframe src="${_blobUrl}" class="w-full h-full rounded-xl bg-white border-0"></iframe>`;
             } catch (_) { }
         }
-        function fermerAuditDoc() { document.getElementById('auditDocModal').classList.add('hidden'); if (_blobUrl) { URL.revokeObjectURL(_blobUrl); _blobUrl = ''; } }
+        function fermerAuditDoc() {
+            document.getElementById('auditDocModal').classList.add('hidden');
+            const dlBtn = document.getElementById('auditDocDownloadBtn');
+            if (dlBtn) { dlBtn.classList.add('hidden'); dlBtn.href = '#'; }
+            if (_blobUrl) { URL.revokeObjectURL(_blobUrl); _blobUrl = ''; }
+        }
 
         function renderEntreprisesGrid() {
             const q = (document.getElementById('entPortfolioSearch')?.value || '').trim().toLowerCase();
@@ -2006,17 +2105,24 @@
             document.getElementById('aqAnomalie').value = anomalie || 'Validation comptable';
             document.getElementById('aqLibelle').value = libelle || ''; document.getElementById('aqMontant').value = String(montant || 0);
             document.getElementById('aqQuestionText').value = `Concernant « ${libelle} » (${fmtF(montant)}) : confirmez-vous cette opération ?`;
+            const fEl = document.getElementById('aqPieceFile'); if (fEl) fEl.value = '';
             document.getElementById('auditQuestionModal').classList.remove('hidden');
         }
         async function envoyerQuestionPmeAudit(ev) {
             ev.preventDefault();
+            const fd = new FormData();
+            fd.append('tx_id', document.getElementById('aqTxId').value || '');
+            fd.append('phone', document.getElementById('aqPhone').value || '');
+            fd.append('anomalie', document.getElementById('aqAnomalie').value || '');
+            fd.append('libelle', document.getElementById('aqLibelle').value || '');
+            fd.append('montant_fcfa', String(Number(document.getElementById('aqMontant').value || 0)));
+            fd.append('question', document.getElementById('aqQuestionText').value || '');
+            const fEl = document.getElementById('aqPieceFile');
+            if (fEl && fEl.files && fEl.files[0]) {
+                fd.append('file', fEl.files[0]);
+            }
             const r = await fetch('/api/audit-comptable/question-pme', {
-                method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    tx_id: document.getElementById('aqTxId').value, phone: document.getElementById('aqPhone').value,
-                    anomalie: document.getElementById('aqAnomalie').value, libelle: document.getElementById('aqLibelle').value,
-                    montant_fcfa: Number(document.getElementById('aqMontant').value || 0), question: document.getElementById('aqQuestionText').value,
-                })
+                method: 'POST', credentials: 'include', body: fd
             });
             if (r.ok) { document.getElementById('auditQuestionModal').classList.add('hidden'); alert('Question envoyée à la PME.'); }
         }
