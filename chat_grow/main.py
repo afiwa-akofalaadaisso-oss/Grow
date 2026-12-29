@@ -16533,29 +16533,93 @@ async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str
         q_low = question.lower()
         target = next((e for e in portefeuille if str(e.get("nom_entreprise") or "").strip().lower() in q_low and len(str(e.get("nom_entreprise") or "").strip()) >= 3), None)
 
-    context_lines = [f"Comptable connecté : {cnom} • Portefeuille : {len(portefeuille)} entreprise(s)."]
-    if target:
-        meta = _extract_ent_meta(target)
-        t_ph = _normalize_pme_phone_digits(target.get("telephone_whatsapp") or "")
-        txs = await asyncio.to_thread(get_transactions_resilient, str(target.get("id") or "")) if target.get("id") else []
-        ca_26 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("date_operation") or "").startswith("2026") and (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
-        ach_26 = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("date_operation") or "").startswith("2026") and not (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
-        context_lines.append(
-            f"Entreprise ciblée : {target.get('nom_entreprise') or t_ph} ({t_ph}) | Activité / Secteur : {meta['activite']} | Forme : {meta['forme']} | Régime : {meta['regime']} | CA 2026 : {ca_26} F | Achats/Charges 2026 : {ach_26} F | Nb écritures total : {len(txs)}."
-        )
-        for t in txs[:25]:
-            context_lines.append(
-                f"  - {str(t.get('date_operation') or '')[:10]} | {t.get('type_flux')} | Cpt {t.get('compte_syscohada')} | {int(round(float(t.get('montant_fcfa') or 0)))} F | {t.get('libelle') or ''} | Statut={t.get('statut_validation') or 'VALIDE_PME'}"
+    cid = str(ctx.get("comptable_id") or "master")
+    dossiers_doc = _load_comptable_state_doc(cid, "dossiers")
+    dossiers_list = list(dossiers_doc.get("items") or [])
+    journal_doc = _load_comptable_state_doc(cid, "journal_jour")
+    journal_ops = list(journal_doc.get("operations") or [])
+    journal_archives = list(journal_doc.get("archives") or [])
+
+    def _summarize_company(e_obj: Dict[str, Any], txs_list: List[Dict[str, Any]], detailed: bool = False) -> List[str]:
+        meta = _extract_ent_meta(e_obj)
+        ph_e = _normalize_pme_phone_digits(e_obj.get("telephone_whatsapp") or "")
+        ninea_e = str(e_obj.get("ninea") or (e_obj.get("donnees_onboarding") or {}).get("ninea") or "Non renseigné")
+        is_soc = any(k in meta["forme"] for k in ("SARL", "SAS", "SA", "SUARL", "SNC", "SCS", "SARLU", "SASU"))
+        seuil_e = 50_000_000 if ("CGU" in meta["regime"] and not is_soc) else 60_000_000
+
+        ca_26 = 0
+        ach_26 = 0
+        stock_26 = 0
+        loyers_26 = 0
+        pers_26 = 0
+        charges_26 = 0
+        cpt_totals: Dict[str, int] = {}
+        nb_pieces = 0
+        nb_sans_piece = 0
+        txs_26 = []
+        for t in txs_list:
+            d_s = str(t.get("date_operation") or t.get("created_at") or "")[:10]
+            mnt = int(round(float(t.get("montant_fcfa") or 0)))
+            fl = str(t.get("type_flux") or "").upper()
+            cpt = str(t.get("compte_syscohada") or "—")
+            if t.get("piece_justificative_url") or t.get("justificatif_url") or t.get("preuve_url"):
+                nb_pieces += 1
+            else:
+                nb_sans_piece += 1
+            if d_s.startswith("2026"):
+                txs_26.append(t)
+                cpt_totals[cpt] = cpt_totals.get(cpt, 0) + mnt
+                if fl in ("ENTREE", "RECETTE") or cpt.startswith("7"):
+                    ca_26 += mnt
+                else:
+                    ach_26 += mnt
+                    if cpt.startswith(("60", "31")):
+                        stock_26 += mnt
+                    if cpt.startswith("622"):
+                        loyers_26 += mnt
+                    elif cpt.startswith("66"):
+                        pers_26 += mnt
+                    elif cpt.startswith(("604", "605", "625", "626", "628")):
+                        charges_26 += mnt
+
+        stock_final = max(0, stock_26 - int(ca_26 * 0.4))
+        depassement_e = max(0, ca_26 - seuil_e)
+        elig_e = (meta["regime"] != "REEL") and (ca_26 <= seuil_e)
+        dos_e = [d for d in dossiers_list if _normalize_pme_phone_digits(d.get("phone") or "") == ph_e]
+        dos_txt = ", ".join(f"{d.get('annee')}={d.get('statut')}" for d in dos_e) if dos_e else "Aucun dossier créé"
+        cpts_txt = ", ".join(f"{k}:{v} F" for k, v in sorted(cpt_totals.items())) or "Aucun compte"
+
+        lines = [
+            f"- {e_obj.get('nom_entreprise') or ph_e} ({ph_e}) | NINEA: {ninea_e} | Activité: {meta['activite']} | Forme: {meta['forme']} | Régime: {meta['regime']} | Éligible SMT/CGU: {'Oui' if elig_e else 'Non'} (Seuil {seuil_e} F, Dépassement {depassement_e} F)",
+            f"  2026 -> CA: {ca_26} F | Achats/Charges: {ach_26} F | Stock final estimé: {stock_final} F | Résultat (CA-Achats): {ca_26 - ach_26} F | Loyers(622): {loyers_26} F | Personnel/Prévoyance(66): {pers_26} F | Charges fixes: {charges_26} F",
+            f"  Écritures total: {len(txs_list)} (dont {len(txs_26)} en 2026) | Avec pièce: {nb_pieces}, Sans pièce: {nb_sans_piece} | Comptes 2026: {cpts_txt} | Dossiers fiscaux: {dos_txt}",
+        ]
+        limit_n = 60 if detailed else 8
+        for t in txs_list[:limit_n]:
+            lines.append(
+                f"    * {str(t.get('date_operation') or '')[:10]} | {t.get('type_flux')} | Cpt {t.get('compte_syscohada')} | {int(round(float(t.get('montant_fcfa') or 0)))} F | {t.get('mode_paiement') or t.get('source_paiement') or 'ESPECES'} | {t.get('libelle') or ''} | Statut={t.get('statut_validation') or 'VALIDE_PME'}"
             )
+        return lines
+
+    context_lines = [
+        f"Comptable connecté : {cnom} (ID: {cid}) | Portefeuille : {len(portefeuille)} entreprise(s) | Opérations dans Journal du jour : {len(journal_ops)} | Journaux scellés : {len(journal_archives)} | Dossiers : {len(dossiers_list)}.",
+        "FONCTIONNEMENT DU PORTAIL COMPTABLE :",
+        "1. Supervision : Pause/Play du flux temps réel, recherche par N° ligne, Analyse comptable par lot (récap par piliers + Code rouge), bouton Modifier (motif obligatoire min 5 car.), Supprimer, Régler/Valider, Annuler dern. modif.",
+        "2. Journal : Page du jour remise à zéro après scellement (déclaration nominative immuable avec hash).",
+        "3. Entreprises : Liste des PME affectées à ce comptable uniquement.",
+        "4. Auditer (SMT) : EI <= 50M (CGU), Sociétés SARL/SAS/SA/SUARL <= 60M (SMT hors CGU), > plafond ou REEL => Non (Passage Réel). Triés non éligibles d'abord.",
+        "5. Liasse fiscale : Calcul 365 jours (1er jan -> 31 déc) -> CA, Achats, Stock = max(0, cumul achats 60/31 - 40% CA), Résultat = CA - Achats, bloc Moyens d'exploitation (véhicules/matériels 21-24, loyers 622, personnel/prévoyance 66, charges fixes 604/605/625/626/628), Livre journal des recettes + Registre annuel des achats triés chronologiquement. Approuver crée le dossier (statut APPROUVE), puis cliquer Terminer (statut TERMINE).",
+        "6. Envoi PME : Affiche les dossiers TERMINE/ENVOYE prêts à envoyer aux PME sur GROWTH.",
+        "",
+        "ÉTAT COMPLET DES ENTREPRISES DU PORTEFEUILLE :",
+    ]
+    if target:
+        txs = await asyncio.to_thread(get_transactions_resilient, str(target.get("id") or "")) if target.get("id") else []
+        context_lines.extend(_summarize_company(target, txs, detailed=True))
     else:
         for e in portefeuille[:25]:
-            meta = _extract_ent_meta(e)
             txs_e = await asyncio.to_thread(get_transactions_resilient, str(e.get("id") or "")) if e.get("id") else []
-            ca_e = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_e if str(t.get("date_operation") or "").startswith("2026") and (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
-            ach_e = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs_e if str(t.get("date_operation") or "").startswith("2026") and not (str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE") or str(t.get("compte_syscohada") or "").startswith("7")))
-            context_lines.append(
-                f"  - {e.get('nom_entreprise') or e.get('telephone_whatsapp')} | Activité : {meta['activite']} | {meta['forme']} / {meta['regime']} | CA 2026 : {ca_e} F | Achats 2026 : {ach_e} F | Écritures : {len(txs_e)}"
-            )
+            context_lines.extend(_summarize_company(e, txs_e, detailed=False))
 
     hist = payload.get("history") if isinstance(payload.get("history"), list) else []
     hist_txt = "\n".join(
@@ -16569,13 +16633,12 @@ async def api_audit_comptable_assistant_chat(request: Request, payload: Dict[str
         raise HTTPException(status_code=503, detail="GEMINI_API_KEY non configurée sur le serveur.")
 
     system_prompt = (
-        "Tu es l'Assistant Expert-Comptable IA de GROWTH (SYSCOHADA révisé & CGI Sénégal).\n"
-        "RÈGLES DE RÉPONSE STRICTES :\n"
-        "1. N'utilise JAMAIS de dièses (#, ##, ###), JAMAIS d'astérisques (**), ni de guillemets inutiles. Écris en texte brut propre, clair, direct et concis.\n"
-        "2. Va droit au but : donne la réponse concrète que le comptable cherche en t'appuyant sur l'activité réelle et les écritures exactes de l'entreprise dans le contexte ci-dessous (ne fais pas de longs cours théoriques avec 'si c'est du commerce ou si c'est du service' quand tu as déjà l'activité et les écritures).\n"
-        "3. Si un montant (ex: Total Achats = 0 F) vient du fait qu'aucune opération d'achat/charge n'a été enregistrée en base pour cette entreprise sur l'année, dis-le directement et indique exactement quoi vérifier ou demander à la PME.\n"
-        "4. Rappels seuils Sénégal : CGU = 50 000 000 F (EI uniquement), SMT = 60 000 000 F (Sociétés SARL/SAS/SA/SUARL), au-delà = Régime Réel.\n\n"
-        "DONNÉES DU PORTEFEUILLE :\n" + "\n".join(context_lines)
+        "Tu es l'Assistant Expert-Comptable IA intégré au système GROWTH / AUTOENGINE_Comptable (SYSCOHADA révisé & CGI Sénégal).\n"
+        "Tu as accès ci-dessous à tout le fonctionnement du portail comptable et aux données réelles de chaque entreprise du portefeuille.\n"
+        "RÈGLES STRICTES :\n"
+        "1. N'utilise JAMAIS de dièses (#, ##, ###), JAMAIS d'astérisques (**), ni de guillemets inutiles. Écris en texte brut propre, direct et facile à lire.\n"
+        "2. Réponds exactement à ce que demande le comptable en t'appuyant sur les faits du système (activité réelle, comptes utilisés, écritures exactes, seuils, statut des dossiers, formules du portail). Ne donne jamais de suppositions théoriques quand tu as les chiffres réels sous les yeux.\n\n"
+        + "\n".join(context_lines)
     )
     q_effective = question or "Analyse attentivement l'image et/ou la note vocale ci-jointe et réponds clairement au comptable."
     user_prompt = (f"Historique récent :\n{hist_txt}\n\n" if hist_txt else "") + f"Question du comptable : {q_effective}"
