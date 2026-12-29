@@ -5016,8 +5016,8 @@
         }
 
         function _detecterCategorieChargePme(ec) {
-            const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
-            const lib = (ec.libelle || '').toLowerCase();
+            const cpt = String((ec && ec.compte) || '').replace(/[^0-9]/g, '');
+            const lib = String((ec && ec.libelle) || '').toLowerCase();
             if (cpt.startsWith('622') || lib.includes('loyer')) return 'Loyer & Locaux';
             if (cpt.startsWith('605') || lib.includes('eau') || lib.includes('elec') || lib.includes('senelec') || lib.includes('woyofal')) return 'Énergie & Factures';
             if (cpt.startsWith('624') || lib.includes('transport') || lib.includes('livraison') || lib.includes('carburant')) return 'Transport & Courses';
