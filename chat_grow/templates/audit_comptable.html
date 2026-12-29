@@ -227,10 +227,15 @@
                 <section class="bg-white rounded-2xl border border-[#e2e8f0] p-5 space-y-4">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <span class="text-[10.5px] font-black uppercase text-[#ca8a04]">Journal du Jour (Page vierge à chaque nouvelle journée)</span>
-                            <h2 id="journalTitreJour" class="text-lg font-black text-[#0f172a]">Opérations du --/--/2026</h2>
+                            <h2 class="text-xl font-black text-[#0f172a]">Journal <span class="text-[#c2410c]">Général</span></h2>
+                            <div id="journalTitreJour" class="text-[11px] text-[#64748b] font-medium">Opérations du --/--/2026</div>
                         </div>
-                        <span id="journalPlageLbl" class="px-3 py-1 rounded-full bg-[#f8fafc] border border-[#e2e8f0] font-semibold text-[#64748b]">-- → --</span>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <select id="selJournalEntreprise" onchange="chargerJournalJour()" class="px-3 py-1.5 rounded-xl bg-[#f8fafc] border border-[#cbd5e1] font-bold text-[#0f172a] text-xs min-w-[220px]">
+                                <option value="">Toutes les entreprises</option>
+                            </select>
+                            <span id="journalPlageLbl" class="px-3 py-1.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] font-semibold text-[#64748b]">-- → --</span>
+                        </div>
                     </div>
                     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                         <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">CA du jour</div><div id="jKpiCa" class="text-lg font-black text-[#16a34a] mt-0.5">0 F</div></div>
@@ -238,12 +243,38 @@
                         <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">Stock du jour</div><div id="jKpiStock" class="text-lg font-black text-[#ca8a04] mt-0.5">0 F</div></div>
                         <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">Moyenne d'exploitation</div><div id="jKpiMoy" class="text-lg font-black text-[#0f172a] mt-0.5">0 F</div></div>
                     </div>
-                    <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl max-h-[340px]">
+
+                    <div class="flex items-center gap-2">
+                        <div class="flex-1 flex items-center rounded-full border border-[#cbd5e1] bg-white pl-4 pr-1 py-1 focus-within:border-[#c2410c]">
+                            <input id="journalSearchInput" type="text" oninput="renderJournalCourantFiltered()" placeholder="Rechercher une vente, dépense, entreprise, compte ou montant..." class="flex-1 text-xs font-medium focus:outline-none bg-transparent">
+                            <span class="w-8 h-8 rounded-full bg-[#c2410c] text-white flex items-center justify-center shrink-0"><i class="fa-solid fa-magnifying-glass text-[11px]"></i></span>
+                        </div>
+                    </div>
+                    <div id="journalCatPills" class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onclick="setJournalCat('ALL')" data-jc="ALL" class="jc-btn px-3 py-1 rounded-full bg-[#c2410c] text-white font-bold text-[11px] cursor-pointer">Tous</button>
+                        <button type="button" onclick="setJournalCat('701')" data-jc="701" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Ventes (701)</button>
+                        <button type="button" onclick="setJournalCat('601')" data-jc="601" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Achats (601)</button>
+                        <button type="button" onclick="setJournalCat('WAVE')" data-jc="WAVE" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Wave Business</button>
+                        <button type="button" onclick="setJournalCat('OM')" data-jc="OM" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">OM Business</button>
+                        <button type="button" onclick="setJournalCat('571')" data-jc="571" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Espèces / Caisse (571)</button>
+                        <button type="button" onclick="setJournalCat('521')" data-jc="521" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Banque (521)</button>
+                        <button type="button" onclick="setJournalCat('624')" data-jc="624" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Transport &amp; Courses (624)</button>
+                        <button type="button" onclick="setJournalCat('605')" data-jc="605" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Énergie &amp; Factures (605)</button>
+                        <button type="button" onclick="setJournalCat('622')" data-jc="622" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Loyer &amp; Charges (622)</button>
+                        <button type="button" onclick="setJournalCat('661')" data-jc="661" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Salaires &amp; Paie (661)</button>
+                        <button type="button" onclick="setJournalCat('631')" data-jc="631" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Commissions (631/632)</button>
+                        <button type="button" onclick="setJournalCat('411')" data-jc="411" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Crédits Clients (411)</button>
+                        <button type="button" onclick="setJournalCat('401')" data-jc="401" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Fournisseurs &amp; Dettes (401)</button>
+                        <button type="button" onclick="setJournalCat('241')" data-jc="241" class="jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer">Matériel &amp; Immo (241)</button>
+                    </div>
+
+                    <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl max-h-[400px]">
                         <table class="w-full text-left text-[11.5px]">
-                            <thead class="bg-white border-b border-[#e2e8f0] text-[#64748b] uppercase text-[10px] font-semibold">
-                                <tr><th class="p-2.5">Date</th><th class="p-2.5">Entreprise</th><th class="p-2.5">Libellé</th><th class="p-2.5">Compte</th><th class="p-2.5 text-right">Débit</th><th class="p-2.5 text-right">Crédit</th><th class="p-2.5">Visé par</th></tr>
+                            <thead class="bg-white border-b border-[#e2e8f0] text-[#64748b] uppercase text-[10px] font-bold sticky top-0">
+                                <tr><th class="p-3 w-24">Date</th><th class="p-3">Opération</th><th class="p-3 text-right w-32">Débit</th><th class="p-3 text-right w-32">Crédit</th><th class="p-3 text-center w-16">Pièce</th></tr>
                             </thead>
                             <tbody id="journalCourantBody" class="divide-y divide-[#f1f5f9]"></tbody>
+                            <tfoot id="journalCourantFoot" class="bg-[#fff7ed] border-t border-[#fed7aa] font-black text-[#0f172a] sticky bottom-0"></tfoot>
                         </table>
                     </div>
                     <div class="p-4 rounded-xl bg-[#fefce8] border border-[#fde047] space-y-2.5">
@@ -871,11 +902,75 @@
             }
         });
 
+        let _journalCourantRaw = [];
+        let _journalCat = 'ALL';
+        function setJournalCat(cat) {
+            _journalCat = cat || 'ALL';
+            document.querySelectorAll('.jc-btn').forEach(b => {
+                const act = b.dataset.jc === _journalCat;
+                b.className = act ? 'jc-btn px-3 py-1 rounded-full bg-[#c2410c] text-white font-bold text-[11px] cursor-pointer' : 'jc-btn px-3 py-1 rounded-full bg-white border border-[#e2e8f0] hover:bg-[#f8fafc] text-[#0f172a] font-semibold text-[11px] cursor-pointer';
+            });
+            renderJournalCourantFiltered();
+        }
+        function renderJournalCourantFiltered() {
+            const q = (document.getElementById('journalSearchInput')?.value || '').trim().toLowerCase();
+            const list = (_journalCourantRaw || []).filter(op => {
+                const cpt = String(op.compte_syscohada || '').trim();
+                const src = String(op.source_paiement || '').toUpperCase();
+                const lib = String(op.libelle || '').toLowerCase();
+                if (_journalCat !== 'ALL') {
+                    if (_journalCat === 'WAVE' && !src.includes('WAVE') && !lib.includes('wave')) return false;
+                    else if (_journalCat === 'OM' && !src.includes('ORANGE') && !src.includes('OM') && !lib.includes('orange')) return false;
+                    else if (_journalCat === '631' && !cpt.startsWith('631') && !cpt.startsWith('632')) return false;
+                    else if (_journalCat !== 'WAVE' && _journalCat !== 'OM' && _journalCat !== '631' && !cpt.startsWith(_journalCat)) return false;
+                }
+                if (q) {
+                    const hay = `${op.nom_entreprise || ''} ${op.libelle || ''} ${cpt} ${op.debit_fcfa || ''} ${op.credit_fcfa || ''} ${op.vise_par || ''}`.toLowerCase();
+                    if (!hay.includes(q)) return false;
+                }
+                return true;
+            });
+            let totDeb = 0, totCred = 0;
+            document.getElementById('journalCourantBody').innerHTML = list.map(op => {
+                const deb = Number(op.debit_fcfa || 0);
+                const cred = Number(op.credit_fcfa || 0);
+                totDeb += deb;
+                totCred += cred;
+                const dh = String(op.date_heure || '');
+                const dDay = dh.slice(8, 10) && dh.slice(5, 7) ? `${dh.slice(8, 10)}/${dh.slice(5, 7)}` : dh;
+                const dYr = dh.slice(0, 4) ? `/${dh.slice(0, 4)}` : '';
+                const dTime = dh.slice(11, 16) || '';
+                const pieceCell = op.piece_url
+                    ? `<button type="button" data-url="${escHtml(op.piece_url)}" data-title="${escHtml(op.libelle)}" onclick="ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="w-8 h-8 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f8fafc] text-[#0f172a] inline-flex items-center justify-center cursor-pointer"><i class="fa-regular fa-file-lines"></i></button>`
+                    : '<span class="text-[#94a3b8]">—</span>';
+                return `<tr class="hover:bg-[#f8fafc]">
+                    <td class="p-3 whitespace-nowrap"><div class="font-bold text-[#0f172a]">${escHtml(dDay)}<span class="text-[#94a3b8] font-medium">${escHtml(dYr)}</span></div><div class="text-[10px] text-[#64748b]">${escHtml(dTime)}</div></td>
+                    <td class="p-3"><div class="font-bold text-[#0f172a]">${escHtml(op.libelle)}</div><div class="flex flex-wrap items-center gap-1.5 mt-1"><span class="px-1.5 py-0.5 rounded bg-[#fff7ed] border border-[#fed7aa] text-[#c2410c] font-bold text-[10px]">${escHtml(op.compte_syscohada || '—')}</span><span class="text-[10.5px] text-[#64748b] font-semibold">${escHtml(op.nom_entreprise)}</span><span class="text-[10px] text-[#94a3b8]">• Visé : ${escHtml(op.vise_par)}</span></div></td>
+                    <td class="p-3 text-right font-black text-[#0f172a] whitespace-nowrap">${deb ? fmtF(deb).replace(' F', '') : '-'}</td>
+                    <td class="p-3 text-right font-black text-[#0f172a] whitespace-nowrap">${cred ? fmtF(cred).replace(' F', '') : '-'}</td>
+                    <td class="p-3 text-center">${pieceCell}</td>
+                </tr>`;
+            }).join('') || '<tr><td colspan="5" class="p-6 text-center text-[#64748b]">Page vierge : aucune opération validée pour cette sélection.</td></tr>';
+            const foot = document.getElementById('journalCourantFoot');
+            if (foot) {
+                foot.innerHTML = `<tr><td class="p-3">TOTAL</td><td class="p-3 text-[#64748b] font-bold">${list.length} opération(s)</td><td class="p-3 text-right whitespace-nowrap">${fmtF(totDeb)}</td><td class="p-3 text-right whitespace-nowrap">${fmtF(totCred)}</td><td></td></tr>`;
+            }
+        }
+
         async function chargerJournalJour() {
-            const url = `/api/audit-comptable/journal-jour?date_debut=${encodeURIComponent(_jRangeStart || '')}&date_fin=${encodeURIComponent(_jRangeEnd || '')}`;
+            const ph = document.getElementById('selJournalEntreprise')?.value || '';
+            const url = `/api/audit-comptable/journal-jour?date_debut=${encodeURIComponent(_jRangeStart || '')}&date_fin=${encodeURIComponent(_jRangeEnd || '')}&phone=${encodeURIComponent(ph)}`;
             const r = await fetch(url, { credentials: 'include' });
             if (!r.ok) return;
             const d = await r.json();
+            const selE = document.getElementById('selJournalEntreprise');
+            if (selE) {
+                const curPh = selE.value;
+                const ents = d.entreprises_journal || [];
+                selE.innerHTML = `<option value="">Toutes les entreprises (${d.total_toutes_entreprises || 0} op.)</option>` +
+                    ents.map(e => `<option value="${escHtml(e.phone)}">${escHtml(e.nom_entreprise)} (${e.nb_ops} op.)</option>`).join('');
+                selE.value = curPh;
+            }
             document.getElementById('journalTitreJour').textContent = `Opérations du ${d.date_jour} (${d.nb_entreprises} entreprises)`;
             document.getElementById('journalPlageLbl').textContent = `${d.debut_session} → ${d.fin_session}`;
             const k = d.indicateurs_jour || {};
@@ -885,16 +980,8 @@
             document.getElementById('jKpiMoy').textContent = fmtF(k.moyenne_exploitation || 0);
             document.getElementById('lblJournalEngagement').textContent = `Moi, ${d.comptable_nom || 'Comptable'}, valide le journal de ces ${d.nb_entreprises || 0} entreprises à cette date (${d.date_jour}). Ce journal deviendra immuable.`;
 
-            document.getElementById('journalCourantBody').innerHTML = (d.courant || []).map(op => `
-                <tr>
-                    <td class="p-2.5 text-[#64748b] whitespace-nowrap">${escHtml(op.date_heure)}</td>
-                    <td class="p-2.5 font-bold">${escHtml(op.nom_entreprise)}</td>
-                    <td class="p-2.5">${escHtml(op.libelle)}</td>
-                    <td class="p-2.5 font-bold text-[#ca8a04]">${escHtml(op.compte_syscohada)}</td>
-                    <td class="p-2.5 text-right font-bold text-[#dc2626]">${op.debit_fcfa ? fmtF(op.debit_fcfa) : '—'}</td>
-                    <td class="p-2.5 text-right font-bold text-[#16a34a]">${op.credit_fcfa ? fmtF(op.credit_fcfa) : '—'}</td>
-                    <td class="p-2.5 font-semibold text-[#0f172a]">${escHtml(op.vise_par)}</td>
-                </tr>`).join('') || '<tr><td colspan="7" class="p-6 text-center text-[#64748b]">Page vierge : aucune opération validée aujourd\'hui pour l\'instant.</td></tr>';
+            _journalCourantRaw = d.courant || [];
+            renderJournalCourantFiltered();
 
             document.getElementById('journalArchivesList').innerHTML = (d.archives || []).map(a => `
                 <div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2">

@@ -15304,6 +15304,8 @@ async def api_audit_comptable_review(request: Request, payload: Dict[str, Any]):
                     "compte_syscohada": str(it_p.get("compte_syscohada") or ""),
                     "debit_fcfa": int(round(float(it_p.get("debit_fcfa") or 0))),
                     "credit_fcfa": int(round(float(it_p.get("credit_fcfa") or 0))),
+                    "piece_url": str(it_p.get("piece_url") or ""),
+                    "source_paiement": str(it_p.get("source_paiement") or ""),
                     "vise_par": cnom_r,
                     "validated_at": now_iso,
                 })
@@ -16241,6 +16243,8 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
                     "compte_syscohada": str(it.get("compte_syscohada") or ""),
                     "debit_fcfa": int(round(float(it.get("debit_fcfa") or 0))),
                     "credit_fcfa": int(round(float(it.get("credit_fcfa") or 0))),
+                    "piece_url": str(it.get("piece_url") or ""),
+                    "source_paiement": str(it.get("source_paiement") or ""),
                     "vise_par": cnom,
                     "validated_at": now_iso,
                 })
@@ -16270,7 +16274,7 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
 
 
 @app.get("/api/audit-comptable/journal-jour")
-async def api_audit_comptable_journal_jour(request: Request, date: str = "", date_debut: str = "", date_fin: str = ""):
+async def api_audit_comptable_journal_jour(request: Request, date: str = "", date_debut: str = "", date_fin: str = "", phone: str = ""):
     if not check_audit_comptable_access(request):
         raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
     ctx = _get_audit_comptable_context(request)
@@ -16278,7 +16282,16 @@ async def api_audit_comptable_journal_jour(request: Request, date: str = "", dat
     cnom = str(ctx.get("comptable_nom") or "Comptable")
     allowed_set = ctx.get("allowed_phones")
     st_doc = _load_comptable_state_doc(cid, "journal")
-    courant = sorted(list(st_doc.get("courant") or []), key=lambda x: str(x.get("date_heure") or x.get("validated_at") or ""))
+    all_courant = sorted(list(st_doc.get("courant") or []), key=lambda x: str(x.get("date_heure") or x.get("validated_at") or ""))
+    ent_counts: Dict[str, Dict[str, Any]] = {}
+    for x in all_courant:
+        ph_x = _normalize_pme_phone_digits(str(x.get("phone") or "")) or str(x.get("phone") or "")
+        if not ph_x:
+            continue
+        rec = ent_counts.setdefault(ph_x, {"phone": ph_x, "nom_entreprise": str(x.get("nom_entreprise") or ph_x), "nb_ops": 0})
+        rec["nb_ops"] += 1
+    ph_filter = _normalize_pme_phone_digits(phone) if phone else ""
+    courant = [x for x in all_courant if not ph_filter or (_normalize_pme_phone_digits(str(x.get("phone") or "")) or str(x.get("phone") or "")) == ph_filter]
     archives = list(st_doc.get("archives") or [])
     if date:
         archives = [a for a in archives if str(a.get("date_jour") or "") == date.strip()]
@@ -16299,6 +16312,8 @@ async def api_audit_comptable_journal_jour(request: Request, date: str = "", dat
         "status": "ok",
         "comptable_nom": cnom,
         "nb_entreprises": nb_ent,
+        "entreprises_journal": sorted(ent_counts.values(), key=lambda r: r["nom_entreprise"].lower()),
+        "total_toutes_entreprises": len(all_courant),
         "date_jour": datetime.now().strftime("%d/%m/%Y"),
         "debut_session": str(st_doc.get("debut_session") or datetime.now().strftime("%Y-%m-%d 00:00")),
         "fin_session": str(st_doc.get("fin_session") or datetime.now().strftime("%Y-%m-%d %H:%M")),
