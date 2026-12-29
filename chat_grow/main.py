@@ -12330,11 +12330,9 @@ async def api_depenses_justificatif(request: Request):
     if not ent_id:
         raise HTTPException(status_code=400, detail="Entreprise introuvable pour ce téléversement.")
 
-    vision_res = await asyncio.to_thread(
-        _analyser_justificatif_depense_vision, file_bytes, mime_type, expected_amount, expected_libelle
-    )
-    alerts = vision_res.get("alerts") or []
-    new_status = "A_VERIFIER_CABINET" if alerts else "VALIDE_PME"
+    vision_res = {}
+    alerts = []
+    new_status = "PIECE_NON_AUDITEE"
 
     target_id = tx_id
     if not target_id:
@@ -12407,16 +12405,18 @@ async def api_depenses_justificatif(request: Request):
         update_onboarding_state(phone, "pending_preuve_tx", None)
     except Exception:
         pass
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
 
     return {
-        "status": "warning" if alerts else "success",
+        "status": "success",
+        "message": "Le document est bien reçu, ça sera audité par un comptable, sera vérifié par l'équipe Grow.",
         "url": protected_url,
         "piece_id": archived["piece_id"],
         "storage_status": archived["storage_status"],
         "cloud_synced": archived["cloud_synced"],
         "statut_validation": new_status,
-        "alerts": alerts,
-        "vision": vision_res,
+        "alerts": [],
+        "vision": {},
     }
 
 
@@ -15142,7 +15142,9 @@ async def api_audit_comptable_flux(
                     jours_sans_piece = max(0, (now_dt.date() - op_d).days)
                 except Exception:
                     jours_sans_piece = 0
-            alerte = ""
+            rev = reviews_map.get(tid) or {}
+            t_sv = str(t.get("statut_validation") or "").strip().upper()
+            rev_st = str(rev.get("statut") or "") or (t_sv if t_sv in ("VALIDE", "MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE") else "")
             if mnt > 0 and dup_key in seen_dup:
                 alerte = "Doublon possible"
             elif not cpt:
@@ -15151,10 +15153,9 @@ async def api_audit_comptable_flux(
                 alerte = f"Montant élevé sans pièce ({jours_sans_piece}j)" if jours_sans_piece >= 14 else "Montant élevé sans pièce"
             elif not has_piece and not cpt.startswith("7") and jours_sans_piece >= 14:
                 alerte = f"Pièce manquante depuis {jours_sans_piece}j (Relance comptable)"
+            elif has_piece and rev_st not in ("VALIDE", "CORRIGE"):
+                alerte = "Pièce justificative non auditée"
             seen_dup.add(dup_key)
-            rev = reviews_map.get(tid) or {}
-            t_sv = str(t.get("statut_validation") or "").strip().upper()
-            rev_st = str(rev.get("statut") or "") or (t_sv if t_sv in ("VALIDE", "MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE") else "")
             if rev_st in ("VALIDE", "CORRIGE"):
                 alerte = ""
             if alerte:
@@ -15453,6 +15454,11 @@ def _ensure_audit_pme_questions_table(conn) -> None:
         conn.commit()
     except Exception:
         pass
+    try:
+        conn.execute("ALTER TABLE audit_pme_questions ADD COLUMN comptable_piece_url TEXT NOT NULL DEFAULT ''")
+        conn.commit()
+    except Exception:
+        pass
 
 
 def _ensure_audit_comptable_notifs_table(conn) -> None:
@@ -15506,28 +15512,52 @@ def _push_audit_comptable_notif(
 
 
 @app.post("/api/audit-comptable/question-pme")
-async def api_audit_comptable_question_pme(request: Request, payload: Dict[str, Any]):
+async def api_audit_comptable_question_pme(request: Request):
     if not check_audit_comptable_access(request):
         raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
-    clean_p = re.sub(r"\D", "", str(payload.get("phone") or ""))
-    tx_id = str(payload.get("tx_id") or "").strip()
-    question = str(payload.get("question") or "").strip()[:500]
-    anomalie = str(payload.get("anomalie") or "").strip()[:120]
-    libelle = str(payload.get("libelle") or "").strip()[:160]
-    mnt = int(round(float(payload.get("montant_fcfa") or 0)))
+    ctype = (request.headers.get("content-type") or "").lower()
+    uploaded_file = None
+    if "multipart/form-data" in ctype:
+        form = await request.form()
+        raw_phone = str(form.get("phone") or "")
+        tx_id = str(form.get("tx_id") or "").strip()
+        question = str(form.get("question") or "").strip()[:500]
+        anomalie = str(form.get("anomalie") or "").strip()[:120]
+        libelle = str(form.get("libelle") or "").strip()[:160]
+        try:
+            mnt = int(round(float(form.get("montant_fcfa") or 0)))
+        except Exception:
+            mnt = 0
+        f_cand = form.get("file")
+        if f_cand and hasattr(f_cand, "read") and getattr(f_cand, "filename", ""):
+            uploaded_file = f_cand
+    else:
+        payload = await request.json()
+        raw_phone = str(payload.get("phone") or "")
+        tx_id = str(payload.get("tx_id") or "").strip()
+        question = str(payload.get("question") or "").strip()[:500]
+        anomalie = str(payload.get("anomalie") or "").strip()[:120]
+        libelle = str(payload.get("libelle") or "").strip()[:160]
+        mnt = int(round(float(payload.get("montant_fcfa") or 0)))
+    clean_p = re.sub(r"\D", "", raw_phone)
     if not clean_p or not question:
         raise HTTPException(status_code=400, detail="phone et question requis.")
     qid = f"aq_{uuid.uuid4().hex[:10]}"
     now_iso = datetime.utcnow().isoformat()
+    comptable_piece_url = ""
+    if uploaded_file is not None:
+        ent_id_c = _resolve_entreprise_id_for_phone(clean_p)
+        up = await _save_courrier_upload(uploaded_file, clean_p=clean_p, ent_id=ent_id_c, courrier_id=f"cqp_{qid[:8]}")
+        comptable_piece_url = str(up.get("file_url") or "").strip()
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     try:
         _ensure_audit_pme_questions_table(conn)
         conn.execute(
             """INSERT INTO audit_pme_questions
-            (id, tx_id, phone, question, anomalie, montant_fcfa, libelle, reponse, lu_pme, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, ?)""",
-            (qid, tx_id, clean_p, question, anomalie, mnt, libelle, now_iso),
+            (id, tx_id, phone, question, anomalie, montant_fcfa, libelle, reponse, lu_pme, created_at, comptable_piece_url)
+            VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, ?, ?)""",
+            (qid, tx_id, clean_p, question, anomalie, mnt, libelle, now_iso, comptable_piece_url),
         )
         conn.commit()
     finally:
@@ -15541,14 +15571,14 @@ async def api_audit_comptable_question_pme(request: Request, payload: Dict[str, 
                 "severity": "WARNING",
                 "title": "Validation comptable (Oui / Non)",
                 "body": question[:200],
-                "action": {"view": "notifications", "cat": "VALIDATION", "question_id": qid, "tx_id": tx_id, "label": "Répondre Oui / Non"},
+                "action": {"view": "notifications", "cat": "VALIDATION", "question_id": qid, "tx_id": tx_id, "comptable_piece_url": comptable_piece_url, "label": "Répondre Oui / Non"},
             },
             get_onboarding_state,
             update_onboarding_state,
         )
     except Exception:
         pass
-    return {"status": "ok", "id": qid, "tx_id": tx_id, "phone": clean_p, "question": question, "created_at": now_iso}
+    return {"status": "ok", "id": qid, "tx_id": tx_id, "phone": clean_p, "question": question, "comptable_piece_url": comptable_piece_url, "created_at": now_iso}
 
 
 @app.get("/api/audit-comptable/questions")
@@ -15683,9 +15713,9 @@ async def api_pme_validation_questions_upload_piece(
             )
             conn.execute(
                 """INSERT INTO audit_supervision_reviews (tx_id, phone, statut, observation, compte_suggere, auteur, updated_at)
-                   VALUES (?, ?, 'CORRIGE', ?, '', 'PME_PIECE', ?)
-                   ON CONFLICT(tx_id) DO UPDATE SET statut = 'CORRIGE', observation = excluded.observation, updated_at = excluded.updated_at""",
-                (tx_id, clean_p, f"Pièce uploadée par la PME ({file.filename})", now_iso),
+                   VALUES (?, ?, 'PIECE_NON_AUDITEE', ?, '', 'PME_PIECE', ?)
+                   ON CONFLICT(tx_id) DO UPDATE SET statut = 'PIECE_NON_AUDITEE', observation = excluded.observation, updated_at = excluded.updated_at""",
+                (tx_id, clean_p, f"Pièce uploadée par la PME ({file.filename}) — à auditer", now_iso),
             )
         _push_audit_comptable_notif(
             conn,
@@ -15706,15 +15736,22 @@ async def api_pme_validation_questions_upload_piece(
 
 
 @app.get("/api/audit-comptable/notifications")
-async def api_audit_comptable_notifications(request: Request):
+async def api_audit_comptable_notifications(request: Request, phone: str = ""):
     if not check_audit_comptable_access(request):
         raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    allowed_set = ctx.get("allowed_phones")
+    ph_filter = _normalize_pme_phone_digits(phone) if phone else ""
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
     try:
         _ensure_audit_comptable_notifs_table(conn)
-        rows = conn.execute("SELECT * FROM audit_comptable_notifications ORDER BY created_at DESC LIMIT 100").fetchall()
+        rows = conn.execute("SELECT * FROM audit_comptable_notifications ORDER BY created_at DESC LIMIT 200").fetchall()
         items = [dict(r) for r in rows]
+        if allowed_set is not None:
+            items = [x for x in items if (_normalize_pme_phone_digits(str(x.get("phone") or "")) or str(x.get("phone") or "")) in allowed_set]
+        if ph_filter:
+            items = [x for x in items if (_normalize_pme_phone_digits(str(x.get("phone") or "")) or str(x.get("phone") or "")) == ph_filter]
         unread = sum(1 for x in items if not int(x.get("lu_comptable") or 0))
         return {"status": "ok", "unread_count": unread, "items": items}
     finally:
