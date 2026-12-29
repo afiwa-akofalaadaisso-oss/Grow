@@ -192,7 +192,6 @@
                         </div>
                         <div id="playerBody" class="space-y-3 text-xs"></div>
                         <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#e2e8f0] text-xs">
-                            <button type="button" onclick="quickAction('piece')" class="px-3 py-1.5 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] font-semibold cursor-pointer"><i class="fa-solid fa-file-pdf mr-1"></i>Voir pièce</button>
                             <button type="button" onclick="if(_items[_idx]) reglerAlerteAudit(_items[_idx].id, _items[_idx].phone)" class="px-3 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold cursor-pointer"><i class="fa-solid fa-check-double mr-1"></i>Régler</button>
                             <button type="button" onclick="quickAction('valider')" class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer"><i class="fa-solid fa-check mr-1"></i>Valider</button>
                         </div>
@@ -1087,7 +1086,7 @@
             if (_idx >= _items.length) _idx = 0;
             if (_idx < 0) _idx = _items.length - 1;
             const it = _items[_idx];
-            pos.textContent = `${String(_idx + 1).padStart(2, '0')} / ${String(_items.length).padStart(2, '0')} • Défilement 1 s (jamais auto-validé)`;
+            pos.textContent = `${String(_idx + 1).padStart(2, '0')} / ${String(_items.length).padStart(2, '0')} • Jamais auto-validé`;
             const debLines = (it.lignes_debit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#dc2626] mt-0.5">${fmtF(l.montant)}</div>`).join('');
             const credLines = (it.lignes_credit || []).map(l => `<div class="font-bold text-[#ca8a04]">${escHtml(l.compte)} — ${escHtml(l.intitule)}</div><div class="text-lg font-black text-[#16a34a] mt-0.5">${fmtF(l.montant)}</div>`).join('');
             const pieceBox = it.piece_url
@@ -1607,7 +1606,7 @@
             if (elNonVues) elNonVues.textContent = String(st.nb_alertes_non_vues ?? 0);
             const elVues = document.getElementById('statAlertesVues');
             if (elVues) elVues.textContent = String(st.nb_alertes_vues ?? 0);
-            document.getElementById('statSansPiece').textContent = `${st.nb_alertes || 0} alerte(s) • ${st.nb_sans_piece || 0} sans pièce`;
+            document.getElementById('statSansPiece').textContent = `${st.nb_sans_piece || 0} sans pièce`;
             document.getElementById('statValides').textContent = String(st.nb_valides || 0);
             document.getElementById('hdrAlertBadge').textContent = String(st.nb_a_controler ?? st.nb_alertes ?? 0);
             if (!_streamPaused) document.getElementById('fluxRateLbl').textContent = `Flux actif • ${st.ops_per_min || 0} op/min`;
