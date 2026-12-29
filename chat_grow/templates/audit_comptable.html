@@ -137,13 +137,13 @@
 
                     <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#f1f5f9]">
                         <button type="button" onclick="setAuditFiltre('ALL')" data-f="ALL" class="af-btn px-3 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-semibold cursor-pointer">Toutes</button>
-                        <button type="button" onclick="setAuditFiltre('ALERTES')" data-f="ALERTES" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">À vérifier</button>
-                        <button type="button" onclick="setAuditFiltre('ALERTES_NON_VUES', true)" data-f="ALERTES_NON_VUES" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#dc2626] hover:bg-[#fef2f2] font-semibold cursor-pointer">Non vues</button>
-                        <button type="button" onclick="setAuditFiltre('ALERTES_VUES', true)" data-f="ALERTES_VUES" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#d97706] hover:bg-[#fffbeb] font-semibold cursor-pointer">Vues &amp; non réglées</button>
-                        <button type="button" onclick="setAuditFiltre('SANS_PIECE')" data-f="SANS_PIECE" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Sans pièce</button>
-                        <button type="button" onclick="setAuditFiltre('AVEC_PIECE')" data-f="AVEC_PIECE" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Avec pièce</button>
-                        <button type="button" onclick="setAuditFiltre('CORRECTIONS')" data-f="CORRECTIONS" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Corrections / Suivi</button>
-                        <button type="button" onclick="setAuditFiltre('VALIDE')" data-f="VALIDE" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Validées</button>
+                        <button type="button" onclick="setAuditFiltre('ALERTES')" data-f="ALERTES" class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">À vérifier</button>
+                        <button type="button" onclick="setAuditFiltre('ALERTES_NON_VUES', true)" data-f="ALERTES_NON_VUES" class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#dc2626] hover:bg-[#fef2f2] font-semibold cursor-pointer">Non vues</button>
+                        <button type="button" onclick="setAuditFiltre('ALERTES_VUES', true)" data-f="ALERTES_VUES" class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#d97706] hover:bg-[#fffbeb] font-semibold cursor-pointer">Vues &amp; non réglées</button>
+                        <button type="button" onclick="setAuditFiltre('SANS_PIECE')" data-f="SANS_PIECE" class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Sans pièce</button>
+                        <button type="button" onclick="setAuditFiltre('AVEC_PIECE')" data-f="AVEC_PIECE" class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Avec pièce</button>
+                        <button type="button" onclick="setAuditFiltre('CORRECTIONS')" data-f="CORRECTIONS" class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Corrections / Suivi</button>
+                        <button type="button" onclick="setAuditFiltre('VALIDE')" data-f="VALIDE" class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Validées</button>
                     </div>
 
                     <div class="flex items-center justify-between gap-2 pt-2 border-t border-[#f1f5f9] whitespace-nowrap overflow-x-auto">
@@ -647,7 +647,8 @@
             window._autoOpenPlayerAfterFilter = Boolean(openPlayer);
             document.querySelectorAll('.af-btn').forEach(b => {
                 const act = b.dataset.f === _auditFiltre;
-                b.className = act ? 'af-btn px-3 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-semibold cursor-pointer' : 'af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer';
+                const txtClr = b.dataset.f === 'ALERTES_NON_VUES' ? 'text-[#dc2626] hover:bg-[#fef2f2]' : (b.dataset.f === 'ALERTES_VUES' ? 'text-[#d97706] hover:bg-[#fffbeb]' : 'text-[#0f172a] hover:bg-[#f1f5f9]');
+                b.className = act ? 'af-btn px-3 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-semibold cursor-pointer' : `af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] ${txtClr} font-semibold cursor-pointer`;
             });
             chargerFluxAudit(true);
         }
