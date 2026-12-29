@@ -5065,8 +5065,11 @@
                             </div>
                         </div>`).join('')}
                     </div>
-                    ${opts.hideProgress ? '' : `<div class="w-full h-[5px] rounded-full bg-[#e2e8f0] overflow-hidden">
-                        <div class="h-full rounded-full" style="width:${pct}%; background: linear-gradient(90deg, #2b1b0e 0%, #5b391b 100%);"></div>
+                    ${opts.hideProgress ? '' : `<div class="flex items-center gap-2">
+                        <div class="flex-1 h-[5px] rounded-full bg-[#e2e8f0] overflow-hidden">
+                            <div class="h-full rounded-full" style="width:${pct}%; background: linear-gradient(90deg, #2b1b0e 0%, #5b391b 100%);"></div>
+                        </div>
+                        ${opts.showPct ? `<span class="text-[10.5px] font-black text-[#432a14] tabular-nums shrink-0">${pct}%</span>` : ''}
                     </div>`}
                     ${opts.footerLeft ? `<div class="flex items-center justify-between gap-2 pt-0.5">
                         <div class="text-[11px] font-semibold text-[#5f5b5d] truncate">${esc(opts.footerLeft)}</div>
@@ -5240,27 +5243,32 @@
                             { label: 'Imputé', val: '0 F', ico: 'fa-solid fa-arrow-down', icoBg: 'bg-[#dcfce7] text-[#16a34a]', valCls: 'text-[#16a34a]' },
                             { label: 'En cours', val: fmtF(totActif), ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: 'text-[#dc2626]' }
                         ],
-                        pct: totActif > 0 ? 35 : 0,
+                        pct: 0,
+                        showPct: true,
                         footerLeft: 'Aucune ligne détaillée sur cette période',
                         ecouterText: `${sub === 'clients' ? 'Acomptes clients' : 'Avances fournisseurs'} en cours : ${fmtF(totActif)}`
                     })}</div>`;
                     return true;
                 }
                 cardsWrap.innerHTML = `<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">${list.map(ec => {
-                    const mt = parseMontantNum(ec.credit || ec.debit);
-                    const nomTiers = ec.tiers && ec.tiers !== '—' ? ec.tiers : (ec.libelle || 'Tiers');
-                    return _mkPmeCarnetCard({
-                        icoHtml: esc((nomTiers[0] || 'A').toUpperCase()),
-                        title: nomTiers,
-                        subtitle: ec.libelle || (sub === 'clients' ? 'Acompte client' : 'Avance fournisseur'),
-                        badgeText: 'En cours',
-                        kpis: [
-                            { label: 'Montant', val: fmtF(mt), ico: 'fa-regular fa-credit-card', icoBg: 'bg-[#fff3e6] text-[#9a4a0c]' },
-                            { label: 'Imputé', val: '0 F', ico: 'fa-solid fa-arrow-down', icoBg: 'bg-[#dcfce7] text-[#16a34a]', valCls: 'text-[#16a34a]' },
-                            { label: 'Reste', val: fmtF(mt), ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: 'text-[#dc2626]' }
-                        ],
-                        pct: 40,
-                        footerLeft: ec.date || '',
+                        const mt = parseMontantNum(ec.credit || ec.debit);
+                        const nomTiers = ec.tiers && ec.tiers !== '—' ? ec.tiers : (ec.libelle || 'Tiers');
+                        const imputeMt = Number(ec.impute_fcfa || 0);
+                        const resteMt = Math.max(0, mt - imputeMt);
+                        const pctImpute = mt > 0 ? Math.max(0, Math.min(100, Math.round((imputeMt / mt) * 100))) : 0;
+                        return _mkPmeCarnetCard({
+                            icoHtml: esc((nomTiers[0] || 'A').toUpperCase()),
+                            title: nomTiers,
+                            subtitle: ec.libelle || (sub === 'clients' ? 'Acompte client' : 'Avance fournisseur'),
+                            badgeText: pctImpute >= 100 ? 'Imputé' : 'En cours',
+                            kpis: [
+                                { label: 'Montant', val: fmtF(mt), ico: 'fa-regular fa-credit-card', icoBg: 'bg-[#fff3e6] text-[#9a4a0c]' },
+                                { label: 'Imputé', val: fmtF(imputeMt), ico: 'fa-solid fa-arrow-down', icoBg: 'bg-[#dcfce7] text-[#16a34a]', valCls: 'text-[#16a34a]' },
+                                { label: 'Reste', val: fmtF(resteMt), ico: 'fa-regular fa-clock', icoBg: 'bg-[#fee2e2] text-[#dc2626]', valCls: 'text-[#dc2626]' }
+                            ],
+                            pct: pctImpute,
+                            showPct: true,
+                            footerLeft: ec.date || '',
                         ecouterText: `${nomTiers}, ${fmtF(mt)}`
                     });
                 }).join('')}</div>`;
