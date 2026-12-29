@@ -15266,6 +15266,49 @@ async def api_audit_comptable_review(request: Request, payload: Dict[str, Any]):
             json.dumps({"statut": statut, "compte_suggere": cpt_sug, "observation": obs}, ensure_ascii=False),
             "OHADA_CONTROLE_QUALITE",
         )
+    if statut == "VALIDE":
+        ctx_r = _get_audit_comptable_context(request)
+        cid_r = str(ctx_r.get("comptable_id") or "master")
+        cnom_r = str(ctx_r.get("comptable_nom") or "Comptable")
+        st_doc_r = _load_comptable_state_doc(cid_r, "journal")
+        courant_r = list(st_doc_r.get("courant") or [])
+        if not any(str(x.get("id") or "") == tx_id for x in courant_r):
+            it_p = payload.get("item") if isinstance(payload.get("item"), dict) else {}
+            if not it_p:
+                conn_q = get_sqlite_conn()
+                try:
+                    row_tx = conn_q.execute("SELECT * FROM transactions WHERE id = ?", (tx_id,)).fetchone()
+                    if row_tx:
+                        d_tx = dict(row_tx)
+                        mnt_tx = int(round(float(d_tx.get("montant_fcfa") or d_tx.get("montant") or 0)))
+                        fx_tx = str(d_tx.get("type_flux") or "").upper()
+                        it_p = {
+                            "date_heure": str(d_tx.get("date_operation") or d_tx.get("created_at") or now_iso)[:16].replace("T", " "),
+                            "phone": clean_p,
+                            "nom_entreprise": clean_p,
+                            "libelle": str(d_tx.get("libelle") or d_tx.get("description") or ""),
+                            "compte_syscohada": str(d_tx.get("compte_syscohada") or ""),
+                            "debit_fcfa": mnt_tx if fx_tx not in ("ENTREE", "RECETTE") else 0,
+                            "credit_fcfa": mnt_tx if fx_tx in ("ENTREE", "RECETTE") else 0,
+                        }
+                finally:
+                    conn_q.close()
+            if it_p:
+                courant_r.append({
+                    "id": tx_id,
+                    "date_heure": str(it_p.get("date_heure") or now_iso[:16].replace("T", " ")),
+                    "phone": str(it_p.get("phone") or clean_p),
+                    "nom_entreprise": str(it_p.get("nom_entreprise") or clean_p),
+                    "libelle": str(it_p.get("libelle") or ""),
+                    "compte_syscohada": str(it_p.get("compte_syscohada") or ""),
+                    "debit_fcfa": int(round(float(it_p.get("debit_fcfa") or 0))),
+                    "credit_fcfa": int(round(float(it_p.get("credit_fcfa") or 0))),
+                    "vise_par": cnom_r,
+                    "validated_at": now_iso,
+                })
+                courant_r.sort(key=lambda x: str(x.get("date_heure") or x.get("validated_at") or ""))
+                st_doc_r["courant"] = courant_r
+                _save_comptable_state_doc(cid_r, "journal", st_doc_r)
     _AUDIT_FLUX_CACHE["ts"] = 0.0
     return {"status": "ok", "tx_id": tx_id, "statut": statut, "compte_suggere": cpt_sug, "observation": obs, "updated_at": now_iso}
 
@@ -16133,7 +16176,7 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
         raise HTTPException(status_code=400, detail="Aucune opération à valider.")
     now_iso = datetime.now().isoformat()
     st_doc = _load_comptable_state_doc(cid, "journal")
-    courant = list(st_doc.get("courant") or [])
+    courant = sorted(list(st_doc.get("courant") or []), key=lambda x: str(x.get("date_heure") or x.get("validated_at") or ""))
     existing_ids = {str(x.get("id") or "") for x in courant}
     from chat_grow.database import get_sqlite_conn
     conn = get_sqlite_conn()
@@ -16189,6 +16232,7 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
         conn.commit()
     finally:
         conn.close()
+    courant.sort(key=lambda x: str(x.get("date_heure") or x.get("validated_at") or ""))
     st_doc["courant"] = courant
     if not st_doc.get("debut_session"):
         st_doc["debut_session"] = str(payload.get("debut_heure") or now_iso[:16].replace("T", " "))
@@ -16217,7 +16261,7 @@ async def api_audit_comptable_journal_jour(request: Request, date: str = ""):
     cnom = str(ctx.get("comptable_nom") or "Comptable")
     allowed_set = ctx.get("allowed_phones")
     st_doc = _load_comptable_state_doc(cid, "journal")
-    courant = list(st_doc.get("courant") or [])
+    courant = sorted(list(st_doc.get("courant") or []), key=lambda x: str(x.get("date_heure") or x.get("validated_at") or ""))
     archives = list(st_doc.get("archives") or [])
     if date:
         archives = [a for a in archives if str(a.get("date_jour") or "") == date.strip()]
@@ -16250,7 +16294,7 @@ async def api_audit_comptable_journal_sceller(request: Request, payload: Dict[st
     if len(decl) < 10:
         raise HTTPException(status_code=400, detail="La déclaration nominative de validation du journal est obligatoire.")
     st_doc = _load_comptable_state_doc(cid, "journal")
-    courant = list(st_doc.get("courant") or [])
+    courant = sorted(list(st_doc.get("courant") or []), key=lambda x: str(x.get("date_heure") or x.get("validated_at") or ""))
     if not courant:
         raise HTTPException(status_code=400, detail="Aucune opération validée à sceller pour cette journée.")
     now_iso = datetime.now().isoformat()

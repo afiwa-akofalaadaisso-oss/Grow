@@ -541,7 +541,7 @@
     <script>
         let _items = [], _idx = 0, _timer = null, _speedMs = 1000;
         let _auditPage = 1, _auditTotalPages = 1, _auditFiltre = 'ALL', _auditPhone = '', _searchTimer = null, _blobUrl = '';
-        let _streamPaused = false, _lastPauseTime = '', _lastPauseSeenIds = new Set(), _lastAnalyseItems = [], _lastLiasse365 = null;
+        let _streamPaused = false, _lastPauseTime = '', _lastPauseLabelTime = '', _lastPauseSeenIds = new Set(), _lastAnalyseItems = [], _lastLiasse365 = null;
         const _selectedIds = new Set();
         const fmtF = (n) => `${Math.round(Number(n || 0)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} F`;
         function escHtml(v) {
@@ -593,15 +593,21 @@
             if (_streamPaused) {
                 const nowStr = new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
                 const dayStr = new Date().toLocaleDateString('fr-FR');
+                const prevTime = _lastPauseLabelTime;
                 _lastPauseTime = nowStr;
-                const unval = (_items || []).filter(x => x.review_statut !== 'VALIDE');
                 const hadPrev = _lastPauseSeenIds.size > 0;
-                const newCount = hadPrev ? unval.filter(x => !_lastPauseSeenIds.has(x.id)).length : unval.length;
-                _lastPauseSeenIds = new Set((_items || []).map(x => x.id));
+                const newSlice = (_items || []).filter(x => x && x.id && !_lastPauseSeenIds.has(x.id) && x.review_statut !== 'VALIDE' && !x.alerte_vue);
+                (_items || []).forEach(x => { if (x && x.id) _lastPauseSeenIds.add(x.id); });
+                _lastPauseLabelTime = nowStr;
+                window._tableItems = newSlice;
+                _selectedIds.clear();
+                renderTableRows();
+                const lblP = document.getElementById('lblPageInfo');
+                if (lblP) lblP.textContent = `Fenêtre Pause : ${newSlice.length} op.`;
                 if (banner) {
-                    banner.textContent = hadPrev
-                        ? `${newCount} nouvelle(s) opération(s) depuis la dernière pause (Total à superviser : ${unval.length}) avant ${nowStr} du ${dayStr}`
-                        : `${unval.length} opération(s) à superviser avant ${nowStr} du ${dayStr}`;
+                    banner.textContent = hadPrev && prevTime
+                        ? `Fenêtre Pause (${prevTime} → ${nowStr} du ${dayStr}) : ${newSlice.length} nouvelle(s) opération(s) uniquement`
+                        : `Fenêtre Pause (→ ${nowStr} du ${dayStr}) : ${newSlice.length} opération(s) à superviser`;
                     banner.classList.remove('hidden');
                 }
                 if (dot) dot.className = 'w-2 h-2 rounded-full bg-[#eab308]';
@@ -609,7 +615,7 @@
             } else {
                 if (banner) banner.classList.add('hidden');
                 if (dot) dot.className = 'w-2 h-2 rounded-full bg-[#16a34a]';
-                chargerFluxAudit(false);
+                chargerFluxAudit(true);
             }
         }
 
@@ -1088,7 +1094,7 @@
                 ? `<button type="button" onclick="quickAction('piece')" class="px-3 py-1.5 rounded-lg bg-white border border-[#e5e7eb] hover:bg-[#f3f0ec] font-bold text-[#0f0f10] cursor-pointer"><i class="fa-solid fa-file-pdf mr-1"></i>Ouvrir la pièce</button>`
                 : `<span class="px-2.5 py-1 rounded-lg bg-[#faf8f5] border border-[#e5e7eb] text-[#5f5b5d] font-bold">Pièce manquante</span>`;
             body.innerHTML = `
-                ${it.review_statut === 'VALIDE' ? `<div class="p-2 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] font-bold"><i class="fa-solid fa-circle-check mr-1"></i>Validée par ${escHtml(it.review_auteur || 'Humain')}</div>` : ''}
+                ${it.review_statut === 'VALIDE' ? `<div class="p-2 rounded-lg bg-[#ecfdf5] border border-[#bbf7d0] text-[#15803d] font-bold flex items-center justify-between gap-2"><span><i class="fa-solid fa-circle-check mr-1"></i>Validée par ${escHtml(it.review_auteur || 'Humain')}</span><button type="button" onclick="showAuditSection('journal'); chargerJournalJour();" class="px-2.5 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[10.5px] font-bold cursor-pointer">Validée dans le Journal</button></div>` : ''}
                 ${it.alerte ? `<div class="p-2 rounded-lg bg-[#fef2f2] border border-[#fecaca] text-[#dc2626] font-bold">${escHtml(it.alerte)}</div>` : ''}
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <div class="font-black text-sm text-[#110f10]">${escHtml(it.nom_entreprise)} <span class="px-2 py-0.5 rounded bg-[#faf8f5] border border-[#e5e7eb] text-[10px] font-bold ml-1">${escHtml(it.regime_fiscal || 'CGU')}</span></div>
@@ -1127,8 +1133,8 @@
             if (act === 'valider') {
                 fetch('/api/audit-comptable/review', {
                     method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ tx_id: it.id, phone: it.phone || '', statut: 'VALIDE', compte_suggere: '', observation: 'Validée par le comptable' })
-                }).then(r => { if (r.ok) chargerFluxAudit(true); });
+                    body: JSON.stringify({ tx_id: it.id, phone: it.phone || '', statut: 'VALIDE', compte_suggere: '', observation: 'Validée par le comptable', item: it })
+                }).then(async r => { if (r.ok) { await chargerFluxAudit(true); await chargerJournalJour(); } });
             }
         }
         async function ouvrirPieceAudit(url, titre) {
