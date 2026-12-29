@@ -9356,6 +9356,18 @@
                 try { activeFr.contentWindow.scrollTo(0, 0); } catch (e) { }
             }
         };
+        window.toggleIdentiteDrawer = function () {
+            const dr = document.getElementById('identiteDrawer');
+            if (!dr) return;
+            const isHidden = (dr.style.display === 'none' || getComputedStyle(dr).display === 'none');
+            dr.style.display = isHidden ? 'flex' : 'none';
+        };
+        window.toggleSyntheseDrawer = function () {
+            const dr = document.getElementById('syntheseDrawer');
+            if (!dr) return;
+            const isHidden = (dr.style.display === 'none' || getComputedStyle(dr).display === 'none');
+            dr.style.display = isHidden ? 'flex' : 'none';
+        };
     </script>
 
 
