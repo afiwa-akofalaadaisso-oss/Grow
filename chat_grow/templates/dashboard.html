@@ -2218,7 +2218,28 @@
             <div id="journalStickyToolbar"
                 class="sticky top-[calc(46px+env(safe-area-inset-top))] sm:top-[calc(56px+env(safe-area-inset-top))] z-20 bg-white -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 pt-2 pb-2.5 mb-3 flex flex-col gap-3">
 
-                <!-- Rangée 1 : Champ de recherche en direct -->
+                <!-- Rangée 1 : 4 Onglets Registre style Carnet (barre segmentée pleine largeur) -->
+                <div class="w-full bg-[#f5f6f8] border border-[#e5e7eb] rounded-2xl lg:rounded-full p-1.5 grid grid-cols-2 lg:grid-cols-4 gap-1.5"
+                    id="filterPillsContainer">
+                    <button type="button" data-op-tab="ventes" onclick="setPmeOpTab('ventes', this)"
+                        class="w-full px-3 py-2 rounded-xl lg:rounded-full bg-[#c2410c] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition shadow-2xs">
+                        <i class="fa-solid fa-cash-register text-[11px]"></i><span>Ventes &amp; Encaissements</span>
+                    </button>
+                    <button type="button" data-op-tab="charges" onclick="setPmeOpTab('charges', this)"
+                        class="w-full px-3 py-2 rounded-xl lg:rounded-full text-[#110f10] hover:bg-white/80 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
+                        <i class="fa-solid fa-receipt text-[11px]"></i><span>Charges d'exploitation</span>
+                    </button>
+                    <button type="button" data-op-tab="avances" onclick="setPmeOpTab('avances', this)"
+                        class="w-full px-3 py-2 rounded-xl lg:rounded-full text-[#110f10] hover:bg-white/80 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
+                        <i class="fa-solid fa-handshake text-[11px]"></i><span>Avances &amp; Acomptes</span>
+                    </button>
+                    <button type="button" data-op-tab="immo" onclick="setPmeOpTab('immo', this)"
+                        class="w-full px-3 py-2 rounded-xl lg:rounded-full text-[#110f10] hover:bg-white/80 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
+                        <i class="fa-solid fa-cubes text-[11px]"></i><span>Immobilisations</span>
+                    </button>
+                </div>
+
+                <!-- Rangée 2 : Champ de recherche en direct (en bas des boutons) -->
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div class="growth-search-shell max-w-xl">
                         <input type="search" id="journalSearchInput" enterkeyhint="search" autocomplete="off"
@@ -2258,27 +2279,6 @@
                         <span class="inline-block w-2 h-2 rounded-full bg-[#c2410c]"></span>
                         <span id="searchMatchCount">Filtrage actif</span>
                     </div>
-                </div>
-
-                <!-- Rangée 2 : 4 Onglets Registre style Carnet (barre segmentée pleine largeur) -->
-                <div class="w-full bg-[#f5f6f8] border border-[#e5e7eb] rounded-2xl lg:rounded-full p-1.5 grid grid-cols-2 lg:grid-cols-4 gap-1.5"
-                    id="filterPillsContainer">
-                    <button type="button" data-op-tab="ventes" onclick="setPmeOpTab('ventes', this)"
-                        class="w-full px-3 py-2 rounded-xl lg:rounded-full bg-[#c2410c] text-white text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition shadow-2xs">
-                        <i class="fa-solid fa-cash-register text-[11px]"></i><span>Ventes &amp; Encaissements</span>
-                    </button>
-                    <button type="button" data-op-tab="charges" onclick="setPmeOpTab('charges', this)"
-                        class="w-full px-3 py-2 rounded-xl lg:rounded-full text-[#110f10] hover:bg-white/80 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
-                        <i class="fa-solid fa-receipt text-[11px]"></i><span>Charges d'exploitation</span>
-                    </button>
-                    <button type="button" data-op-tab="avances" onclick="setPmeOpTab('avances', this)"
-                        class="w-full px-3 py-2 rounded-xl lg:rounded-full text-[#110f10] hover:bg-white/80 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
-                        <i class="fa-solid fa-handshake text-[11px]"></i><span>Avances &amp; Acomptes</span>
-                    </button>
-                    <button type="button" data-op-tab="immo" onclick="setPmeOpTab('immo', this)"
-                        class="w-full px-3 py-2 rounded-xl lg:rounded-full text-[#110f10] hover:bg-white/80 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer transition">
-                        <i class="fa-solid fa-cubes text-[11px]"></i><span>Immobilisations</span>
-                    </button>
                 </div>
 
                 <!-- Sous-barre dédiée (Résumé / Carnet Avances / Détails) -->
