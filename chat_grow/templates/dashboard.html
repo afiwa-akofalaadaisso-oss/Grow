@@ -5074,6 +5074,14 @@
             </div>`;
         }
 
+        window.parseMontantNum = function (v) {
+            if (v === null || v === undefined || v === '' || v === '-' || v === 0 || v === '0' || v === '0.0') return 0;
+            return parseInt(String(v).replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
+        };
+        window.fmtMontantPtGlobal = function (n) {
+            return n > 0 ? String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '0';
+        };
+
         function _renderPmeOperationsMetier() {
             const pme = (typeof PME_DATABASE !== 'undefined' && currentPmeKey) ? PME_DATABASE[currentPmeKey] : null;
             const tab = window._pmeOpTab || 'ventes';
@@ -5118,7 +5126,7 @@
             // 1. VENTES (STRICTEMENT CHIFFRE D'AFFAIRES : 70x + VENTES À CRÉDIT 411 HORS RÈGLEMENTS)
             if (tab === 'ventes') {
                 const list = rawEcritures.filter(ec => {
-                    const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                    const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
                     const cred = parseMontantNum(ec.credit);
                     const lib = (ec.libelle || '').toLowerCase();
                     const isReglement = lib.includes('règlement') || lib.includes('reglement') || lib.includes('remboursement') || lib.includes('acompte') || lib.includes('avance');
@@ -5162,7 +5170,7 @@
             // 2. CHARGES D'EXPLOITATION (STRICTEMENT COMPTES 6xx)
             if (tab === 'charges') {
                 const list = rawEcritures.filter(ec => {
-                    const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                    const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
                     const isCharge = cpt.startsWith('6');
                     return isCharge && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''} ${ec.date || ''} ${_detecterCategorieChargePme(ec)}`);
                 });
@@ -5205,7 +5213,7 @@
                 const avFournTot = Number((tiers.actif_circulant || {}).avances_fournisseurs_4091 || 0);
                 const sub = window._pmeAvanceSubTab || 'clients';
                 const list = rawEcritures.filter(ec => {
-                    const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                    const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
                     const lib = (ec.libelle || '').toLowerCase();
                     const isAvCli = cpt.startsWith('419') || (lib.includes('acompte') && lib.includes('client'));
                     const isAvFourn = cpt.startsWith('409') || (lib.includes('avance') && lib.includes('fourn'));
@@ -5265,7 +5273,7 @@
                 );
                 if (!immoList.length) {
                     immoList = rawEcritures.filter(ec => {
-                        const cpt = (ec.compte || '').replace(/[^0-9]/g, '');
+                        const cpt = String(ec.compte || '').replace(/[^0-9]/g, '');
                         return cpt.startsWith('2') && matchDate(ec.date) && matchSearch(`${ec.libelle || ''} ${ec.tiers || ''} ${ec.debit || ''}`);
                     }).map(ec => ({
                         libelle: ec.libelle || 'Équipement / Immobilisation',
@@ -5509,12 +5517,6 @@
             let footHtml = '';
             // 2. Rendu VUE CARTES
             let cardsHtml = '';
-
-            const parseMontantNum = (v) => {
-                if (v === null || v === undefined || v === '' || v === '-' || v === 0 || v === '0' || v === '0.0') return 0;
-                return parseInt(String(v).replace(/\.0{1,2}(?!\d)/, '').replace(/[^0-9]/g, ''), 10) || 0;
-            };
-            const fmtMontantPtGlobal = (n) => n > 0 ? String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '0';
 
             if (displayList.length === 0) {
                 tableHtml = `
