@@ -4978,9 +4978,9 @@
             return hdrPh || urlPh || lsPh || '';
         }
 
-        function _refreshPmeOpDataQuiet() {
+        function _refreshPmeOpDataQuiet(force) {
             const now = Date.now();
-            if (window._lastPmeOpSyncTs && (now - window._lastPmeOpSyncTs) < 15000) return;
+            if (!force && window._lastPmeOpSyncTs && (now - window._lastPmeOpSyncTs) < 1500) return;
             window._lastPmeOpSyncTs = now;
             const ph = _getActivePmePhoneSafe();
             if (ph && typeof connecterParTelephone === 'function') {
@@ -4998,7 +4998,7 @@
             });
             ecrituresCurrentPage = 1;
             rendreJournal();
-            _refreshPmeOpDataQuiet();
+            _refreshPmeOpDataQuiet(true);
         }
 
         function setPmeAvanceSubTab(sub) {
@@ -9240,8 +9240,9 @@
                 if (mainEl) mainEl.classList.add('hidden');
                 if (etatsEl) etatsEl.classList.add('hidden');
                 if (identiteEl) identiteEl.classList.remove('hidden');
-                if (!window._pmeJournalLoadedOnce && typeof connecterParTelephone === 'function') {
+                if (activePh && typeof connecterParTelephone === 'function') {
                     window._pmeJournalLoadedOnce = true;
+                    window._lastPmeOpSyncTs = Date.now();
                     try { connecterParTelephone(activePh); } catch (e) { }
                 }
                 if (typeof renderPmeIdentiteDashboard === 'function') renderPmeIdentiteDashboard();
@@ -9257,8 +9258,9 @@
                 if (wrapEl) wrapEl.classList.add('hidden');
                 if (mainEl) mainEl.classList.add('hidden');
                 if (etatsEl) etatsEl.classList.remove('hidden');
-                if (!window._pmeJournalLoadedOnce && typeof connecterParTelephone === 'function') {
+                if (activePh && typeof connecterParTelephone === 'function') {
                     window._pmeJournalLoadedOnce = true;
+                    window._lastPmeOpSyncTs = Date.now();
                     try { connecterParTelephone(activePh); } catch (e) { }
                 }
                 if (typeof renderPmeEtatsDashboard === 'function') renderPmeEtatsDashboard();
@@ -9294,11 +9296,9 @@
                     try { rendreJournal(); } catch (e) { }
                 }
                 if (activePh && typeof connecterParTelephone === 'function') {
-                    if (!window._pmeJournalLoadedOnce || !window._lastPmeOpSyncTs || (Date.now() - window._lastPmeOpSyncTs) > 15000) {
-                        window._pmeJournalLoadedOnce = true;
-                        window._lastPmeOpSyncTs = Date.now();
-                        try { connecterParTelephone(activePh); } catch (e) { }
-                    }
+                    window._pmeJournalLoadedOnce = true;
+                    window._lastPmeOpSyncTs = Date.now();
+                    try { connecterParTelephone(activePh); } catch (e) { }
                 } else if (typeof chargerDonneesDashboard === 'function') {
                     try { chargerDonneesDashboard(); } catch (e) { }
                 }
