@@ -15199,6 +15199,7 @@ async def api_audit_comptable_flux(
         "stats": stats_obj,
         "portefeuille": portefeuille[:50],
         "alertes_prioritaires": alertes_prio,
+        "pause_cursor": _load_comptable_state_doc(cid_flux, "pause_cursor") or {},
         "items": filtered[start:start + lim],
     }, headers=_NO_STORE_HEADERS)
 
@@ -16075,6 +16076,22 @@ def _pilier_label_pour_compte(cpt: str, flux: str) -> Tuple[str, str]:
     if c.startswith("60"):
         return ("Pilier 1/4 — Achats de marchandises & fournitures (60x)", "Débit 60x")
     return ("Pilier 4 — Charges d'exploitation (6xx)", "Débit 6xx")
+
+
+@app.post("/api/audit-comptable/pause-cursor")
+async def api_audit_comptable_pause_cursor(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
+    seen_ids = [str(x).strip() for x in (payload.get("seen_ids") or []) if str(x).strip()][-2000:]
+    doc = {
+        "last_pause_iso": str(payload.get("last_pause_iso") or "").strip(),
+        "last_pause_label": str(payload.get("last_pause_label") or "").strip(),
+        "seen_ids": seen_ids,
+    }
+    _save_comptable_state_doc(cid, "pause_cursor", doc)
+    return {"status": "ok", "pause_cursor": doc}
 
 
 @app.post("/api/audit-comptable/marquer-vues")
