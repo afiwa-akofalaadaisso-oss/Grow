@@ -5009,6 +5009,7 @@
 
         function _detecterMoyenPaiementPme(ec) {
             const raw = `${ec.source || ''} ${ec.libelle || ''} ${ec.compte || ''}`.toLowerCase();
+            if (raw.includes('mixx') || raw.includes('yas')) return { label: 'Mixx by Yas', cls: 'bg-[#00337f] text-white border-transparent', iconHtml: '<img src="/static/mixx_yas_logo.png" alt="Mixx by Yas" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
             if (raw.includes('wave')) return { label: 'Wave', cls: 'bg-[#0284c7] text-white border-transparent', iconHtml: '<img src="/static/wave_logo.png" alt="Wave" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
             if (raw.includes('orange') || raw.includes(' om ')) return { label: 'Orange Money', cls: 'bg-[#ea580c] text-white border-transparent', iconHtml: '<img src="/static/orange_money_logo.png" alt="Orange Money" class="w-3.5 h-3.5 rounded-full object-cover shrink-0">' };
             if (raw.includes('banque') || raw.includes('5211')) return { label: 'Banque', cls: 'bg-[#4338ca] text-white border-transparent', iconHtml: '' };
