@@ -217,35 +217,16 @@
                             <span id="streamPauseBanner"
                                 class="hidden px-3 py-1.5 rounded-xl bg-[#fefce8] border border-[#fde047] text-[#854d0e] font-bold truncate max-w-[480px]"></span>
                         </div>
-                        <input id="auditSearchInput" type="text" oninput="debouncedAuditSearch()"
-                            placeholder="Rechercher PME, libellé, compte..."
-                            class="hidden px-3 py-2 rounded-xl bg-[#f8fafc] font-medium w-60 shrink-0 focus:outline-none">
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#f1f5f9]">
-                        <button type="button" onclick="setAuditFiltre('ALL')" data-f="ALL"
-                            class="af-btn px-3 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-semibold cursor-pointer">Toutes</button>
-                        <button type="button" onclick="setAuditFiltre('ALERTES')" data-f="ALERTES"
-                            class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">À
-                            vérifier</button>
-                        <button type="button" onclick="setAuditFiltre('ALERTES_NON_VUES', true)"
-                            data-f="ALERTES_NON_VUES"
-                            class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#dc2626] hover:bg-[#fef2f2] font-semibold cursor-pointer">Non
-                            vues</button>
-                        <button type="button" onclick="setAuditFiltre('ALERTES_VUES', true)" data-f="ALERTES_VUES"
-                            class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#d97706] hover:bg-[#fffbeb] font-semibold cursor-pointer">Vues
-                            &amp; non réglées</button>
-                        <button type="button" onclick="setAuditFiltre('SANS_PIECE')" data-f="SANS_PIECE"
-                            class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Sans
-                            pièce</button>
-                        <button type="button" onclick="setAuditFiltre('AVEC_PIECE')" data-f="AVEC_PIECE"
-                            class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Avec
-                            pièce</button>
-                        <button type="button" onclick="setAuditFiltre('CORRECTIONS')" data-f="CORRECTIONS"
-                            class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Corrections
-                            / Suivi</button>
-                        <button type="button" onclick="setAuditFiltre('VALIDE')" data-f="VALIDE"
-                            class="af-btn px-3 py-1.5 rounded-lg bg-[#f8fafc] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Validées</button>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <input id="auditSearchInput" type="text" oninput="debouncedAuditSearch()"
+                                placeholder="Rechercher PME, libellé, compte..."
+                                class="hidden px-3 py-2 rounded-xl bg-[#f8fafc] font-medium w-60 shrink-0 focus:outline-none">
+                            <button type="button" id="btnPrevPage" onclick="changeAuditPage(-1)"
+                                class="px-2.5 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] font-semibold cursor-pointer">Précédent</button>
+                            <span id="lblPageInfo" class="font-semibold text-[#64748b] px-1">Page 1 / 1</span>
+                            <button type="button" id="btnNextPage" onclick="changeAuditPage(1)"
+                                class="px-2.5 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] font-semibold cursor-pointer">Suivant</button>
+                        </div>
                     </div>
 
                     <div id="pauseActionsBar"
@@ -260,14 +241,12 @@
                             <button type="button" onclick="deposerDansAnalyse()"
                                 class="px-3 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i
                                     class="fa-solid fa-box-archive mr-1"></i>Déposer dans Analyse comptable</button>
-                            <button type="button" id="btnVoirAnalyse" onclick="document.getElementById('analyseComptableModal').classList.remove('hidden')" class="hidden px-3 py-1.5 rounded-lg bg-[#0f0f10] hover:bg-[#27272a] text-white font-bold cursor-pointer"><i class="fa-solid fa-chart-pie mr-1"></i>Voir l'analyse</button>
+                            <button type="button" id="btnVoirAnalyse"
+                                onclick="document.getElementById('analyseComptableModal').classList.remove('hidden')"
+                                class="hidden px-3 py-1.5 rounded-lg bg-[#0f0f10] hover:bg-[#27272a] text-white font-bold cursor-pointer"><i
+                                    class="fa-solid fa-chart-pie mr-1"></i>Voir l'analyse</button>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
-                            <button type="button" id="btnPrevPage" onclick="changeAuditPage(-1)"
-                                class="px-2.5 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] font-semibold cursor-pointer">Précédent</button>
-                            <span id="lblPageInfo" class="font-semibold text-[#64748b] px-1">Page 1 / 1</span>
-                            <button type="button" id="btnNextPage" onclick="changeAuditPage(1)"
-                                class="px-2.5 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] font-semibold cursor-pointer">Suivant</button>
                             <button type="button" onclick="annulerDerniereModifAudit()"
                                 class="px-2.5 py-1.5 rounded-lg border border-[#cbd5e1] bg-white hover:bg-[#f1f5f9] text-[#0f172a] font-semibold cursor-pointer"><i
                                     class="fa-solid fa-rotate-left mr-1"></i>Annuler dernière modif</button>
@@ -834,57 +813,95 @@
     </div>
 
     <!-- MODALE ANALYSE COMPTABLE & CODE ROUGE -->
-    <div id="analyseComptableModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onclick="if(event.target===this)this.classList.add('hidden')">
-        <div class="bg-white rounded-2xl border border-[#e2e8f0] shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden text-xs">
+    <div id="analyseComptableModal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+        onclick="if(event.target===this)this.classList.add('hidden')">
+        <div
+            class="bg-white rounded-2xl border border-[#e2e8f0] shadow-2xl w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden text-xs">
             <div class="bg-[#0f0f10] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div>
-                    <span class="text-[10px] font-black uppercase tracking-wider text-[#eab308]">Analyse Comptable par Lot</span>
+                    <span class="text-[10px] font-black uppercase tracking-wider text-[#eab308]">Analyse Comptable par
+                        Lot</span>
                     <h2 class="text-sm font-black text-white">Récapitulatif des Piliers &amp; Code Rouge</h2>
                 </div>
                 <div class="flex items-center gap-2">
-                    <span id="analyseLotBadge" class="px-3 py-1 rounded-full bg-white/15 font-bold text-white text-[11px]">En attente de dépôt...</span>
-                    <button type="button" onclick="document.getElementById('analyseComptableModal').classList.add('hidden')" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer">Fermer</button>
+                    <span id="analyseLotBadge"
+                        class="px-3 py-1 rounded-full bg-white/15 font-bold text-white text-[11px]">En attente de
+                        dépôt...</span>
+                    <button type="button"
+                        onclick="document.getElementById('analyseComptableModal').classList.add('hidden')"
+                        class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer">Fermer</button>
                 </div>
             </div>
             <div class="p-5 overflow-y-auto space-y-4 flex-1">
                 <div id="analyseRecapList" class="space-y-2 text-[#0f172a]">
-                    <div class="p-3 rounded-xl bg-[#f8fafc] text-[#64748b]">Cliquez sur <strong>Pause</strong>, puis <strong>Sélectionner tout</strong> et <strong>Déposer dans Analyse comptable</strong> pour obtenir le récapitulatif professionnel par pilier.</div>
+                    <div class="p-3 rounded-xl bg-[#f8fafc] text-[#64748b]">Cliquez sur <strong>Pause</strong>, puis
+                        <strong>Sélectionner tout</strong> et <strong>Déposer dans Analyse comptable</strong> pour
+                        obtenir le récapitulatif professionnel par pilier.
+                    </div>
                 </div>
-                <div id="analyseCodeRougeBox" class="hidden p-4 rounded-xl bg-[#fef2f2] border border-[#fecaca] space-y-2">
-                    <div class="font-black text-[#dc2626] flex items-center gap-2"><i class="fa-solid fa-triangle-exclamation"></i><span>CODE ROUGE — Anomalies détectées par numéro de ligne</span><span id="analyseCodeRougeCount" class="ml-auto px-2.5 py-0.5 rounded-full bg-[#dc2626] text-white text-[11px] font-black">0</span></div>
+                <div id="analyseCodeRougeBox"
+                    class="hidden p-4 rounded-xl bg-[#fef2f2] border border-[#fecaca] space-y-2">
+                    <div class="font-black text-[#dc2626] flex items-center gap-2"><i
+                            class="fa-solid fa-triangle-exclamation"></i><span>CODE ROUGE — Anomalies détectées par
+                            numéro de ligne</span><span id="analyseCodeRougeCount"
+                            class="ml-auto px-2.5 py-0.5 rounded-full bg-[#dc2626] text-white text-[11px] font-black">0</span>
+                    </div>
                     <div id="analyseCodeRougeList" class="space-y-1.5"></div>
                 </div>
             </div>
             <div class="px-5 py-3.5 border-t border-[#e2e8f0] bg-[#f8fafc] flex flex-wrap justify-end gap-2 shrink-0">
-                <button type="button" id="btnValiderLotRegle" onclick="validerLotRegleVersJournal()" class="px-4 py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-extrabold cursor-pointer"><i class="fa-solid fa-check mr-1.5"></i>Valider ce qui est réglé vers le Journal</button>
-                <button type="button" id="btnValiderLotFinal" onclick="validerLotVersJournal()" class="px-4 py-2 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i class="fa-solid fa-check-double mr-1.5"></i>Valider le lot vers le Journal</button>
+                <button type="button" id="btnValiderLotRegle" onclick="validerLotRegleVersJournal()"
+                    class="px-4 py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-extrabold cursor-pointer"><i
+                        class="fa-solid fa-check mr-1.5"></i>Valider ce qui est réglé vers le Journal</button>
+                <button type="button" id="btnValiderLotFinal" onclick="validerLotVersJournal()"
+                    class="px-4 py-2 rounded-xl bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-extrabold cursor-pointer"><i
+                        class="fa-solid fa-check-double mr-1.5"></i>Valider le lot vers le Journal</button>
             </div>
         </div>
     </div>
 
     <!-- MODALE LECTEUR OPÉRATION EN COURS (LIGNE SÉLECTIONNÉE) -->
-    <div id="playerModal" class="hidden fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4" onclick="if(event.target===this)fermerPlayerModal()">
-        <div class="bg-white rounded-2xl border border-[#e2e8f0] shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden text-xs">
+    <div id="playerModal" class="hidden fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4"
+        onclick="if(event.target===this)fermerPlayerModal()">
+        <div
+            class="bg-white rounded-2xl border border-[#e2e8f0] shadow-2xl w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden text-xs">
             <div class="bg-[#0f0f10] text-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div>
-                    <div class="text-[10px] font-black uppercase tracking-wider text-[#eab308]">Opération en cours (Ligne sélectionnée)</div>
-                    <div id="playerPosLbl" class="text-[11px] font-semibold text-white/75">0 / 0 • Jamais auto-validé</div>
+                    <div class="text-[10px] font-black uppercase tracking-wider text-[#eab308]">Opération en cours
+                        (Ligne sélectionnée)</div>
+                    <div id="playerPosLbl" class="text-[11px] font-semibold text-white/75">0 / 0 • Jamais auto-validé
+                    </div>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5">
-                    <button type="button" onclick="stepPlayer(-1)" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer">Précédente</button>
-                    <button type="button" onclick="stepPlayer(1)" class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer">Suivante</button>
-                    <button type="button" onclick="fermerPlayerModal()" class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer">Fermer</button>
+                    <button type="button" onclick="stepPlayer(-1)"
+                        class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer">Précédente</button>
+                    <button type="button" onclick="stepPlayer(1)"
+                        class="px-3 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer">Suivante</button>
+                    <button type="button" onclick="fermerPlayerModal()"
+                        class="px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white font-semibold cursor-pointer">Fermer</button>
                 </div>
             </div>
             <div id="playerBody" class="p-5 overflow-y-auto space-y-3 flex-1"></div>
-            <div class="px-5 py-3.5 border-t border-[#e2e8f0] bg-[#f8fafc] flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div
+                class="px-5 py-3.5 border-t border-[#e2e8f0] bg-[#f8fafc] flex flex-wrap items-center justify-between gap-2 shrink-0">
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="const it=_items[_idx]; if(!it)return; ouvrirEditTxModal(it.id, it.phone||'', it.compte_syscohada||'', it.libelle||'', Number(it.debit_fcfa||it.credit_fcfa||0), Number(it.debit_fcfa||0)>0?'DEPENSE':'RECETTE');" class="px-3 py-1.5 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-semibold cursor-pointer"><i class="fa-solid fa-pen mr-1"></i>Modifier</button>
-                    <button type="button" onclick="const it=_items[_idx]; if(!it)return; supprimerTxAudit(it.id, it.phone||'');" class="px-3 py-1.5 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-semibold cursor-pointer"><i class="fa-solid fa-trash mr-1"></i>Supprimer</button>
+                    <button type="button"
+                        onclick="const it=_items[_idx]; if(!it)return; ouvrirEditTxModal(it.id, it.phone||'', it.compte_syscohada||'', it.libelle||'', Number(it.debit_fcfa||it.credit_fcfa||0), Number(it.debit_fcfa||0)>0?'DEPENSE':'RECETTE');"
+                        class="px-3 py-1.5 rounded-lg bg-white hover:bg-[#f1f5f9] border border-[#cbd5e1] text-[#0f172a] font-semibold cursor-pointer"><i
+                            class="fa-solid fa-pen mr-1"></i>Modifier</button>
+                    <button type="button"
+                        onclick="const it=_items[_idx]; if(!it)return; supprimerTxAudit(it.id, it.phone||'');"
+                        class="px-3 py-1.5 rounded-lg bg-[#fef2f2] hover:bg-[#fee2e2] text-[#dc2626] font-semibold cursor-pointer"><i
+                            class="fa-solid fa-trash mr-1"></i>Supprimer</button>
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="if(_items[_idx]) reglerAlerteAudit(_items[_idx].id, _items[_idx].phone)" class="px-3.5 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold cursor-pointer"><i class="fa-solid fa-check-double mr-1"></i>Régler</button>
-                    <button type="button" onclick="quickAction('valider')" class="px-3.5 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer"><i class="fa-solid fa-check mr-1"></i>Valider</button>
+                    <button type="button"
+                        onclick="if(_items[_idx]) reglerAlerteAudit(_items[_idx].id, _items[_idx].phone)"
+                        class="px-3.5 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold cursor-pointer"><i
+                            class="fa-solid fa-check-double mr-1"></i>Régler</button>
+                    <button type="button" onclick="quickAction('valider')"
+                        class="px-3.5 py-1.5 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer"><i
+                            class="fa-solid fa-check mr-1"></i>Valider</button>
                 </div>
             </div>
         </div>
