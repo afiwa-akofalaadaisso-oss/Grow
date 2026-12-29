@@ -1835,7 +1835,7 @@
 
         function _suggestProductVisualHtml(r, idx) {
             if (r && r.image_url) {
-                return `<div class="relative group w-11 h-11 shrink-0 rounded-xl border border-[#cbd5e1] overflow-hidden bg-white cursor-pointer shadow-sm hover:border-[#ea580c] transition" onclick="_triggerProductPhoto(${idx})" title="Cliquer pour changer la photo">
+                return `<div class="relative group w-16 h-16 shrink-0 rounded-2xl border border-[#cbd5e1] overflow-hidden bg-white cursor-pointer shadow-sm hover:border-[#ea580c] transition" onclick="_triggerProductPhoto(${idx})" title="Cliquer pour changer la photo">
                     <img src="${esc(r.image_url)}" alt="" class="w-full h-full object-cover" />
                     <button type="button" onclick="_resetProductPhoto(${idx}, event)" class="hidden group-hover:flex absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/75 text-white text-[9px] items-center justify-center" title="Revenir à l'image suggérée">&times;</button>
                 </div>`;
@@ -1861,9 +1861,9 @@
                 bg = '#fff7ed'; bd = '#fed7aa';
                 svg = '<path d="M12 16h16l-1.5 13h-13L12 16z" fill="#ea580c" opacity="0.2" stroke="#c2410c" stroke-width="1.8"/><path d="M16 16v-2a4 4 0 0 1 8 0v2" fill="none" stroke="#c2410c" stroke-width="1.8"/>';
             }
-            return `<div class="relative w-11 h-11 shrink-0 rounded-xl border flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-[#ea580c]/50 transition" style="background:${bg};border-color:${bd};" onclick="_triggerProductPhoto(${idx})" title="Image suggérée — cliquer pour mettre votre photo">
-                <svg viewBox="0 0 40 40" class="w-8 h-8">${svg}</svg>
-                <span class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#110f10] text-white text-[8px] flex items-center justify-center shadow"><i class="fa-solid fa-camera"></i></span>
+            return `<div class="relative w-16 h-16 shrink-0 rounded-2xl border flex items-center justify-center cursor-pointer hover:ring-2 hover:ring-[#ea580c]/50 transition" style="background:${bg};border-color:${bd};" onclick="_triggerProductPhoto(${idx})" title="Image suggérée — cliquer pour mettre votre photo">
+                <svg viewBox="0 0 40 40" class="w-11 h-11">${svg}</svg>
+                <span class="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#110f10] text-white text-[9px] flex items-center justify-center shadow"><i class="fa-solid fa-camera"></i></span>
             </div>`;
         }
 
