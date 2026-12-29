@@ -111,7 +111,11 @@
                     <div onclick="setAuditFiltre('ALERTES', true)" class="bg-white rounded-2xl p-4 cursor-pointer shadow-sm hover:shadow-md transition">
                         <div class="text-[10.5px] font-semibold uppercase tracking-wide text-[#64748b]">À contrôler / Alertes</div>
                         <div id="statAlertes" class="text-2xl font-bold text-[#dc2626] mt-1">0</div>
-                        <div id="statSansPiece" class="text-[10.5px] text-[#d97706] mt-1">0 sans pièce</div>
+                        <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[10px]">
+                            <button type="button" onclick="event.stopPropagation(); setAuditFiltre('ALERTES_NON_VUES', true)" class="px-2 py-0.5 rounded-full bg-[#fef2f2] text-[#dc2626] font-bold hover:bg-[#fee2e2] cursor-pointer">Non vues : <span id="statAlertesNonVues">0</span></button>
+                            <button type="button" onclick="event.stopPropagation(); setAuditFiltre('ALERTES_VUES', true)" class="px-2 py-0.5 rounded-full bg-[#fffbeb] text-[#d97706] font-bold hover:bg-[#fef3c7] cursor-pointer">Vues non réglées : <span id="statAlertesVues">0</span></button>
+                        </div>
+                        <div id="statSansPiece" class="text-[10.5px] text-[#64748b] mt-1">0 sans pièce</div>
                     </div>
                     <div onclick="setAuditFiltre('VALIDE', true)" class="bg-white rounded-2xl p-4 cursor-pointer shadow-sm hover:shadow-md transition">
                         <div class="text-[10.5px] font-semibold uppercase tracking-wide text-[#64748b]">Validées (Humain)</div>
@@ -139,6 +143,8 @@
                         <div class="flex flex-wrap items-center gap-1.5">
                             <button type="button" onclick="setAuditFiltre('ALL')" data-f="ALL" class="af-btn px-3 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-semibold cursor-pointer">Toutes</button>
                             <button type="button" onclick="setAuditFiltre('ALERTES')" data-f="ALERTES" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">À vérifier</button>
+                            <button type="button" onclick="setAuditFiltre('ALERTES_NON_VUES', true)" data-f="ALERTES_NON_VUES" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#dc2626] hover:bg-[#fef2f2] font-semibold cursor-pointer">Non vues</button>
+                            <button type="button" onclick="setAuditFiltre('ALERTES_VUES', true)" data-f="ALERTES_VUES" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#d97706] hover:bg-[#fffbeb] font-semibold cursor-pointer">Vues &amp; non réglées</button>
                             <button type="button" onclick="setAuditFiltre('SANS_PIECE')" data-f="SANS_PIECE" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Sans pièce</button>
                             <button type="button" onclick="setAuditFiltre('AVEC_PIECE')" data-f="AVEC_PIECE" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Avec pièce</button>
                             <button type="button" onclick="setAuditFiltre('CORRECTIONS')" data-f="CORRECTIONS" class="af-btn px-3 py-1.5 rounded-lg bg-white border border-[#cbd5e1] text-[#0f172a] hover:bg-[#f1f5f9] font-semibold cursor-pointer">Corrections / Suivi</button>
@@ -624,6 +630,9 @@
                     else { _items.push(matchedItem); _idx = _items.length - 1; }
                     renderPlayer();
                     card.classList.remove('hidden');
+                    if ((matchedItem.alerte || matchedItem.review_statut !== 'VALIDE') && !matchedItem.alerte_vue) {
+                        marquerAlerteVue(matchedItem.id);
+                    }
                 } else {
                     card.classList.add('hidden');
                 }
@@ -1150,8 +1159,19 @@
                     <div class="text-[11px] font-semibold text-[#0f172a]">${p.nb_ops} op. • <span class="${p.nb_alertes ? 'text-[#dc2626]' : 'text-[#16a34a]'}">${p.nb_alertes} alerte(s)</span> • ${p.nb_sans_piece} sans pièce</div>
                 </div>`).join('') || '<div class="col-span-full text-center text-[#64748b] py-6">Aucune entreprise affectée à votre profil.</div>';
         }
+        function marquerAlerteVue(txId) {
+            if (!txId) return;
+            const target = (_items || []).find(x => x.id === txId) || (window._tableItems || []).find(x => x.id === txId);
+            if (target) target.alerte_vue = true;
+            fetch('/api/audit-comptable/marquer-vues', {
+                method: 'POST', credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ tx_ids: [txId] })
+            }).catch(() => {});
+        }
         function ouvrirDetailLigneAudit(idx) {
             const it = (window._tableItems && window._tableItems[idx]) || _items[idx]; if (!it) return;
+            if ((it.alerte || it.review_statut !== 'VALIDE') && !it.alerte_vue) marquerAlerteVue(it.id);
             const pIdx = _items.findIndex(x => x.id === it.id);
             if (pIdx >= 0) { _idx = pIdx; pausePlayer(); renderPlayer(); }
             window._auditDetailItem = it;
@@ -1307,7 +1327,8 @@
                 const jSp = Number(it.jours_sans_piece || 0);
                 const pB = it.piece_url ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="event.stopPropagation(); ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10px] cursor-pointer">Ouvrir</button>` : `<span class="text-[10px] ${jSp >= 14 ? 'text-[#dc2626] font-bold' : 'text-[#d97706] font-semibold'} whitespace-nowrap">Manquante${jSp > 0 ? ' (' + jSp + 'j)' : ''}</span>`;
                 const rv = REV_LBL[it.review_statut];
-                const rvB = rv ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${rv[1]}">${escHtml(rv[0])}</span>` : '';
+                const vueB = (it.alerte_vue && it.review_statut !== 'VALIDE') ? '<span class="px-2 py-0.5 rounded-full bg-[#fffbeb] text-[#d97706] font-bold text-[10px]">Vue • Non réglée</span>' : '';
+                const rvB = rv ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${rv[1]}">${escHtml(rv[0])}</span>` : vueB;
                 return `<tr data-txid="${escHtml(it.id)}" data-ligne="${ln}" onclick="ouvrirDetailLigneAudit(${i})" class="hover:bg-[#f8fafc] cursor-pointer transition">
                     <td class="p-2.5 whitespace-nowrap" onclick="event.stopPropagation()"><label class="inline-flex items-center gap-1.5 cursor-pointer font-bold text-[#64748b]"><input type="checkbox" ${chk} data-id="${escHtml(it.id)}" onchange="toggleRowSelect(this.dataset.id, this.checked)"><span>L${ln}</span></label></td>
                     <td class="p-2.5 whitespace-nowrap text-[#64748b]">${escHtml(it.date_heure)}</td>
@@ -1576,6 +1597,10 @@
             document.getElementById('statEntreprises').textContent = String(st.nb_entreprises || 0);
             document.getElementById('statTotalOps').textContent = String(st.total_ops || 0);
             document.getElementById('statAlertes').textContent = String(st.nb_a_controler ?? st.nb_alertes ?? 0);
+            const elNonVues = document.getElementById('statAlertesNonVues');
+            if (elNonVues) elNonVues.textContent = String(st.nb_alertes_non_vues ?? 0);
+            const elVues = document.getElementById('statAlertesVues');
+            if (elVues) elVues.textContent = String(st.nb_alertes_vues ?? 0);
             document.getElementById('statSansPiece').textContent = `${st.nb_alertes || 0} alerte(s) • ${st.nb_sans_piece || 0} sans pièce`;
             document.getElementById('statValides').textContent = String(st.nb_valides || 0);
             document.getElementById('hdrAlertBadge').textContent = String(st.nb_a_controler ?? st.nb_alertes ?? 0);

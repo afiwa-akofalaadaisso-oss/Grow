@@ -15126,23 +15126,37 @@ async def api_audit_comptable_flux(
         }
 
     ctx = _get_audit_comptable_context(request)
+    cid_flux = str(ctx.get("comptable_id") or "master")
+    seen_ids = set((_load_comptable_state_doc(cid_flux, "alertes_vues") or {}).get("tx_ids") or [])
     allowed_set = ctx.get("allowed_phones")
     if allowed_set is not None:
         enriched = [r for r in enriched if (_normalize_pme_phone_digits(r.get("phone") or "") or r.get("phone")) in allowed_set]
         portefeuille = [p for p in portefeuille if (_normalize_pme_phone_digits(p.get("phone") or "") or p.get("phone")) in allowed_set]
         alertes_prio = [a for a in alertes_prio if (_normalize_pme_phone_digits(a.get("phone") or "") or a.get("phone")) in allowed_set]
-        stats_obj = {
-            "total_ops": len(enriched),
-            "nb_entreprises": len(portefeuille),
-            "ops_per_min": stats_obj.get("ops_per_min", 0),
-            "nb_alertes": sum(1 for r in enriched if r.get("alerte")),
-            "nb_a_controler": sum(1 for r in enriched if r.get("alerte") or r.get("review_statut") != "VALIDE"),
-            "nb_sans_piece": sum(1 for r in enriched if not r.get("piece_url")),
-            "nb_avec_piece": sum(1 for r in enriched if r.get("piece_url")),
-            "nb_corrections": sum(1 for r in enriched if r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE")),
-            "nb_valides": sum(1 for r in enriched if r.get("review_statut") == "VALIDE"),
-            "nb_en_attente": sum(1 for r in enriched if r.get("review_statut") not in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE", "VALIDE")),
+    enriched = [
+        {
+            **r,
+            "alerte_vue": bool(
+                (r.get("alerte") or r.get("review_statut") != "VALIDE")
+                and (r.get("id") in seen_ids or r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE"))
+            ),
         }
+        for r in enriched
+    ]
+    stats_obj = {
+        "total_ops": len(enriched),
+        "nb_entreprises": len(portefeuille) if allowed_set is not None else stats_obj.get("nb_entreprises", len(portefeuille)),
+        "ops_per_min": stats_obj.get("ops_per_min", 0),
+        "nb_alertes": sum(1 for r in enriched if r.get("alerte")),
+        "nb_a_controler": sum(1 for r in enriched if r.get("alerte") or r.get("review_statut") != "VALIDE"),
+        "nb_alertes_vues": sum(1 for r in enriched if (r.get("alerte") or r.get("review_statut") != "VALIDE") and r.get("alerte_vue")),
+        "nb_alertes_non_vues": sum(1 for r in enriched if (r.get("alerte") or r.get("review_statut") != "VALIDE") and not r.get("alerte_vue")),
+        "nb_sans_piece": sum(1 for r in enriched if not r.get("piece_url")),
+        "nb_avec_piece": sum(1 for r in enriched if r.get("piece_url")),
+        "nb_corrections": sum(1 for r in enriched if r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE")),
+        "nb_valides": sum(1 for r in enriched if r.get("review_statut") == "VALIDE"),
+        "nb_en_attente": sum(1 for r in enriched if r.get("review_statut") not in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE", "VALIDE")),
+    }
 
     f_up = str(filtre or "ALL").upper()
     q_low = str(q or "").strip().lower()
@@ -15152,6 +15166,10 @@ async def api_audit_comptable_flux(
         if ph_filter and row["phone"] != ph_filter:
             continue
         if f_up == "ALERTES" and (not row["alerte"] and row["review_statut"] == "VALIDE"):
+            continue
+        if f_up == "ALERTES_VUES" and not ((row["alerte"] or row["review_statut"] != "VALIDE") and row.get("alerte_vue")):
+            continue
+        if f_up == "ALERTES_NON_VUES" and not ((row["alerte"] or row["review_statut"] != "VALIDE") and not row.get("alerte_vue")):
             continue
         if f_up == "SANS_PIECE" and row["piece_url"]:
             continue
@@ -16016,6 +16034,27 @@ def _pilier_label_pour_compte(cpt: str, flux: str) -> Tuple[str, str]:
     return ("Pilier 4 — Charges d'exploitation (6xx)", "Débit 6xx")
 
 
+@app.post("/api/audit-comptable/marquer-vues")
+async def api_audit_comptable_marquer_vues(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
+    tx_ids = [str(x).strip() for x in (payload.get("tx_ids") or []) if str(x).strip()]
+    if not tx_ids:
+        return {"status": "ok", "total_vues": 0}
+    doc = _load_comptable_state_doc(cid, "alertes_vues") or {}
+    cur = list(doc.get("tx_ids") or [])
+    cur_set = set(cur)
+    for tid in tx_ids:
+        if tid not in cur_set:
+            cur.append(tid)
+            cur_set.add(tid)
+    doc["tx_ids"] = cur[-2000:]
+    _save_comptable_state_doc(cid, "alertes_vues", doc)
+    return {"status": "ok", "total_vues": len(doc["tx_ids"])}
+
+
 @app.post("/api/audit-comptable/analyser-lot")
 async def api_audit_comptable_analyser_lot(request: Request, payload: Dict[str, Any]):
     if not check_audit_comptable_access(request):
@@ -16101,6 +16140,7 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
     sp = get_supabase()
     added = 0
     skipped_alerts = 0
+    skipped_ids: List[str] = []
     try:
         conn.execute(
             """CREATE TABLE IF NOT EXISTS audit_supervision_reviews (
@@ -16120,6 +16160,7 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
             has_unresolved_alert = bool(str(it.get("alerte") or "").strip() or not it.get("equilibre_ok", True))
             if only_resolved and has_unresolved_alert and str(it.get("review_statut") or "") not in ("VALIDE", "CORRIGE"):
                 skipped_alerts += 1
+                skipped_ids.append(tid)
                 continue
             conn.execute(
                 """INSERT INTO audit_supervision_reviews (tx_id, phone, statut, observation, compte_suggere, auteur, updated_at)
@@ -16153,6 +16194,16 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
         st_doc["debut_session"] = str(payload.get("debut_heure") or now_iso[:16].replace("T", " "))
     st_doc["fin_session"] = str(payload.get("fin_heure") or now_iso[:16].replace("T", " "))
     _save_comptable_state_doc(cid, "journal", st_doc)
+    if skipped_ids:
+        vdoc = _load_comptable_state_doc(cid, "alertes_vues") or {}
+        vcur = list(vdoc.get("tx_ids") or [])
+        vset = set(vcur)
+        for sid in skipped_ids:
+            if sid not in vset:
+                vcur.append(sid)
+                vset.add(sid)
+        vdoc["tx_ids"] = vcur[-2000:]
+        _save_comptable_state_doc(cid, "alertes_vues", vdoc)
     _AUDIT_FLUX_CACHE["ts"] = 0.0
     return {"status": "ok", "added": added, "skipped_alerts": skipped_alerts, "total_jour": len(courant)}
 
