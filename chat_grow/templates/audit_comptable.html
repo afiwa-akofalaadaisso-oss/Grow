@@ -334,9 +334,10 @@
                         <div id="liasse365Totaux" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
                         <div id="liasseSmtSocieteBox" class="hidden p-3.5 rounded-xl bg-[#fffbeb] border border-[#fde68a] space-y-2">
                             <div class="flex flex-wrap items-center justify-between gap-2">
-                                <span class="text-[11px] font-black uppercase text-[#b45309]">États Financiers SMT Société (SARL / SAS / SA — Hors CGU)</span>
+                                <span id="liasseSmtSocieteTitle" class="text-[11px] font-black uppercase text-[#b45309]">États Financiers SMT Société (SARL / SAS / SA — Hors CGU)</span>
                                 <span id="liasseSmtSocieteBadge" class="px-2 py-0.5 rounded-full bg-[#15803d] text-white font-bold text-[10px]">SYSCOHADA SMT</span>
                             </div>
+                            <div id="liasseSmtSocieteNote" class="hidden text-[11px] text-[#991b1b] font-semibold"></div>
                             <div id="liasseSmtSocieteGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]"></div>
                         </div>
                         <div id="liasseMoyensExploitationBox" class="p-3.5 rounded-xl bg-[#f8fafc] border border-[#e2e8f0] space-y-2">
@@ -858,15 +859,28 @@
                 `<div class="p-3 rounded-xl bg-[#f8fafc] border border-[#e2e8f0]"><div class="text-[10px] font-bold uppercase text-[#64748b]">Résultat (CA - Achats)</div><div class="text-base font-black text-[#0f172a]">${fmtF(t.moyenne_exploitation_total)}</div></div>`;
             const smtBox = document.getElementById('liasseSmtSocieteBox');
             if (smtBox) {
-                if (d.is_societe_smt && d.etat_smt) {
+                if ((d.is_societe_smt || d.is_reel) && d.etat_smt) {
                     const es = d.etat_smt;
                     smtBox.classList.remove('hidden');
-                    document.getElementById('liasseSmtSocieteBadge').textContent = `${d.forme_juridique || 'Société'} • ${d.regime_fiscal || 'SMT'}`;
+                    const titleEl = document.getElementById('liasseSmtSocieteTitle');
+                    const badgeEl = document.getElementById('liasseSmtSocieteBadge');
+                    const noteEl = document.getElementById('liasseSmtSocieteNote');
+                    if (d.is_reel) {
+                        smtBox.className = 'p-3.5 rounded-xl bg-[#fef2f2] border border-[#fecaca] space-y-2';
+                        if (titleEl) { titleEl.className = 'text-[11px] font-black uppercase text-[#dc2626]'; titleEl.textContent = 'États Préparatoires Régime Réel (Système Normal SYSCOHADA)'; }
+                        if (badgeEl) { badgeEl.className = 'px-2 py-0.5 rounded-full bg-[#dc2626] text-white font-bold text-[10px]'; badgeEl.textContent = `${d.forme_juridique || 'Société'} • RÉGIME RÉEL`; }
+                        if (noteEl) { noteEl.classList.remove('hidden'); noteEl.textContent = 'Entreprise hors CGU / hors SMT : fournir le Grand Journal comptable complet et ces états préparatoires (Bilan, Compte de résultat, Immobilisations) pour la liasse Système Normal.'; }
+                    } else {
+                        smtBox.className = 'p-3.5 rounded-xl bg-[#fffbeb] border border-[#fde68a] space-y-2';
+                        if (titleEl) { titleEl.className = 'text-[11px] font-black uppercase text-[#b45309]'; titleEl.textContent = 'États Financiers SMT Société (SARL / SAS / SA — Hors CGU)'; }
+                        if (badgeEl) { badgeEl.className = 'px-2 py-0.5 rounded-full bg-[#15803d] text-white font-bold text-[10px]'; badgeEl.textContent = `${d.forme_juridique || 'Société'} • ${d.regime_fiscal || 'SMT'}`; }
+                        if (noteEl) noteEl.classList.add('hidden');
+                    }
                     document.getElementById('liasseSmtSocieteGrid').innerHTML =
-                        `<div class="p-2.5 rounded-lg bg-white border border-[#fde68a]"><div class="text-[10px] text-[#64748b] font-bold">Bilan SMT — Total Actif</div><div class="font-black text-[#0f172a]">${fmtF(es.total_actif || 0)}</div></div>` +
-                        `<div class="p-2.5 rounded-lg bg-white border border-[#fde68a]"><div class="text-[10px] text-[#64748b] font-bold">Immobilisations (${es.immobilisations_count || 0})</div><div class="font-black text-[#0f172a]">${fmtF(es.actif_immobilise || 0)}</div></div>` +
-                        `<div class="p-2.5 rounded-lg bg-white border border-[#fde68a]"><div class="text-[10px] text-[#64748b] font-bold">Compte de résultat — Net</div><div class="font-black ${es.resultat_net >= 0 ? 'text-[#15803d]' : 'text-[#dc2626]'}">${fmtF(es.resultat_net || 0)}</div></div>` +
-                        `<div class="p-2.5 rounded-lg bg-white border border-[#fde68a]"><div class="text-[10px] text-[#64748b] font-bold">Trésorerie nette SMT</div><div class="font-black text-[#0f172a]">${fmtF(es.tresorerie_nette || 0)}</div></div>`;
+                        `<div class="p-2.5 rounded-lg bg-white border border-[#e2e8f0]"><div class="text-[10px] text-[#64748b] font-bold">Bilan — Total Actif</div><div class="font-black text-[#0f172a]">${fmtF(es.total_actif || 0)}</div></div>` +
+                        `<div class="p-2.5 rounded-lg bg-white border border-[#e2e8f0]"><div class="text-[10px] text-[#64748b] font-bold">Immobilisations (${es.immobilisations_count || 0})</div><div class="font-black text-[#0f172a]">${fmtF(es.actif_immobilise || 0)}</div></div>` +
+                        `<div class="p-2.5 rounded-lg bg-white border border-[#e2e8f0]"><div class="text-[10px] text-[#64748b] font-bold">Compte de résultat — Net</div><div class="font-black ${es.resultat_net >= 0 ? 'text-[#15803d]' : 'text-[#dc2626]'}">${fmtF(es.resultat_net || 0)}</div></div>` +
+                        `<div class="p-2.5 rounded-lg bg-white border border-[#e2e8f0]"><div class="text-[10px] text-[#64748b] font-bold">Trésorerie nette</div><div class="font-black text-[#0f172a]">${fmtF(es.tresorerie_nette || 0)}</div></div>`;
                 } else {
                     smtBox.classList.add('hidden');
                 }

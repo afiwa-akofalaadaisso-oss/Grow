@@ -16367,6 +16367,9 @@ async def api_audit_comptable_liasse_365(request: Request, phone: str = "", anne
     forme_j = str(ent.get("forme_juridique") or ent.get("statut_juridique") or ob.get("forme_juridique") or ob.get("statut_juridique") or "EI").strip().upper()
     is_societe_smt = any(k in forme_j for k in ("SARL", "SAS", "SA", "SUARL", "SNC", "SCS", "SARLU", "SASU")) and ("REEL" not in reg and "RÉEL" not in reg)
     immo_val = sum(int(v.get("valeur_fcfa") or 0) for v in vehicules_materiels)
+    is_soc = any(k in forme_j for k in ("SARL", "SAS", "SA", "SUARL", "SNC", "SCS", "SARLU", "SASU"))
+    seuil_reg = 50_000_000 if ("CGU" in reg and not is_soc) else 60_000_000
+    is_reel = ("REEL" in reg or "RÉEL" in reg) or (tot_ca > seuil_reg)
     resultat_net = tot_ca - tot_ach
     return JSONResponse({
         "status": "ok",
@@ -16374,7 +16377,8 @@ async def api_audit_comptable_liasse_365(request: Request, phone: str = "", anne
         "nom_entreprise": str(ent.get("nom_entreprise") or clean_p),
         "forme_juridique": forme_j,
         "regime_fiscal": reg,
-        "is_societe_smt": is_societe_smt,
+        "is_societe_smt": is_societe_smt and not is_reel,
+        "is_reel": is_reel,
         "annee": int(annee or 2026),
         "totaux": {"ca_total": tot_ca, "achats_total": tot_ach, "stock_final": cum_stock, "moyenne_exploitation_total": resultat_net},
         "etat_smt": {
