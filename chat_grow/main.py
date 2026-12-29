@@ -15022,13 +15022,22 @@ async def api_audit_comptable_flux(
                 lignes_credit = [{"compte": cp_cpt, "intitule": cp_lbl, "montant": mnt}]
 
             dup_key = (ph, str(t.get("date_operation") or t.get("created_at") or "")[:10], mnt, lib.lower().strip())
+            jours_sans_piece = 0
+            if not has_piece and dt_full and len(dt_full) >= 10:
+                try:
+                    op_d = datetime.strptime(dt_full[:10], "%Y-%m-%d").date()
+                    jours_sans_piece = max(0, (now_dt.date() - op_d).days)
+                except Exception:
+                    jours_sans_piece = 0
             alerte = ""
             if mnt > 0 and dup_key in seen_dup:
                 alerte = "Doublon possible"
             elif not cpt:
                 alerte = "Compte manquant"
             elif mnt >= 500_000 and not has_piece:
-                alerte = "Montant élevé sans pièce"
+                alerte = f"Montant élevé sans pièce ({jours_sans_piece}j)" if jours_sans_piece >= 14 else "Montant élevé sans pièce"
+            elif not has_piece and not cpt.startswith("7") and jours_sans_piece >= 14:
+                alerte = f"Pièce manquante depuis {jours_sans_piece}j (Relance comptable)"
             seen_dup.add(dup_key)
             rev = reviews_map.get(tid) or {}
             t_sv = str(t.get("statut_validation") or "").strip().upper()
@@ -15086,6 +15095,7 @@ async def api_audit_comptable_flux(
                 "lignes_credit": lignes_credit,
                 "equilibre_ok": sum(x["montant"] for x in lignes_debit) == sum(x["montant"] for x in lignes_credit),
                 "piece_url": f"/api/audit-comptable/piece?phone={ph}&tx_id={tid}" if (has_piece and ph and tid) else "",
+                "jours_sans_piece": jours_sans_piece,
                 "alerte": alerte,
                 "review_statut": rev_st,
                 "review_observation": str(rev.get("observation") or ""),

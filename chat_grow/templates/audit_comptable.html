@@ -1283,7 +1283,8 @@
                 const ln = ((_auditPage - 1) * 50) + i + 1;
                 const chk = _selectedIds.has(it.id) ? 'checked' : '';
                 const stB = it.alerte ? `<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 font-bold text-[10px]">${escHtml(it.alerte)}</span>` : `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-bold text-[10px]">OK</span>`;
-                const pB = it.piece_url ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="event.stopPropagation(); ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10px] cursor-pointer">Ouvrir</button>` : `<span class="text-[10px] text-[#d97706] font-semibold">Manquante</span>`;
+                const jSp = Number(it.jours_sans_piece || 0);
+                const pB = it.piece_url ? `<button type="button" data-url="${escHtml(it.piece_url)}" data-title="${escHtml(it.libelle)}" onclick="event.stopPropagation(); ouvrirPieceAudit(this.dataset.url, this.dataset.title)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10px] cursor-pointer">Ouvrir</button>` : `<span class="text-[10px] ${jSp >= 14 ? 'text-[#dc2626] font-bold' : 'text-[#d97706] font-semibold'} whitespace-nowrap">Manquante${jSp > 0 ? ' (' + jSp + 'j)' : ''}</span>`;
                 const rv = REV_LBL[it.review_statut];
                 const rvB = rv ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${rv[1]}">${escHtml(rv[0])}</span>` : '';
                 return `<tr data-txid="${escHtml(it.id)}" data-ligne="${ln}" onclick="ouvrirDetailLigneAudit(${i})" class="hover:bg-[#f8fafc] cursor-pointer transition">
