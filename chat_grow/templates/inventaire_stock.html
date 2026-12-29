@@ -681,7 +681,7 @@
                                 lignes</span>
                         </div>
                         <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
-                            class="md:hidden text-xs font-extrabold text-[#9a3412] shrink-0 cursor-pointer ml-auto">
+                            class="hidden text-xs font-extrabold text-[#9a3412] shrink-0 cursor-pointer ml-auto">
                             Tout condenser
                         </button>
                     </div>
@@ -1964,15 +1964,9 @@
                     detailHint = `<div class="text-[10px] text-[#5f5b5d] mt-1">${detailHint}</div>`;
                 }
 
-                const isNewBlank = !String(r.produit || '').trim();
-                const isMobOpen = isInv || (idx === 0 && isNewBlank) || (mobileAllExpanded ? !collapsedMobileRows.has(idx) : expandedMobileRows.has(idx));
-                const mobHideCls = isMobOpen ? '' : 'hidden';
-
                 const rowBgCls = isInv
-                    ? 'row-invalid bg-white border border-rose-300 rounded-[20px] p-3 shadow-[0_8px_24px_rgba(61,30,4,0.08)]'
-                    : (isMobOpen
-                        ? 'bg-white border border-[#e5e7eb] rounded-[20px] p-3 shadow-[0_8px_24px_rgba(61,30,4,0.08)]'
-                        : 'bg-white border border-[#e5e7eb] rounded-[20px] overflow-hidden p-0 shadow-[0_8px_24px_rgba(61,30,4,0.08)]');
+                    ? 'row-invalid bg-white border border-rose-300 rounded-[20px] overflow-hidden p-0 shadow-[0_8px_24px_rgba(61,30,4,0.08)]'
+                    : 'bg-white border border-[#e5e7eb] rounded-[20px] overflow-hidden p-0 shadow-[0_8px_24px_rgba(61,30,4,0.08)]';
                 const qtyClsExtra = (isInv && q === null) ? 'invalid' : (alertSt === 'RUPTURE' ? '!border-rose-400 !text-rose-700 !bg-rose-50/60' : (alertSt === 'FAIBLE' ? '!border-[#ea580c] !text-[#9a3412] !bg-[#fff7ed]/70' : ''));
                 const alertBadgeHtml = alertSt === 'RUPTURE'
                     ? `<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold">Rupture</span>`
@@ -1984,10 +1978,10 @@
                 const customAttrsHtml = '';
 
                 html += `
-                <tr id="stockRow_${idx}" class="grid grid-cols-12 gap-1.5 sm:gap-2 items-start ${rowBgCls}">
-                    <!-- Carte style Carnet (Espresso + Vague) sur Mobile & PC -->
-                    <td class="col-span-12 ${isMobOpen ? 'hidden' : ''} p-0">
-                        <div class="stock-card-head cursor-pointer" onclick="toggleMobileRowExpand(${idx})">
+                <tr id="stockRow_${idx}" class="flex flex-col ${rowBgCls}">
+                    <!-- En-tête Carnet (Espresso + Vague) toujours visible -->
+                    <td class="p-0 block">
+                        <div class="stock-card-head">
                             <svg class="stock-card-head-wave" viewBox="0 0 360 110" preserveAspectRatio="none" aria-hidden="true">
                                 <path d="M120 110 C190 55, 250 15, 360 0 L360 110 Z" fill="rgba(255,255,255,0.09)"/>
                                 <path d="M180 110 C245 78, 300 68, 360 80 L360 110 Z" fill="rgba(255,255,255,0.14)"/>
@@ -2006,64 +2000,11 @@
                                 <span class="px-2.5 py-1 rounded-full ${headPillBg} text-[11px] font-extrabold whitespace-nowrap">${q ?? 0} ${esc(uCur)}</span>
                             </div>
                         </div>
-
-                        <div class="bg-white rounded-t-[16px] -mt-[11px] px-3.5 pt-2.5 pb-3 relative z-[2] flex flex-col gap-2">
-                            <div class="grid grid-cols-3 gap-2 items-center">
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <span class="w-7 h-7 rounded-full bg-[#fff7ed] text-[#c2410c] flex items-center justify-center shrink-0 text-[11px]">
-                                        <i class="fa-solid fa-tag"></i>
-                                    </span>
-                                    <div class="min-w-0">
-                                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-[#64748b]">Achat</div>
-                                        <div class="text-xs font-black text-[#110f10] truncate">${pa !== null ? fmtFcfa(pa) : '—'}</div>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <span class="w-7 h-7 rounded-full bg-[#dcfce7] text-[#16a34a] flex items-center justify-center shrink-0 text-[11px]">
-                                        <i class="fa-solid fa-arrow-trend-up"></i>
-                                    </span>
-                                    <div class="min-w-0">
-                                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-[#64748b]">Vente</div>
-                                        <div class="text-xs font-black text-[#16a34a] truncate">${pv !== null ? fmtFcfa(pv) : '—'}</div>
-                                    </div>
-                                </div>
-                                <div class="flex items-center gap-2 min-w-0">
-                                    <span class="w-7 h-7 rounded-full bg-[#ffedd5] text-[#9a3412] flex items-center justify-center shrink-0 text-[11px]">
-                                        <i class="fa-solid fa-coins"></i>
-                                    </span>
-                                    <div class="min-w-0">
-                                        <div class="text-[9.5px] font-bold uppercase tracking-wider text-[#64748b]">Valeur</div>
-                                        <div class="text-xs font-black text-[#9a3412] truncate" id="mobSummary_${idx}">${valTotalNum !== null ? fmtFcfa(valTotalNum) : '—'}</div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="w-full h-[5px] rounded-full bg-[#e5e7eb] overflow-hidden">
-                                <div class="h-full rounded-full bg-[#432a14]" style="width:${margePct}%;"></div>
-                            </div>
-
-                            <div class="flex items-center justify-between gap-2 pt-0.5">
-                                <div class="text-[11px] font-semibold text-[#5f5b5d] truncate">${detailHint || (`Marge : ${margePct}%`)}</div>
-                                <div class="flex items-center gap-1.5 shrink-0">
-                                    <button type="button" onclick="event.stopPropagation(); ecouterProduitStock(${idx}, this)"
-                                        class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f7efe6] hover:bg-[#ebdccb] border border-[#e7d6c3] text-[#3a2310] text-[11px] font-extrabold cursor-pointer transition">
-                                        <i class="fa-solid fa-volume-high text-[#432a14]"></i> <span>Écouter</span>
-                                    </button>
-                                    <button type="button" onclick="toggleMobileRowExpand(${idx})"
-                                        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#0f0f10] hover:bg-[#221e20] text-white text-[11px] font-extrabold cursor-pointer transition">
-                                        <i class="fa-solid fa-pen"></i> <span>Modifier</span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
                     </td>
-
-                    <td class="${mobHideCls} col-span-6 min-w-0 text-left font-bold text-[#110f10] order-1">
-                        <div class="flex items-center gap-2">
-                            <span class="text-[11px] font-bold text-[#5f5b5d]">Produit <span class="text-[#c2410c]">*</span></span>
-                        </div>
-                    </td>
-                    <td class="${mobHideCls} col-span-12 min-w-0 order-3">
+                    <!-- Corps blanc éditable sans bouton Réduire -->
+                    <td class="bg-white rounded-t-[16px] -mt-[11px] p-3 relative z-[2] block">
+                        <div class="grid grid-cols-12 gap-2 items-start">
+                    <div class="col-span-12 min-w-0 order-3">
                         <div class="flex items-start gap-2.5">
                             ${_suggestProductVisualHtml(r, idx)}
                             <div class="min-w-0 flex-1">
@@ -2073,25 +2014,25 @@
                                 ${customAttrsHtml}
                             </div>
                         </div>
-                    </td>
-                    <td class="${mobHideCls} col-span-12 min-w-0 order-8">
+                    </div>
+                    <div class="col-span-12 min-w-0 order-8">
                         <span class="block text-[11px] font-bold text-[#5f5b5d] mb-1">Catégorie</span>
                         <input type="text" class="input-cell" placeholder="Ex: Alimentation"
                             value="${esc(r.categorie)}" oninput="onCellInput(${idx}, 'categorie', this.value)">
-                    </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 order-4">
+                    </div>
+                    <div class="col-span-6 min-w-0 order-4">
                         <span class="block text-[11px] font-bold text-[#5f5b5d] mb-1">Qté <span class="text-[#c2410c]">*</span></span>
                         <input id="qtyInput_${idx}" type="number" step="any" min="0" class="input-cell font-bold ${qtyClsExtra}" placeholder="0"
                             value="${r.quantite === '' || r.quantite === null || r.quantite === undefined ? '' : esc(r.quantite)}"
                             oninput="onCellInput(${idx}, 'quantite', this.value)">
-                    </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 order-5">
+                    </div>
+                    <div class="col-span-6 min-w-0 order-5">
                         <span class="block text-[11px] font-bold text-[#5f5b5d] mb-1">Unité</span>
                         <select class="input-cell font-medium" onchange="onCellInput(${idx}, 'unite', this.value)">
                             ${opts.map(u => `<option value="${esc(u)}" ${u === uCur ? 'selected' : ''}>${esc(u)}</option>`).join('')}
                         </select>
-                    </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 order-6">
+                    </div>
+                    <div class="col-span-6 min-w-0 order-6">
                         <div class="min-h-[20px] flex items-center justify-between gap-1 mb-1">
                             <span class="text-[11px] font-bold text-[#5f5b5d] truncate">${r._achatMode === 'TOTAL' ? 'Achat total' : `Achat / <span id="achatUnitLbl_${idx}">${esc(uCur)}</span>`} <span class="text-[#c2410c]">*</span></span>
                             <button type="button" onclick="toggleAchatMode(${idx})"
@@ -2107,8 +2048,8 @@
                         <div class="flex items-center justify-between gap-1 mt-1">
                             <div id="achatHint_${idx}" class="text-[10px] font-semibold text-[#5f5b5d] truncate">${pa !== null && q > 0 ? (r._achatMode === 'TOTAL' ? `= ${fmtFcfa(pa)} / ${esc(uCur)}` : (q > 1 ? `Lot : ${fmtFcfa(q * pa)}` : `/ ${esc(uCur)}`)) : (r._achatMode === 'TOTAL' ? 'Divisé par qté' : `/ ${esc(uCur)}`)}</div>
                         </div>
-                    </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 order-7">
+                    </div>
+                    <div class="col-span-6 min-w-0 order-7">
                         <div class="min-h-[20px] flex items-center justify-between gap-1 mb-1">
                             <span class="text-[11px] font-bold text-[#5f5b5d] truncate">Vente / ${esc(uCur)}</span>
                             <button type="button" onclick="toggleVenteDetailMode(${idx})"
@@ -2121,9 +2062,9 @@
                             value="${r.prix_vente_unitaire === '' || r.prix_vente_unitaire === null || r.prix_vente_unitaire === undefined ? '' : esc(r.prix_vente_unitaire)}"
                             oninput="onCellInput(${idx}, 'prix_vente_unitaire', this.value)"
                             onkeydown="if(event.key==='Enter'){event.preventDefault(); if(${idx} === rowsData.length - 1){addRows(1);} const nextEl=document.getElementById('cellProd_${idx + 1}'); if(nextEl) nextEl.focus();}">
-                    </td>
-                    ${(isMobOpen && r.mode_vente === 'DETAIL') ? `
-                    <td class="col-span-12 order-7 min-w-0">
+                    </div>
+                    ${r.mode_vente === 'DETAIL' ? `
+                    <div class="col-span-12 order-7 min-w-0">
                         <div class="p-2.5 rounded-xl bg-[#fff7ed]/80 border border-[#fed7aa] grid grid-cols-3 gap-2 text-[10px]">
                             <div class="min-w-0">
                                 <div class="font-extrabold text-[#9a3412] truncate mb-1">Contenance</div>
@@ -2156,22 +2097,25 @@
                                 </div>
                             </div>
                         </div>
-                    </td>` : ''}
-                    <td class="${mobHideCls} col-span-6 min-w-0 bg-[#fff7ed]/60 border border-[#e5e7eb] rounded-xl py-1.5 px-2.5 flex items-center justify-between font-extrabold text-[11px] sm:text-xs text-[#110f10] whitespace-nowrap order-9">
+                    </div>` : ''}
+                    <div class="col-span-6 min-w-0 bg-[#fff7ed]/60 border border-[#e5e7eb] rounded-xl py-1.5 px-2.5 flex items-center justify-between font-extrabold text-[11px] sm:text-xs text-[#110f10] whitespace-nowrap order-9">
                         <span class="text-[10px] font-semibold text-[#5f5b5d]">Valeur</span>
                         <span id="rowVal_${idx}">${valTxt}</span>
-                    </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 bg-[#fff7ed]/60 border border-[#e5e7eb] rounded-xl py-1.5 px-2.5 flex items-center justify-between text-[11px] sm:text-xs whitespace-nowrap order-10">
+                    </div>
+                    <div class="col-span-6 min-w-0 bg-[#fff7ed]/60 border border-[#e5e7eb] rounded-xl py-1.5 px-2.5 flex items-center justify-between text-[11px] sm:text-xs whitespace-nowrap order-10">
                         <span class="text-[10px] font-semibold text-[#5f5b5d]">Marge</span>
                         <span id="rowMarge_${idx}" class="whitespace-nowrap">${margeHtml}</span>
-                    </td>
-                    <td class="${mobHideCls} col-span-6 min-w-0 text-right order-2">
-                        <div class="inline-flex items-center justify-end gap-1.5">
-                            ${!(idx === 0 && isNewBlank) ? `<button type="button" onclick="toggleMobileRowExpand(${idx})" class="text-[#3a2310] hover:text-[#9a3412] px-2 py-1 rounded-full bg-[#f7efe6] border border-[#e7d6c3] text-[10.5px] font-extrabold cursor-pointer" title="Réduire"><i class="fa-solid fa-chevron-up text-[10px] mr-1"></i>Réduire</button>` : ''}
-                            <button type="button" onclick="removeRow(${idx})" class="w-7 h-7 rounded-full bg-[#0f0f10] hover:bg-[#262224] text-white inline-flex items-center justify-center transition cursor-pointer shadow-2xs" title="Supprimer cette ligne">
-                                <i class="fa-solid fa-trash-can text-[11px]"></i>
-                            </button>
-                        </div>
+                    </div>
+                    <div class="col-span-12 flex items-center justify-between gap-2 pt-1 order-11">
+                        <button type="button" onclick="ecouterProduitStock(${idx}, this)"
+                            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f7efe6] hover:bg-[#ebdccb] border border-[#e7d6c3] text-[#3a2310] text-[11px] font-extrabold cursor-pointer transition">
+                            <i class="fa-solid fa-volume-high text-[#432a14]"></i> <span>Écouter</span>
+                        </button>
+                        <button type="button" onclick="removeRow(${idx})" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#0f0f10] hover:bg-[#262224] text-white text-[11px] font-extrabold cursor-pointer transition shadow-2xs" title="Supprimer cette ligne">
+                            <i class="fa-solid fa-trash-can text-[10px]"></i> <span>Supprimer</span>
+                        </button>
+                    </div>
+                    </div>
                     </td>
                 </tr>`;
             });
