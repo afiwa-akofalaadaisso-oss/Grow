@@ -16219,22 +16219,34 @@ async def api_audit_comptable_auditer_smt(request: Request):
         if not ph or (allowed_set is not None and ph not in allowed_set):
             continue
         ob = e.get("donnees_onboarding") if isinstance(e.get("donnees_onboarding"), dict) else {}
-        reg = str(e.get("regime_fiscal") or ob.get("regime_fiscal") or "CGU").upper()
+        forme = str(e.get("forme_juridique") or e.get("statut_juridique") or ob.get("forme_juridique") or ob.get("statut_juridique") or "").strip().upper()
+        is_societe = any(k in forme for k in ("SARL", "SAS", "SA", "SUARL", "SNC", "SCS", "SARLU", "SASU"))
+        raw_reg = str(e.get("regime_fiscal") or ob.get("regime_fiscal") or "").strip().upper()
+        if "REEL" in raw_reg or "RÉEL" in raw_reg:
+            reg = "REEL"
+        elif is_societe:
+            reg = "SMT"
+        else:
+            reg = raw_reg or "CGU"
         txs = await asyncio.to_thread(get_transactions_resilient, str(e.get("id") or "")) if e.get("id") else []
         ca = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE"))
         achats = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("type_flux") or "").upper() not in ("ENTREE", "RECETTE"))
-        seuil = 50_000_000 if "CGU" in reg else 60_000_000
-        if "REEL" in reg or "RÉEL" in reg:
+        seuil = 50_000_000 if ("CGU" in reg and not is_societe) else 60_000_000
+        if reg == "REEL":
             eligible = False
             depassement = max(0, ca - seuil)
             statut_label = "Non (Régime Réel)"
         else:
             eligible = ca <= seuil
             depassement = max(0, ca - seuil)
-            statut_label = "Oui (SMT / CGU)" if eligible else "Non (Dépassement -> Passage Réel)"
+            if eligible:
+                statut_label = "Oui (SMT — Hors CGU)" if is_societe else "Oui (CGU — SMT)"
+            else:
+                statut_label = "Non (Dépassement -> Passage Réel)"
         items.append({
             "phone": ph,
             "nom_entreprise": str(e.get("nom_entreprise") or ph),
+            "forme_juridique": forme or "EI",
             "regime_fiscal": reg,
             "ca_fcfa": ca,
             "achats_fcfa": achats,
