@@ -430,8 +430,8 @@
         style="-webkit-overflow-scrolling: touch; overscroll-behavior: none; overscroll-behavior-y: none;">
         <main class="max-w-7xl w-full min-w-0 mx-auto px-3.5 sm:px-6 pt-2.5 sm:pt-3 space-y-2 sm:space-y-3">
 
-            <!-- TITRE + BOUTON MASQUER INLINE -->
-            <section class="flex flex-row items-center justify-between gap-2">
+            <!-- TITRE + BOUTON MASQUER INLINE (masqué pour vue directe tableau) -->
+            <section class="hidden flex-row items-center justify-between gap-2">
                 <div class="min-w-0">
                     <h1 class="text-xl sm:text-2xl font-black text-[#110f10] tracking-tight leading-tight">Inventaire
                         <span class="text-[#9a3412]">Stock</span>
@@ -672,16 +672,16 @@
             <!-- VUE TABLEAU INFINI : CARTES BLANC PUR (MOBILE) + TABLEAU BLANC PUR (PC) -->
             <section id="viewTableau"
                 class="w-[95%] max-w-[366px] sm:w-[96%] sm:max-w-[560px] md:w-full md:max-w-full mx-auto bg-transparent md:bg-white md:border md:border-[#e5e7eb] md:rounded-2xl md:shadow-[0_6px_20px_rgba(17,15,16,0.06)] overflow-hidden space-y-2.5 md:space-y-0">
-                <div class="px-1 md:px-4 md:py-3 md:border-b md:border-[#e5e7eb] space-y-1 bg-transparent md:bg-white">
+                <div class="px-1 md:hidden space-y-1 bg-transparent">
                     <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2 min-w-0">
+                        <div class="hidden items-center gap-2 min-w-0">
                             <span class="text-sm font-black text-[#110f10] whitespace-nowrap">Stock actuel</span>
                             <span id="hdrLinesBadge"
                                 class="px-2.5 py-0.5 rounded-full bg-[#c2410c] border border-[#9a3412] text-white text-[11px] font-extrabold shrink-0">0
                                 lignes</span>
                         </div>
                         <button type="button" onclick="toggleMobileAllExpanded()" id="btnExpandMobileRows"
-                            class="md:hidden text-xs font-extrabold text-[#9a3412] shrink-0 cursor-pointer">
+                            class="md:hidden text-xs font-extrabold text-[#9a3412] shrink-0 cursor-pointer ml-auto">
                             Tout condenser
                         </button>
                     </div>
