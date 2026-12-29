@@ -299,9 +299,9 @@
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" id="btnSmtFiltreALL" onclick="setSmtFiltre('ALL')" class="px-3 py-1.5 rounded-lg border border-[#0f0f10] bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer">Toutes (<span id="smtCountAll">0</span>)</button>
-                        <button type="button" id="btnSmtFiltreNON" onclick="setSmtFiltre('NON')" class="px-3 py-1.5 rounded-lg border border-[#fecaca] bg-[#fef2f2] text-[#dc2626] font-bold text-[11px] cursor-pointer">Dépassé / Hors SMT-CGU (<span id="smtCountNon">0</span>)</button>
-                        <button type="button" id="btnSmtFiltreOUI" onclick="setSmtFiltre('OUI')" class="px-3 py-1.5 rounded-lg border border-[#bbf7d0] bg-[#ecfdf5] text-[#15803d] font-bold text-[11px] cursor-pointer">Éligibles SMT / CGU (<span id="smtCountOui">0</span>)</button>
+                        <button type="button" id="btnSmtFiltreALL" onclick="setSmtFiltre('ALL')" class="px-3 py-1.5 rounded-lg border border-[#0f0f10] bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]">Toutes (<span id="smtCountAll">0</span>)</button>
+                        <button type="button" id="btnSmtFiltreNON" onclick="setSmtFiltre('NON')" class="px-3 py-1.5 rounded-lg border border-[#b91c1c] bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold text-[11px] cursor-pointer">Dépassé / Hors SMT-CGU (<span id="smtCountNon">0</span>)</button>
+                        <button type="button" id="btnSmtFiltreOUI" onclick="setSmtFiltre('OUI')" class="px-3 py-1.5 rounded-lg border border-[#166534] bg-[#15803d] hover:bg-[#166534] text-white font-bold text-[11px] cursor-pointer">Éligibles SMT / CGU (<span id="smtCountOui">0</span>)</button>
                     </div>
                     <div class="overflow-x-auto border border-[#e2e8f0] rounded-xl">
                         <table class="w-full text-left text-[11.5px]">
@@ -332,8 +332,8 @@
                         <div id="liasse365Totaux" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
                         <div class="flex flex-wrap items-center justify-between gap-2">
                             <span class="text-[11px] font-black uppercase text-[#475569]">Tableau annuel (365 jours)</span>
-                            <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#334155] cursor-pointer">
-                                <input id="chkLiasseActifsUniquement" type="checkbox" onchange="renderLiasse365Table()" class="rounded border-[#cbd5e1]">
+                            <label class="inline-flex items-center gap-2 text-[11px] font-bold text-[#0f172a] cursor-pointer">
+                                <input id="chkLiasseActifsUniquement" type="checkbox" onchange="renderLiasse365Table()" class="w-4 h-4 rounded border-2 border-[#0f0f10] accent-[#0f0f10] cursor-pointer">
                                 Afficher uniquement les jours avec opérations (masquer les 0 F)
                             </label>
                         </div>
@@ -690,9 +690,9 @@
         function setSmtFiltre(f) {
             _smtFiltre = f || 'ALL';
             const btns = {
-                ALL: { el: document.getElementById('btnSmtFiltreALL'), active: 'px-3 py-1.5 rounded-lg border border-[#0f0f10] bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer', idle: 'px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-white text-[#334155] font-bold text-[11px] cursor-pointer' },
-                NON: { el: document.getElementById('btnSmtFiltreNON'), active: 'px-3 py-1.5 rounded-lg border border-[#dc2626] bg-[#dc2626] text-white font-bold text-[11px] cursor-pointer', idle: 'px-3 py-1.5 rounded-lg border border-[#fecaca] bg-[#fef2f2] text-[#dc2626] font-bold text-[11px] cursor-pointer' },
-                OUI: { el: document.getElementById('btnSmtFiltreOUI'), active: 'px-3 py-1.5 rounded-lg border border-[#15803d] bg-[#15803d] text-white font-bold text-[11px] cursor-pointer', idle: 'px-3 py-1.5 rounded-lg border border-[#bbf7d0] bg-[#ecfdf5] text-[#15803d] font-bold text-[11px] cursor-pointer' }
+                ALL: { el: document.getElementById('btnSmtFiltreALL'), active: 'px-3 py-1.5 rounded-lg border border-[#0f0f10] bg-[#0f0f10] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]', idle: 'px-3 py-1.5 rounded-lg border border-[#334155] bg-[#334155] text-white font-bold text-[11px] cursor-pointer opacity-80 hover:opacity-100' },
+                NON: { el: document.getElementById('btnSmtFiltreNON'), active: 'px-3 py-1.5 rounded-lg border border-[#991b1b] bg-[#b91c1c] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]', idle: 'px-3 py-1.5 rounded-lg border border-[#b91c1c] bg-[#dc2626] hover:bg-[#b91c1c] text-white font-bold text-[11px] cursor-pointer' },
+                OUI: { el: document.getElementById('btnSmtFiltreOUI'), active: 'px-3 py-1.5 rounded-lg border border-[#14532d] bg-[#166534] text-white font-bold text-[11px] cursor-pointer ring-2 ring-offset-1 ring-[#0f0f10]', idle: 'px-3 py-1.5 rounded-lg border border-[#166534] bg-[#15803d] hover:bg-[#166534] text-white font-bold text-[11px] cursor-pointer' }
             };
             Object.entries(btns).forEach(([k, cfg]) => {
                 if (cfg.el) cfg.el.className = (k === _smtFiltre) ? cfg.active : cfg.idle;
@@ -717,7 +717,7 @@
                     <td class="p-2.5 text-right font-bold">${fmtF(it.ca_fcfa)}</td>
                     <td class="p-2.5 text-right text-[11px]">${depTxt}</td>
                     <td class="p-2.5 text-right">${fmtF(it.achats_fcfa)}</td>
-                    <td class="p-2.5"><span class="px-2 py-0.5 rounded-full font-bold text-[10px] ${it.eligible_smt_cgu ? 'bg-[#ecfdf5] text-[#15803d]' : 'bg-[#fef2f2] text-[#dc2626]'}">${escHtml(it.statut_label)}</span></td>
+                    <td class="p-2.5"><span class="px-2.5 py-0.5 rounded-full font-bold text-[10px] ${it.eligible_smt_cgu ? 'bg-[#15803d] text-white' : 'bg-[#dc2626] text-white'}">${escHtml(it.statut_label)}</span></td>
                     <td class="p-2.5 text-right">
                         <button type="button" data-ph="${escHtml(it.phone)}" onclick="ouvrirLiassePourPhone(this.dataset.ph)" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold text-[10.5px] cursor-pointer">${it.eligible_smt_cgu ? 'Liasse fiscale' : 'Journal / Bilan'}</button>
                     </td>
