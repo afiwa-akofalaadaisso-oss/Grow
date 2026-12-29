@@ -481,6 +481,78 @@ class TestAuditComptableSupervision(unittest.TestCase):
             self.assertEqual(r_del.status_code, 200)
             self.assertEqual(r_del.json()["demande"]["statut"], "EN_COURS")
 
+    def test_08_admin_comptables_isolation_analyse_lot_journal_scelle_liasse_365(self):
+        self._seed_isolated_portfolio(extra_ops=0)
+        fake_ents = [
+            {"id": "ent-alpha-1", "telephone_whatsapp": "221770001101", "nom_entreprise": "PME Alpha Test SARL", "regime_fiscal": "CGU", "ninea": "111222333"},
+            {"id": "ent-beta-2", "telephone_whatsapp": "221770001102", "nom_entreprise": "PME Beta Tech SA", "regime_fiscal": "REEL", "ninea": "444555666"},
+        ]
+        adm_hdrs = {"X-Creator-Key": m.CREATOR_SECURITY_KEY}
+        with patch.object(m, "get_supabase", return_value=None), \
+             patch.object(db, "get_supabase_client", return_value=None), \
+             patch.object(m, "get_all_entreprises_resilient", return_value=fake_ents):
+            # 1. Admin crée Amadou & Fatou et affecte Alpha -> Amadou, Beta -> Fatou
+            r_c1 = self.client.post("/api/admin/comptables/creer", json={"nom": "Amadou Ibrahim", "code_secret": "1122"}, headers=adm_hdrs)
+            self.assertEqual(r_c1.status_code, 200)
+            cid1 = r_c1.json()["comptable"]["id"]
+            r_c2 = self.client.post("/api/admin/comptables/creer", json={"nom": "Fatou Diop", "code_secret": "3344"}, headers=adm_hdrs)
+            self.assertEqual(r_c2.status_code, 200)
+            cid2 = r_c2.json()["comptable"]["id"]
+
+            self.assertEqual(self.client.post("/api/admin/comptables/affecter", json={"comptable_id": cid1, "phones": ["221770001101"]}, headers=adm_hdrs).status_code, 200)
+            self.assertEqual(self.client.post("/api/admin/comptables/affecter", json={"comptable_id": cid2, "phones": ["221770001102"]}, headers=adm_hdrs).status_code, 200)
+
+            # 2. Amadou se connecte -> ne voit QUE Alpha (jamais Beta)
+            amadou_cli = TestClient(m.app)
+            r_log = amadou_cli.post("/api/audit-comptable/login", json={"comptable_id": cid1, "key": "1122"})
+            self.assertEqual(r_log.status_code, 200)
+            r_flux = amadou_cli.get("/api/audit-comptable/flux?page=1&limit=50")
+            self.assertEqual(r_flux.status_code, 200)
+            items_a = r_flux.json()["items"]
+            self.assertTrue(len(items_a) >= 1)
+            self.assertTrue(all(it["phone"] == "221770001101" for it in items_a))
+
+            # Amadou bloqué sur Liasse de Beta (403)
+            self.assertEqual(amadou_cli.get("/api/audit-comptable/liasse-365?phone=221770001102&annee=2026").status_code, 403)
+
+            # 3. Analyse par lot (récap piliers + code rouge par ligne)
+            r_ana = amadou_cli.post("/api/audit-comptable/analyser-lot", json={"items": items_a}, headers={"Origin": "http://testserver"})
+            self.assertEqual(r_ana.status_code, 200)
+            self.assertTrue(len(r_ana.json()["recap_phrases"]) >= 1)
+
+            # 4. Valider le lot -> Journal -> Sceller (immuable -> page vierge)
+            r_vlot = amadou_cli.post("/api/audit-comptable/valider-lot", json={"items": items_a}, headers={"Origin": "http://testserver"})
+            self.assertEqual(r_vlot.status_code, 200)
+            r_j1 = amadou_cli.get("/api/audit-comptable/journal-jour")
+            self.assertEqual(r_j1.status_code, 200)
+            self.assertTrue(len(r_j1.json()["courant"]) >= 1)
+            r_sc = amadou_cli.post(
+                "/api/audit-comptable/journal-jour/sceller",
+                json={"declaration_texte": "Moi, Amadou Ibrahim, valide le journal de ces entreprises à cette date."},
+                headers={"Origin": "http://testserver"},
+            )
+            self.assertEqual(r_sc.status_code, 200)
+            self.assertTrue(r_sc.json()["archive"]["immuable"])
+            r_j2 = amadou_cli.get("/api/audit-comptable/journal-jour")
+            self.assertEqual(len(r_j2.json()["courant"]), 0)
+
+            # 5. Auditer SMT, Liasse 365 jours, Approuver -> Terminer -> Envoyer
+            self.assertEqual(amadou_cli.get("/api/audit-comptable/auditer-smt").status_code, 200)
+            r_l365 = amadou_cli.get("/api/audit-comptable/liasse-365?phone=221770001101&annee=2026")
+            self.assertEqual(r_l365.status_code, 200)
+            self.assertEqual(len(r_l365.json()["jours_365"]), 365)
+            r_app = amadou_cli.post(
+                "/api/audit-comptable/dossiers/approuver",
+                json={"phone": "221770001101", "nom_entreprise": "PME Alpha Test SARL", "regime_fiscal": "CGU", "annee": 2026, "totaux": r_l365.json()["totaux"]},
+                headers={"Origin": "http://testserver"},
+            )
+            self.assertEqual(r_app.status_code, 200)
+            did = r_app.json()["dossier"]["id"]
+            self.assertEqual(amadou_cli.post("/api/audit-comptable/dossiers/terminer", json={"dossier_id": did}, headers={"Origin": "http://testserver"}).status_code, 200)
+            r_env = amadou_cli.post("/api/audit-comptable/dossiers/envoyer", json={"dossier_id": did}, headers={"Origin": "http://testserver"})
+            self.assertEqual(r_env.status_code, 200)
+            self.assertEqual(r_env.json()["dossier"]["statut"], "ENVOYE")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

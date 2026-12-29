@@ -14446,22 +14446,308 @@ def _sign_audit_cookie_token(raw_key: str) -> str:
     return hmac.new(secret, b"growth_audit_comptable_v1:" + raw_key.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+def _hash_comptable_code(code: str) -> str:
+    secret = (os.getenv("SESSION_SECRET") or _audit_comptable_secret_key() or "growth-audit-secret").encode("utf-8")
+    return hmac.new(secret, b"comptable_pin_v1:" + str(code or "").encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _sign_audit_profile_token(comptable_id: str) -> str:
+    secret = (os.getenv("SESSION_SECRET") or _audit_comptable_secret_key() or "growth-audit-secret").encode("utf-8")
+    sig = hmac.new(secret, b"audit_profile_v1:" + comptable_id.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    return f"{comptable_id}.{sig}"
+
+
+def _extract_audit_profile_id(request: Request) -> Optional[str]:
+    raw = (request.cookies.get("growth_audit_profile") or "").strip()
+    if not raw or "." not in raw:
+        return None
+    cid, sig = raw.rsplit(".", 1)
+    if not cid:
+        return None
+    expected = _sign_audit_profile_token(cid)
+    return cid if hmac.compare_digest(raw, expected) else None
+
+
+def _load_audit_comptables_registry() -> Dict[str, Any]:
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS audit_comptables_registry (
+                id TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        row = conn.execute("SELECT payload_json FROM audit_comptables_registry WHERE id = 'main' LIMIT 1").fetchone()
+        if row and row["payload_json"]:
+            data = json.loads(str(row["payload_json"]))
+            if isinstance(data, dict):
+                data.setdefault("comptables", [])
+                data.setdefault("affectations", {})
+                return data
+    except Exception:
+        pass
+    finally:
+        conn.close()
+    try:
+        ob = get_onboarding_state("__audit_comptables_registry__", False) or {}
+        reg = ob.get("registry")
+        if isinstance(reg, dict):
+            reg.setdefault("comptables", [])
+            reg.setdefault("affectations", {})
+            return reg
+    except Exception:
+        pass
+    return {"comptables": [], "affectations": {}}
+
+
+def _save_audit_comptables_registry(reg: Dict[str, Any]) -> None:
+    now_iso = datetime.now().isoformat()
+    clean_reg = {
+        "comptables": list(reg.get("comptables") or []),
+        "affectations": dict(reg.get("affectations") or {}),
+    }
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS audit_comptables_registry (
+                id TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        conn.execute(
+            """INSERT INTO audit_comptables_registry (id, payload_json, updated_at)
+               VALUES ('main', ?, ?)
+               ON CONFLICT(id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at""",
+            (json.dumps(clean_reg, ensure_ascii=False), now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        update_onboarding_state("__audit_comptables_registry__", "registry", clean_reg)
+    except Exception:
+        pass
+
+
+def _get_audit_comptable_context(request: Request) -> Dict[str, Any]:
+    if check_creator_access(request):
+        return {"is_master": True, "comptable_id": "admin", "comptable_nom": "Direction / Admin", "allowed_phones": None}
+    expected_key = _audit_comptable_secret_key()
+    hdr_k = (request.headers.get("X-Audit-Key") or "").strip()
+    if expected_key and hdr_k and hmac.compare_digest(hdr_k, expected_key):
+        return {"is_master": True, "comptable_id": "master", "comptable_nom": "Cabinet Principal", "allowed_phones": None}
+    pid = _extract_audit_profile_id(request)
+    if pid:
+        reg = _load_audit_comptables_registry()
+        prof = next((c for c in reg.get("comptables", []) if c.get("id") == pid and c.get("actif", True)), None)
+        if prof:
+            allowed = {
+                _normalize_pme_phone_digits(ph) or ph
+                for ph, aff in (reg.get("affectations") or {}).items()
+                if isinstance(aff, dict) and aff.get("comptable_id") == pid
+            }
+            return {
+                "is_master": False,
+                "comptable_id": pid,
+                "comptable_nom": str(prof.get("nom") or "Comptable"),
+                "allowed_phones": allowed,
+            }
+    return {"is_master": True, "comptable_id": "master", "comptable_nom": "Cabinet Principal", "allowed_phones": None}
+
+
 def check_audit_comptable_access(request: Request) -> bool:
     if check_creator_access(request):
         return True
     expected_key = _audit_comptable_secret_key()
-    if not expected_key:
-        return False
     hdr_k = (request.headers.get("X-Audit-Key") or "").strip()
-    if hdr_k and hmac.compare_digest(hdr_k, expected_key):
+    if expected_key and hdr_k and hmac.compare_digest(hdr_k, expected_key):
         return True
     ck = (request.cookies.get("growth_audit_auth") or "").strip()
-    exp_tok = _sign_audit_cookie_token(expected_key)
-    if not (ck and hmac.compare_digest(ck, exp_tok)):
-        return False
-    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not _is_csrf_origin_allowed(request):
-        return False
-    return True
+    if expected_key and ck and hmac.compare_digest(ck, _sign_audit_cookie_token(expected_key)):
+        if request.method in ("POST", "PUT", "PATCH", "DELETE") and not _is_csrf_origin_allowed(request):
+            return False
+        return True
+    pid = _extract_audit_profile_id(request)
+    if pid:
+        reg = _load_audit_comptables_registry()
+        prof = next((c for c in reg.get("comptables", []) if c.get("id") == pid and c.get("actif", True)), None)
+        if prof:
+            if request.method in ("POST", "PUT", "PATCH", "DELETE") and not _is_csrf_origin_allowed(request):
+                return False
+            return True
+    return False
+
+
+@app.get("/api/admin/comptables-portefeuille")
+async def api_admin_comptables_portefeuille(request: Request):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès Admin AUTOENGINE requis.")
+    reg = _load_audit_comptables_registry()
+    affs = reg.get("affectations") or {}
+    all_ents = await asyncio.to_thread(get_all_entreprises_resilient) or []
+    counts: Dict[str, int] = {}
+    for _, aff in affs.items():
+        if isinstance(aff, dict) and aff.get("comptable_id"):
+            cid = str(aff["comptable_id"])
+            counts[cid] = counts.get(cid, 0) + 1
+    comptables_out = [
+        {
+            "id": str(c.get("id") or ""),
+            "nom": str(c.get("nom") or ""),
+            "actif": bool(c.get("actif", True)),
+            "nb_entreprises": counts.get(str(c.get("id") or ""), 0),
+            "created_at": str(c.get("created_at") or ""),
+        }
+        for c in (reg.get("comptables") or [])
+        if c.get("actif", True)
+    ]
+    nouvelles: List[Dict[str, Any]] = []
+    affectees: List[Dict[str, Any]] = []
+    for e in all_ents:
+        ph = _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "")
+        if not ph:
+            continue
+        ob_e = e.get("donnees_onboarding") if isinstance(e.get("donnees_onboarding"), dict) else {}
+        item = {
+            "phone": ph,
+            "nom_entreprise": str(e.get("nom_entreprise") or ph),
+            "regime_fiscal": str(e.get("regime_fiscal") or ob_e.get("regime_fiscal") or "CGU"),
+            "ninea": str(e.get("ninea") or ""),
+        }
+        aff = affs.get(ph)
+        if isinstance(aff, dict) and aff.get("comptable_id"):
+            item["comptable_id"] = str(aff["comptable_id"])
+            item["comptable_nom"] = str(aff.get("comptable_nom") or "")
+            item["assigned_at"] = str(aff.get("assigned_at") or "")
+            affectees.append(item)
+        else:
+            nouvelles.append(item)
+    return JSONResponse({
+        "status": "ok",
+        "comptables": comptables_out,
+        "nouvelles_entreprises": nouvelles,
+        "entreprises_affectees": affectees,
+        "total_entreprises": len(nouvelles) + len(affectees),
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/admin/comptables/creer")
+async def api_admin_comptables_creer(request: Request, payload: Dict[str, Any]):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès Admin AUTOENGINE requis.")
+    nom = str(payload.get("nom") or "").strip()[:80]
+    code_s = str(payload.get("code_secret") or "").strip()
+    if len(nom) < 2 or len(code_s) < 4:
+        raise HTTPException(status_code=400, detail="Nom du comptable et code secret (min. 4 caractères) requis.")
+    reg = _load_audit_comptables_registry()
+    cid = f"cpt_{uuid.uuid4().hex[:8]}"
+    reg["comptables"].append({
+        "id": cid,
+        "nom": nom,
+        "code_hash": _hash_comptable_code(code_s),
+        "actif": True,
+        "created_at": datetime.now().isoformat(),
+    })
+    _save_audit_comptables_registry(reg)
+    return {"status": "ok", "comptable": {"id": cid, "nom": nom, "nb_entreprises": 0}}
+
+
+@app.post("/api/admin/comptables/supprimer")
+async def api_admin_comptables_supprimer(request: Request, payload: Dict[str, Any]):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès Admin AUTOENGINE requis.")
+    cid = str(payload.get("comptable_id") or "").strip()
+    if not cid:
+        raise HTTPException(status_code=400, detail="comptable_id requis.")
+    reg = _load_audit_comptables_registry()
+    reg["comptables"] = [c for c in reg.get("comptables", []) if c.get("id") != cid]
+    reg["affectations"] = {ph: a for ph, a in (reg.get("affectations") or {}).items() if not (isinstance(a, dict) and a.get("comptable_id") == cid)}
+    _save_audit_comptables_registry(reg)
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "comptable_id": cid}
+
+
+@app.post("/api/admin/comptables/affecter")
+async def api_admin_comptables_affecter(request: Request, payload: Dict[str, Any]):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès Admin AUTOENGINE requis.")
+    cid = str(payload.get("comptable_id") or "").strip()
+    phones = payload.get("phones") or []
+    if not cid or not isinstance(phones, list) or not phones:
+        raise HTTPException(status_code=400, detail="comptable_id et liste d'entreprises requis.")
+    reg = _load_audit_comptables_registry()
+    prof = next((c for c in reg.get("comptables", []) if c.get("id") == cid and c.get("actif", True)), None)
+    if not prof:
+        raise HTTPException(status_code=404, detail="Comptable introuvable.")
+    now_iso = datetime.now().isoformat()
+    affs = reg.setdefault("affectations", {})
+    nb = 0
+    for raw_p in phones:
+        ph = _normalize_pme_phone_digits(str(raw_p or "")) or re.sub(r"\D", "", str(raw_p or ""))
+        if ph:
+            affs[ph] = {"comptable_id": cid, "comptable_nom": str(prof.get("nom") or ""), "assigned_at": now_iso}
+            nb += 1
+    _save_audit_comptables_registry(reg)
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "assigned_count": nb, "comptable_nom": prof.get("nom")}
+
+
+@app.post("/api/admin/comptables/repartir-auto")
+async def api_admin_comptables_repartir_auto(request: Request, payload: Dict[str, Any]):
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès Admin AUTOENGINE requis.")
+    taille = max(1, min(200, int(payload.get("taille_tranche") or 50)))
+    only_new = bool(payload.get("uniquement_nouvelles", True))
+    reg = _load_audit_comptables_registry()
+    profs = [c for c in reg.get("comptables", []) if c.get("actif", True)]
+    if not profs:
+        raise HTTPException(status_code=400, detail="Créez d'abord au moins un comptable.")
+    all_ents = await asyncio.to_thread(get_all_entreprises_resilient) or []
+    affs = reg.setdefault("affectations", {})
+    counts = {c["id"]: 0 for c in profs}
+    if only_new:
+        for _, a in affs.items():
+            if isinstance(a, dict) and a.get("comptable_id") in counts:
+                counts[a["comptable_id"]] += 1
+    else:
+        affs.clear()
+    now_iso = datetime.now().isoformat()
+    assigned = 0
+    for e in all_ents:
+        ph = _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "")
+        if not ph or (only_new and ph in affs):
+            continue
+        target = min(profs, key=lambda c: counts[c["id"]])
+        if counts[target["id"]] >= taille:
+            continue
+        affs[ph] = {"comptable_id": target["id"], "comptable_nom": str(target.get("nom") or ""), "assigned_at": now_iso}
+        counts[target["id"]] += 1
+        assigned += 1
+    _save_audit_comptables_registry(reg)
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "assigned_count": assigned}
+
+
+@app.get("/api/audit-comptable/profils")
+async def api_audit_comptable_profils():
+    reg = _load_audit_comptables_registry()
+    affs = reg.get("affectations") or {}
+    counts: Dict[str, int] = {}
+    for _, a in affs.items():
+        if isinstance(a, dict) and a.get("comptable_id"):
+            counts[a["comptable_id"]] = counts.get(a["comptable_id"], 0) + 1
+    return JSONResponse({
+        "status": "ok",
+        "profils": [
+            {"id": c["id"], "nom": c["nom"], "nb_entreprises": counts.get(c["id"], 0)}
+            for c in (reg.get("comptables") or [])
+            if c.get("actif", True)
+        ],
+    }, headers=_NO_STORE_HEADERS)
 
 
 @app.get("/audit-comptable", response_class=HTMLResponse)
@@ -14492,32 +14778,39 @@ async def api_audit_comptable_login(request: Request, payload: Dict[str, Any]):
     if len(recent) >= 10:
         raise HTTPException(status_code=429, detail="Trop de tentatives de connexion. Réessayez dans 5 minutes.")
     got_k = str(payload.get("key") or "").strip()
+    comptable_id = str(payload.get("comptable_id") or "").strip()
     expected_audit = _audit_comptable_secret_key()
     expected_creator = (os.getenv("CREATOR_KEY") or "").strip()
     ok = False
-    if expected_audit and got_k and hmac.compare_digest(got_k, expected_audit):
+    tok = ""
+    profile_tok = ""
+    comptable_nom = "Cabinet Principal"
+    if comptable_id:
+        reg = _load_audit_comptables_registry()
+        prof = next((c for c in reg.get("comptables", []) if c.get("id") == comptable_id and c.get("actif", True)), None)
+        if prof and got_k and hmac.compare_digest(_hash_comptable_code(got_k), str(prof.get("code_hash") or "")):
+            ok = True
+            profile_tok = _sign_audit_profile_token(comptable_id)
+            comptable_nom = str(prof.get("nom") or "Comptable")
+    if not ok and expected_audit and got_k and hmac.compare_digest(got_k, expected_audit):
         ok = True
         tok = _sign_audit_cookie_token(expected_audit)
-    elif expected_creator and got_k and hmac.compare_digest(got_k, expected_creator):
+    elif not ok and expected_creator and got_k and hmac.compare_digest(got_k, expected_creator):
         ok = True
         tok = _sign_audit_cookie_token(expected_audit or expected_creator)
-    else:
-        tok = ""
     if not ok:
         recent.append(now_ts)
         _AUDIT_LOGIN_ATTEMPTS[ip] = recent
         raise HTTPException(status_code=403, detail="Code d'accès Audit invalide.")
     _AUDIT_LOGIN_ATTEMPTS.pop(ip, None)
-    resp = JSONResponse({"status": "ok"}, headers=_NO_STORE_HEADERS)
+    resp = JSONResponse({"status": "ok", "comptable_id": comptable_id or "master", "comptable_nom": comptable_nom}, headers=_NO_STORE_HEADERS)
     is_https = (request.url.scheme == "https") or ("render.com" in (request.headers.get("host") or ""))
-    resp.set_cookie(
-        "growth_audit_auth",
-        tok,
-        httponly=True,
-        samesite="strict",
-        secure=is_https,
-        max_age=86400,
-    )
+    if tok:
+        resp.set_cookie("growth_audit_auth", tok, httponly=True, samesite="strict", secure=is_https, max_age=86400)
+        resp.delete_cookie("growth_audit_profile")
+    elif profile_tok:
+        resp.set_cookie("growth_audit_profile", profile_tok, httponly=True, samesite="strict", secure=is_https, max_age=86400)
+        resp.delete_cookie("growth_audit_auth")
     return resp
 
 
@@ -14525,6 +14818,7 @@ async def api_audit_comptable_login(request: Request, payload: Dict[str, Any]):
 async def api_audit_comptable_logout():
     resp = JSONResponse({"status": "ok"}, headers=_NO_STORE_HEADERS)
     resp.delete_cookie("growth_audit_auth")
+    resp.delete_cookie("growth_audit_profile")
     return resp
 
 
@@ -14809,6 +15103,24 @@ async def api_audit_comptable_flux(
             "alertes_prioritaires": alertes_prio,
         }
 
+    ctx = _get_audit_comptable_context(request)
+    allowed_set = ctx.get("allowed_phones")
+    if allowed_set is not None:
+        enriched = [r for r in enriched if (_normalize_pme_phone_digits(r.get("phone") or "") or r.get("phone")) in allowed_set]
+        portefeuille = [p for p in portefeuille if (_normalize_pme_phone_digits(p.get("phone") or "") or p.get("phone")) in allowed_set]
+        alertes_prio = [a for a in alertes_prio if (_normalize_pme_phone_digits(a.get("phone") or "") or a.get("phone")) in allowed_set]
+        stats_obj = {
+            "total_ops": len(enriched),
+            "nb_entreprises": len(portefeuille),
+            "ops_per_min": stats_obj.get("ops_per_min", 0),
+            "nb_alertes": sum(1 for r in enriched if r.get("alerte")),
+            "nb_sans_piece": sum(1 for r in enriched if not r.get("piece_url")),
+            "nb_avec_piece": sum(1 for r in enriched if r.get("piece_url")),
+            "nb_corrections": sum(1 for r in enriched if r.get("review_statut") in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE")),
+            "nb_valides": sum(1 for r in enriched if r.get("review_statut") == "VALIDE"),
+            "nb_en_attente": sum(1 for r in enriched if r.get("review_statut") not in ("MAUVAISE_IMPUTATION", "CORRECTION_DEMANDEE", "CORRIGE", "VALIDE")),
+        }
+
     f_up = str(filtre or "ALL").upper()
     q_low = str(q or "").strip().lower()
     ph_filter = re.sub(r"\D", "", str(phone or ""))
@@ -14838,6 +15150,8 @@ async def api_audit_comptable_flux(
     start = (pg - 1) * lim
     return JSONResponse({
         "status": "ok",
+        "comptable_id": ctx.get("comptable_id"),
+        "comptable_nom": ctx.get("comptable_nom"),
         "page": pg,
         "total_pages": total_pages,
         "total": total,
@@ -15597,6 +15911,515 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
             mime = rr.headers.get("content-type", "application/octet-stream")
             return _safe_piece_response(rr.content, mime, fname)
     raise HTTPException(status_code=404, detail="Format non supporté.")
+
+
+def _load_comptable_state_doc(comptable_id: str, doc_kind: str) -> Dict[str, Any]:
+    key_id = f"__audit_{doc_kind}_{comptable_id}__"
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS audit_comptable_state_docs (
+                doc_key TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        row = conn.execute("SELECT payload_json FROM audit_comptable_state_docs WHERE doc_key = ? LIMIT 1", (key_id,)).fetchone()
+        if row and row["payload_json"]:
+            d = json.loads(str(row["payload_json"]))
+            if isinstance(d, dict):
+                return d
+    except Exception:
+        pass
+    finally:
+        conn.close()
+    try:
+        ob = get_onboarding_state(key_id, False) or {}
+        if isinstance(ob.get("data"), dict):
+            return ob["data"]
+    except Exception:
+        pass
+    return {}
+
+
+def _save_comptable_state_doc(comptable_id: str, doc_kind: str, data: Dict[str, Any]) -> None:
+    key_id = f"__audit_{doc_kind}_{comptable_id}__"
+    now_iso = datetime.now().isoformat()
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS audit_comptable_state_docs (
+                doc_key TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        conn.execute(
+            """INSERT INTO audit_comptable_state_docs (doc_key, payload_json, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT(doc_key) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at""",
+            (key_id, json.dumps(data, ensure_ascii=False, default=str), now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        update_onboarding_state(key_id, "data", data)
+    except Exception:
+        pass
+
+
+def _pilier_label_pour_compte(cpt: str, flux: str) -> Tuple[str, str]:
+    c = str(cpt or "").strip()
+    fl = str(flux or "").upper()
+    if c.startswith("585"):
+        return ("Pilier 3 — Virements internes & Retraits (585)", "Débit / Crédit 585")
+    if c.startswith("631"):
+        return ("Pilier 2 — Frais marchands Wave / OM (631)", "Débit 631")
+    if c.startswith("2"):
+        return ("Pilier 5 — Immobilisations & Équipements (2xx)", "Débit 2xx")
+    if c.startswith(("4191", "4091", "421")):
+        return ("Pilier 7 — Avances clients / fournisseurs / personnel", "4191 / 4091 / 421")
+    if c.startswith("66") or c.startswith("42"):
+        return ("Pilier 6 — Salaires & Charges sociales (66x)", "Débit 66x")
+    if c.startswith(("401", "411")):
+        return ("Pilier 8 — Dettes fournisseurs & Créances clients (401/411)", "401 / 411")
+    if c.startswith("7") or fl == "ENTREE" or fl == "RECETTE":
+        return ("Pilier 1 — Ventes, Recettes & Encaissements (701)", "Crédit 701")
+    if c.startswith("60"):
+        return ("Pilier 1/4 — Achats de marchandises & fournitures (60x)", "Débit 60x")
+    return ("Pilier 4 — Charges d'exploitation (6xx)", "Débit 6xx")
+
+
+@app.post("/api/audit-comptable/analyser-lot")
+async def api_audit_comptable_analyser_lot(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    allowed_set = ctx.get("allowed_phones")
+    raw_items = payload.get("items") or []
+    if not isinstance(raw_items, list) or not raw_items:
+        raise HTTPException(status_code=400, detail="Aucune opération sélectionnée pour l'analyse.")
+    groups: Dict[str, Dict[str, Any]] = {}
+    code_rouge: List[Dict[str, Any]] = []
+    tot_debit = 0
+    tot_credit = 0
+    for idx, it in enumerate(raw_items, start=1):
+        if not isinstance(it, dict):
+            continue
+        ph = _normalize_pme_phone_digits(str(it.get("phone") or "")) or str(it.get("phone") or "")
+        if allowed_set is not None and ph and ph not in allowed_set:
+            continue
+        deb = int(round(float(it.get("debit_fcfa") or 0)))
+        cred = int(round(float(it.get("credit_fcfa") or 0)))
+        mnt = deb or cred
+        tot_debit += deb
+        tot_credit += cred
+        cpt = str(it.get("compte_syscohada") or "").strip()
+        flux = "ENTREE" if cred > 0 else "DEPENSE"
+        pil_lbl, sens_default = _pilier_label_pour_compte(cpt, flux)
+        sens = "au Débit" if deb > 0 else "au Crédit"
+        g_key = f"{pil_lbl}|{cpt or 'NON_IMPUTE'}|{sens}"
+        g = groups.setdefault(g_key, {"pilier": pil_lbl, "compte": cpt or "Non imputé", "sens": sens, "count": 0, "total_fcfa": 0, "avec_piece": 0})
+        g["count"] += 1
+        g["total_fcfa"] += mnt
+        if it.get("piece_url"):
+            g["avec_piece"] += 1
+        alerte = str(it.get("alerte") or "").strip()
+        if alerte or not it.get("equilibre_ok", True):
+            motif_r = alerte or "Déséquilibre Débit / Crédit détecté"
+            if not it.get("piece_url") and "pièce" not in motif_r.lower():
+                motif_r += " • Pièce justificative non fournie"
+            code_rouge.append({
+                "ligne": idx,
+                "tx_id": str(it.get("id") or ""),
+                "phone": ph,
+                "nom_entreprise": str(it.get("nom_entreprise") or ph),
+                "libelle": str(it.get("libelle") or ""),
+                "montant_fcfa": mnt,
+                "motif": motif_r,
+            })
+    recap_phrases = []
+    for n_i, g in enumerate(sorted(groups.values(), key=lambda x: x["total_fcfa"], reverse=True), start=1):
+        mnt_fmt = f"{g['total_fcfa']:,}".replace(",", " ")
+        recap_phrases.append(
+            f"{n_i}. {g['pilier']} : {g['count']} opération(s) attribuée(s) au compte {g['compte']} et placée(s) {g['sens']} pour un total de {mnt_fmt} F ({g['avec_piece']}/{g['count']} avec pièce justificative)."
+        )
+    return JSONResponse({
+        "status": "ok",
+        "nb_analyses": len(raw_items),
+        "total_debit_fcfa": tot_debit,
+        "total_credit_fcfa": tot_credit,
+        "recap_phrases": recap_phrases,
+        "code_rouge": code_rouge,
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/audit-comptable/valider-lot")
+async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
+    cnom = str(ctx.get("comptable_nom") or "Comptable")
+    allowed_set = ctx.get("allowed_phones")
+    raw_items = payload.get("items") or []
+    if not isinstance(raw_items, list) or not raw_items:
+        raise HTTPException(status_code=400, detail="Aucune opération à valider.")
+    now_iso = datetime.now().isoformat()
+    st_doc = _load_comptable_state_doc(cid, "journal")
+    courant = list(st_doc.get("courant") or [])
+    existing_ids = {str(x.get("id") or "") for x in courant}
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    sp = get_supabase()
+    added = 0
+    try:
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS audit_supervision_reviews (
+                tx_id TEXT PRIMARY KEY, phone TEXT NOT NULL DEFAULT '',
+                statut TEXT NOT NULL DEFAULT 'VALIDE', observation TEXT NOT NULL DEFAULT '',
+                compte_suggere TEXT NOT NULL DEFAULT '', auteur TEXT NOT NULL DEFAULT 'SUPERVISION_COMPTABLE',
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        for it in raw_items:
+            if not isinstance(it, dict):
+                continue
+            tid = str(it.get("id") or "").strip()
+            ph = _normalize_pme_phone_digits(str(it.get("phone") or "")) or str(it.get("phone") or "")
+            if not tid or (allowed_set is not None and ph and ph not in allowed_set):
+                continue
+            conn.execute(
+                """INSERT INTO audit_supervision_reviews (tx_id, phone, statut, observation, compte_suggere, auteur, updated_at)
+                   VALUES (?, ?, 'VALIDE', 'Lot validé en supervision', '', ?, ?)
+                   ON CONFLICT(tx_id) DO UPDATE SET statut = 'VALIDE', auteur = excluded.auteur, updated_at = excluded.updated_at""",
+                (tid, ph, cnom, now_iso),
+            )
+            conn.execute("UPDATE transactions SET statut_validation = 'VALIDE', updated_at = ? WHERE id = ?", (now_iso, tid))
+            if sp:
+                _sync_supabase_record("audit_comptable.valider_lot", lambda t=tid: sp.table("transactions").update({"statut_validation": "VALIDE", "updated_at": now_iso}).eq("id", t).execute())
+            if tid not in existing_ids:
+                courant.append({
+                    "id": tid,
+                    "date_heure": str(it.get("date_heure") or now_iso[:16].replace("T", " ")),
+                    "phone": ph,
+                    "nom_entreprise": str(it.get("nom_entreprise") or ph),
+                    "libelle": str(it.get("libelle") or ""),
+                    "compte_syscohada": str(it.get("compte_syscohada") or ""),
+                    "debit_fcfa": int(round(float(it.get("debit_fcfa") or 0))),
+                    "credit_fcfa": int(round(float(it.get("credit_fcfa") or 0))),
+                    "vise_par": cnom,
+                    "validated_at": now_iso,
+                })
+                existing_ids.add(tid)
+                added += 1
+        conn.commit()
+    finally:
+        conn.close()
+    st_doc["courant"] = courant
+    if not st_doc.get("debut_session"):
+        st_doc["debut_session"] = str(payload.get("debut_heure") or now_iso[:16].replace("T", " "))
+    st_doc["fin_session"] = str(payload.get("fin_heure") or now_iso[:16].replace("T", " "))
+    _save_comptable_state_doc(cid, "journal", st_doc)
+    _AUDIT_FLUX_CACHE["ts"] = 0.0
+    return {"status": "ok", "added": added, "total_jour": len(courant)}
+
+
+@app.get("/api/audit-comptable/journal-jour")
+async def api_audit_comptable_journal_jour(request: Request, date: str = ""):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
+    cnom = str(ctx.get("comptable_nom") or "Comptable")
+    allowed_set = ctx.get("allowed_phones")
+    st_doc = _load_comptable_state_doc(cid, "journal")
+    courant = list(st_doc.get("courant") or [])
+    archives = list(st_doc.get("archives") or [])
+    if date:
+        archives = [a for a in archives if str(a.get("date_jour") or "") == date.strip()]
+    ca_j = sum(int(x.get("credit_fcfa") or 0) for x in courant)
+    achats_j = sum(int(x.get("debit_fcfa") or 0) for x in courant)
+    stock_j = sum(int(x.get("debit_fcfa") or 0) for x in courant if str(x.get("compte_syscohada") or "").startswith(("60", "31")))
+    moy_exp = max(0, ca_j - achats_j)
+    nb_ent = len(allowed_set) if allowed_set is not None else len({x.get("phone") for x in courant if x.get("phone")})
+    return JSONResponse({
+        "status": "ok",
+        "comptable_nom": cnom,
+        "nb_entreprises": nb_ent,
+        "date_jour": datetime.now().strftime("%d/%m/%Y"),
+        "debut_session": str(st_doc.get("debut_session") or datetime.now().strftime("%Y-%m-%d 00:00")),
+        "fin_session": str(st_doc.get("fin_session") or datetime.now().strftime("%Y-%m-%d %H:%M")),
+        "indicateurs_jour": {"ca_jour": ca_j, "achats_jour": achats_j, "stock_jour": stock_j, "moyenne_exploitation": moy_exp},
+        "courant": courant,
+        "archives": archives[-60:][::-1],
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/audit-comptable/journal-jour/sceller")
+async def api_audit_comptable_journal_sceller(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
+    cnom = str(ctx.get("comptable_nom") or "Comptable")
+    decl = str(payload.get("declaration_texte") or "").strip()
+    if len(decl) < 10:
+        raise HTTPException(status_code=400, detail="La déclaration nominative de validation du journal est obligatoire.")
+    st_doc = _load_comptable_state_doc(cid, "journal")
+    courant = list(st_doc.get("courant") or [])
+    if not courant:
+        raise HTTPException(status_code=400, detail="Aucune opération validée à sceller pour cette journée.")
+    now_iso = datetime.now().isoformat()
+    date_jour = datetime.now().strftime("%Y-%m-%d")
+    ca_j = sum(int(x.get("credit_fcfa") or 0) for x in courant)
+    achats_j = sum(int(x.get("debit_fcfa") or 0) for x in courant)
+    stock_j = sum(int(x.get("debit_fcfa") or 0) for x in courant if str(x.get("compte_syscohada") or "").startswith(("60", "31")))
+    moy_exp = max(0, ca_j - achats_j)
+    seal_hash = hashlib.sha256(json.dumps(courant, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:24]
+    archive_entry = {
+        "id": f"jrn_{uuid.uuid4().hex[:8]}",
+        "date_jour": date_jour,
+        "debut_session": str(st_doc.get("debut_session") or f"{date_jour} 00:00"),
+        "fin_session": str(st_doc.get("fin_session") or now_iso[:16].replace("T", " ")),
+        "comptable_nom": cnom,
+        "declaration_texte": decl,
+        "immuable": True,
+        "seal_hash": seal_hash,
+        "nb_ops": len(courant),
+        "indicateurs": {"ca_jour": ca_j, "achats_jour": achats_j, "stock_jour": stock_j, "moyenne_exploitation": moy_exp},
+        "operations": courant,
+        "sealed_at": now_iso,
+    }
+    archives = list(st_doc.get("archives") or [])
+    archives.append(archive_entry)
+    st_doc["archives"] = archives
+    st_doc["courant"] = []
+    st_doc["debut_session"] = now_iso[:16].replace("T", " ")
+    _save_comptable_state_doc(cid, "journal", st_doc)
+    for ph in {str(x.get("phone") or "") for x in courant if x.get("phone")}:
+        _log_audit_immuable(ph, datetime.now().year, cnom, "JOURNAL_JOUR_SCELLE_IMMUABLE", seal_hash, "", decl, "OHADA_IMMUABILITE")
+    return {"status": "ok", "archive": archive_entry}
+
+
+@app.get("/api/audit-comptable/auditer-smt")
+async def api_audit_comptable_auditer_smt(request: Request):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    allowed_set = ctx.get("allowed_phones")
+    all_ents = await asyncio.to_thread(get_all_entreprises_resilient) or []
+    from chat_grow.database import get_transactions_resilient
+    items = []
+    for e in all_ents:
+        ph = _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "")
+        if not ph or (allowed_set is not None and ph not in allowed_set):
+            continue
+        ob = e.get("donnees_onboarding") if isinstance(e.get("donnees_onboarding"), dict) else {}
+        reg = str(e.get("regime_fiscal") or ob.get("regime_fiscal") or "CGU").upper()
+        txs = await asyncio.to_thread(get_transactions_resilient, str(e.get("id") or "")) if e.get("id") else []
+        ca = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("type_flux") or "").upper() in ("ENTREE", "RECETTE"))
+        achats = sum(int(round(float(t.get("montant_fcfa") or 0))) for t in txs if str(t.get("type_flux") or "").upper() not in ("ENTREE", "RECETTE"))
+        eligible = (ca <= 50_000_000) if "CGU" in reg else (ca <= 60_000_000)
+        items.append({
+            "phone": ph,
+            "nom_entreprise": str(e.get("nom_entreprise") or ph),
+            "regime_fiscal": reg,
+            "ca_fcfa": ca,
+            "achats_fcfa": achats,
+            "eligible_smt_cgu": eligible,
+            "statut_label": "Oui (SMT / CGU)" if eligible else "Non (Passage Réel)",
+        })
+    return JSONResponse({"status": "ok", "items": items}, headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/audit-comptable/liasse-365")
+async def api_audit_comptable_liasse_365(request: Request, phone: str = "", annee: int = 2026):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    allowed_set = ctx.get("allowed_phones")
+    clean_p = _normalize_pme_phone_digits(phone) or re.sub(r"\D", "", str(phone or ""))
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="phone requis.")
+    if allowed_set is not None and clean_p not in allowed_set:
+        raise HTTPException(status_code=403, detail="Entreprise hors de votre portefeuille.")
+    from chat_grow.database import get_entreprise_by_phone_resilient, get_transactions_resilient
+    ent = await asyncio.to_thread(get_entreprise_by_phone_resilient, clean_p) or {}
+    txs = await asyncio.to_thread(get_transactions_resilient, str(ent.get("id") or "")) if ent.get("id") else []
+    ob = ent.get("donnees_onboarding") if isinstance(ent.get("donnees_onboarding"), dict) else {}
+    reg = str(ent.get("regime_fiscal") or ob.get("regime_fiscal") or "CGU").upper()
+    by_day: Dict[str, Dict[str, int]] = {}
+    recettes_list = []
+    achats_list = []
+    for t in txs:
+        d_s = str(t.get("date_operation") or t.get("created_at") or "")[:10]
+        if not d_s.startswith(str(annee)):
+            continue
+        mnt = int(round(float(t.get("montant_fcfa") or 0)))
+        fl = str(t.get("type_flux") or "").upper()
+        cpt = str(t.get("compte_syscohada") or "")
+        slot = by_day.setdefault(d_s, {"ca": 0, "achats": 0, "stock": 0})
+        if fl in ("ENTREE", "RECETTE") or cpt.startswith("7"):
+            slot["ca"] += mnt
+            recettes_list.append({"date": d_s, "libelle": t.get("libelle") or "", "montant": mnt})
+        else:
+            slot["achats"] += mnt
+            if cpt.startswith(("60", "31")):
+                slot["stock"] += mnt
+            achats_list.append({"date": d_s, "libelle": t.get("libelle") or "", "montant": mnt})
+    from datetime import date as _dt_date, timedelta as _td
+    start_d = _dt_date(int(annee or 2026), 1, 1)
+    jours_365 = []
+    cum_stock = 0
+    tot_ca = 0
+    tot_ach = 0
+    for i in range(365):
+        cur_d = start_d + _td(days=i)
+        ds = cur_d.isoformat()
+        v = by_day.get(ds) or {"ca": 0, "achats": 0, "stock": 0}
+        cum_stock = max(0, cum_stock + v["stock"] - int(v["ca"] * 0.4))
+        moy_exp = v["ca"] - v["achats"]
+        tot_ca += v["ca"]
+        tot_ach += v["achats"]
+        jours_365.append({
+            "jour_num": i + 1,
+            "date": ds,
+            "ca_jour": v["ca"],
+            "achats_jour": v["achats"],
+            "stock_jour": cum_stock,
+            "moyenne_exploitation_jour": moy_exp,
+        })
+    return JSONResponse({
+        "status": "ok",
+        "phone": clean_p,
+        "nom_entreprise": str(ent.get("nom_entreprise") or clean_p),
+        "regime_fiscal": reg,
+        "annee": int(annee or 2026),
+        "totaux": {"ca_total": tot_ca, "achats_total": tot_ach, "stock_final": cum_stock, "moyenne_exploitation_total": tot_ca - tot_ach},
+        "jours_365": jours_365,
+        "journal_recettes": recettes_list[:200],
+        "registre_achats": achats_list[:200],
+    }, headers=_NO_STORE_HEADERS)
+
+
+@app.get("/api/audit-comptable/dossiers")
+async def api_audit_comptable_dossiers_list(request: Request):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
+    st = _load_comptable_state_doc(cid, "dossiers")
+    return JSONResponse({"status": "ok", "dossiers": list(st.get("items") or [])[::-1]}, headers=_NO_STORE_HEADERS)
+
+
+@app.post("/api/audit-comptable/dossiers/approuver")
+async def api_audit_comptable_dossiers_approuver(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
+    cnom = str(ctx.get("comptable_nom") or "Comptable")
+    allowed_set = ctx.get("allowed_phones")
+    clean_p = _normalize_pme_phone_digits(str(payload.get("phone") or "")) or re.sub(r"\D", "", str(payload.get("phone") or ""))
+    if not clean_p:
+        raise HTTPException(status_code=400, detail="phone requis.")
+    if allowed_set is not None and clean_p not in allowed_set:
+        raise HTTPException(status_code=403, detail="Entreprise hors de votre portefeuille.")
+    st = _load_comptable_state_doc(cid, "dossiers")
+    items = list(st.get("items") or [])
+    dos = {
+        "id": f"dos_{uuid.uuid4().hex[:8]}",
+        "phone": clean_p,
+        "nom_entreprise": str(payload.get("nom_entreprise") or clean_p),
+        "titre": str(payload.get("titre") or f"Liasse Fiscale {payload.get('annee') or 2026} — {payload.get('nom_entreprise') or clean_p}"),
+        "regime_fiscal": str(payload.get("regime_fiscal") or "CGU"),
+        "annee": int(payload.get("annee") or 2026),
+        "totaux": payload.get("totaux") or {},
+        "statut": "APPROUVE",
+        "auteur": cnom,
+        "updated_at": datetime.now().isoformat(),
+    }
+    items.append(dos)
+    st["items"] = items
+    _save_comptable_state_doc(cid, "dossiers", st)
+    return {"status": "ok", "dossier": dos}
+
+
+@app.post("/api/audit-comptable/dossiers/terminer")
+async def api_audit_comptable_dossiers_terminer(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
+    did = str(payload.get("dossier_id") or "").strip()
+    st = _load_comptable_state_doc(cid, "dossiers")
+    items = list(st.get("items") or [])
+    found = None
+    for d in items:
+        if d.get("id") == did:
+            d["statut"] = "TERMINE"
+            d["updated_at"] = datetime.now().isoformat()
+            found = d
+            break
+    if not found:
+        raise HTTPException(status_code=404, detail="Dossier introuvable.")
+    st["items"] = items
+    _save_comptable_state_doc(cid, "dossiers", st)
+    return {"status": "ok", "dossier": found}
+
+
+@app.post("/api/audit-comptable/dossiers/envoyer")
+async def api_audit_comptable_dossiers_envoyer(request: Request, payload: Dict[str, Any]):
+    if not check_audit_comptable_access(request):
+        raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
+    ctx = _get_audit_comptable_context(request)
+    cid = str(ctx.get("comptable_id") or "master")
+    cnom = str(ctx.get("comptable_nom") or "Comptable")
+    did = str(payload.get("dossier_id") or "").strip()
+    st = _load_comptable_state_doc(cid, "dossiers")
+    items = list(st.get("items") or [])
+    found = next((d for d in items if d.get("id") == did), None)
+    if not found:
+        raise HTTPException(status_code=404, detail="Dossier introuvable.")
+    ph = str(found.get("phone") or "")
+    tot = found.get("totaux") or {}
+    msg_txt = (
+        f"Dossier fiscal {found.get('annee')} ({found.get('regime_fiscal')}) validé et transmis par {cnom}.\n"
+        f"CA annuel : {int(tot.get('ca_total') or 0):,} F • Achats : {int(tot.get('achats_total') or 0):,} F • Stock final : {int(tot.get('stock_final') or 0):,} F."
+    ).replace(",", " ")
+    from chat_grow.database import get_sqlite_conn
+    conn = get_sqlite_conn()
+    try:
+        _ensure_courriers_table(conn)
+        cr_id = f"cr_{uuid.uuid4().hex[:10]}"
+        now_iso = datetime.utcnow().isoformat()
+        conn.execute(
+            """INSERT INTO courriers_fiscaux_pme (id, phone, direction, titre, message, dossier_nom, periode, created_at)
+               VALUES (?, ?, 'ADMIN_TO_PME', ?, ?, ?, ?, ?)""",
+            (cr_id, ph, found.get("titre") or "Dossier Fiscal", msg_txt, found.get("titre") or "Dossier Fiscal", str(found.get("annee") or "2026"), now_iso),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    try:
+        await asyncio.to_thread(
+            envoyer_push_pme,
+            ph,
+            {"title": found.get("titre") or "Dossier fiscal disponible", "body": "Votre dossier annuel validé par le comptable est disponible dans Courriers.", "action": {"view": "courriers", "label": "Ouvrir"}},
+            get_onboarding_state,
+            update_onboarding_state,
+        )
+    except Exception:
+        pass
+    found["statut"] = "ENVOYE"
+    found["sent_at"] = datetime.now().isoformat()
+    st["items"] = items
+    _save_comptable_state_doc(cid, "dossiers", st)
+    return {"status": "ok", "dossier": found}
 
 
 @app.get("/api/pme/dossier-fiscal-meta")
