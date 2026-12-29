@@ -16253,7 +16253,7 @@ async def api_audit_comptable_valider_lot(request: Request, payload: Dict[str, A
 
 
 @app.get("/api/audit-comptable/journal-jour")
-async def api_audit_comptable_journal_jour(request: Request, date: str = ""):
+async def api_audit_comptable_journal_jour(request: Request, date: str = "", date_debut: str = "", date_fin: str = ""):
     if not check_audit_comptable_access(request):
         raise HTTPException(status_code=403, detail="Accès Audit Comptable requis.")
     ctx = _get_audit_comptable_context(request)
@@ -16265,6 +16265,14 @@ async def api_audit_comptable_journal_jour(request: Request, date: str = ""):
     archives = list(st_doc.get("archives") or [])
     if date:
         archives = [a for a in archives if str(a.get("date_jour") or "") == date.strip()]
+    elif date_debut or date_fin:
+        d_deb = date_debut.strip()
+        d_fin = date_fin.strip()
+        archives = [
+            a for a in archives
+            if (not d_deb or str(a.get("date_jour") or "") >= d_deb)
+            and (not d_fin or str(a.get("date_jour") or "") <= d_fin)
+        ]
     ca_j = sum(int(x.get("credit_fcfa") or 0) for x in courant)
     achats_j = sum(int(x.get("debit_fcfa") or 0) for x in courant)
     stock_j = sum(int(x.get("debit_fcfa") or 0) for x in courant if str(x.get("compte_syscohada") or "").startswith(("60", "31")))

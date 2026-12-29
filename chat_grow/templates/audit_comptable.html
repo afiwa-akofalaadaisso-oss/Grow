@@ -257,8 +257,29 @@
 
                 <section class="bg-white rounded-2xl border border-[#e2e8f0] p-5 space-y-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h3 class="text-sm font-black text-[#0f172a]">Journaux scellés (Immuables — Recherche par date)</h3>
-                        <input id="journalArchiveDate" type="date" onchange="chargerJournalJour()" class="px-3 py-1.5 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] font-semibold">
+                        <h3 class="text-sm font-black text-[#0f172a]">Journaux scellés (Immuables — Recherche par intervalle)</h3>
+                        <div class="relative flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="setJournalPreset('ALL')" data-jp="ALL" class="jp-btn px-2.5 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-bold cursor-pointer">Tout</button>
+                            <button type="button" onclick="setJournalPreset('TODAY')" data-jp="TODAY" class="jp-btn px-2.5 py-1.5 rounded-lg bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e2e8f0] text-[#0f172a] font-semibold cursor-pointer">Aujourd'hui</button>
+                            <button type="button" onclick="setJournalPreset('7D')" data-jp="7D" class="jp-btn px-2.5 py-1.5 rounded-lg bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e2e8f0] text-[#0f172a] font-semibold cursor-pointer">7 jours</button>
+                            <button type="button" onclick="setJournalPreset('MONTH')" data-jp="MONTH" class="jp-btn px-2.5 py-1.5 rounded-lg bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e2e8f0] text-[#0f172a] font-semibold cursor-pointer">Ce mois</button>
+                            <button type="button" id="btnJournalRangePicker" onclick="toggleJournalRangePopover()" class="px-3 py-1.5 rounded-lg bg-[#0f0f10] hover:bg-[#27272a] text-white font-bold cursor-pointer inline-flex items-center gap-1.5"><i class="fa-regular fa-calendar text-[#eab308]"></i><span id="lblJournalRange">Du ... → Au ...</span></button>
+                            <div id="journalRangePopover" class="hidden absolute right-0 top-full mt-2 z-50 w-72 bg-white rounded-2xl border border-[#e2e8f0] shadow-xl p-3.5 space-y-2.5">
+                                <div class="flex items-center justify-between">
+                                    <button type="button" onclick="shiftJournalCalMonth(-1)" class="w-7 h-7 rounded-lg hover:bg-[#f1f5f9] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-chevron-left text-[10px]"></i></button>
+                                    <span id="journalCalTitle" class="text-xs font-black text-[#0f172a] capitalize"></span>
+                                    <button type="button" onclick="shiftJournalCalMonth(1)" class="w-7 h-7 rounded-lg hover:bg-[#f1f5f9] text-[#0f172a] font-bold cursor-pointer"><i class="fa-solid fa-chevron-right text-[10px]"></i></button>
+                                </div>
+                                <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-[#64748b] uppercase">
+                                    <span>Lu</span><span>Ma</span><span>Me</span><span>Je</span><span>Ve</span><span>Sa</span><span>Di</span>
+                                </div>
+                                <div id="journalCalGrid" class="grid grid-cols-7 gap-1 text-center text-[11px]"></div>
+                                <div class="flex items-center justify-between pt-2 border-t border-[#f1f5f9] text-[11px]">
+                                    <button type="button" onclick="setJournalPreset('ALL')" class="px-2.5 py-1 rounded-lg hover:bg-[#f1f5f9] text-[#64748b] font-bold cursor-pointer">Effacer</button>
+                                    <button type="button" onclick="setJournalPreset('TODAY')" class="px-2.5 py-1 rounded-lg bg-[#eab308] hover:bg-[#ca8a04] text-[#0f0f10] font-bold cursor-pointer">Aujourd'hui</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                     <div id="journalArchivesList" class="space-y-2"></div>
                 </section>
@@ -726,9 +747,99 @@
             }
         }
 
+        let _jRangeStart = '', _jRangeEnd = '', _jCalCursor = new Date();
+        function _fmtIsoDate(d) {
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+        function _fmtFrShort(iso) {
+            if (!iso || iso.length < 10) return '...';
+            return `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+        }
+        function _syncJournalRangeUI(activePreset) {
+            document.querySelectorAll('.jp-btn').forEach(b => {
+                const act = b.dataset.jp === activePreset;
+                b.className = act ? 'jp-btn px-2.5 py-1.5 rounded-lg bg-[#eab308] text-[#0f0f10] font-bold cursor-pointer' : 'jp-btn px-2.5 py-1.5 rounded-lg bg-[#f8fafc] hover:bg-[#f1f5f9] border border-[#e2e8f0] text-[#0f172a] font-semibold cursor-pointer';
+            });
+            const lbl = document.getElementById('lblJournalRange');
+            if (lbl) {
+                lbl.textContent = (_jRangeStart && _jRangeEnd)
+                    ? (_jRangeStart === _jRangeEnd ? _fmtFrShort(_jRangeStart) : `${_fmtFrShort(_jRangeStart)} → ${_fmtFrShort(_jRangeEnd)}`)
+                    : (_jRangeStart ? `Du ${_fmtFrShort(_jRangeStart)} → ...` : 'Du ... → Au ...');
+            }
+        }
+        function renderJournalCalendar() {
+            const title = document.getElementById('journalCalTitle');
+            const grid = document.getElementById('journalCalGrid');
+            if (!title || !grid) return;
+            const y = _jCalCursor.getFullYear(), m = _jCalCursor.getMonth();
+            title.textContent = new Date(y, m, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+            const firstDay = (new Date(y, m, 1).getDay() + 6) % 7;
+            const daysInMonth = new Date(y, m + 1, 0).getDate();
+            let cells = '';
+            for (let i = 0; i < firstDay; i++) cells += '<span></span>';
+            for (let d = 1; d <= daysInMonth; d++) {
+                const iso = `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                const isEdge = iso === _jRangeStart || iso === _jRangeEnd;
+                const inRange = _jRangeStart && _jRangeEnd && iso > _jRangeStart && iso < _jRangeEnd;
+                const cls = isEdge
+                    ? 'bg-[#0f0f10] text-[#eab308] font-black'
+                    : (inRange ? 'bg-[#fefce8] text-[#854d0e] font-bold' : 'hover:bg-[#f1f5f9] text-[#0f172a] font-semibold');
+                cells += `<button type="button" onclick="pickJournalCalDay('${iso}')" class="py-1.5 rounded-lg cursor-pointer transition ${cls}">${d}</button>`;
+            }
+            grid.innerHTML = cells;
+        }
+        function toggleJournalRangePopover() {
+            const pop = document.getElementById('journalRangePopover');
+            if (!pop) return;
+            pop.classList.toggle('hidden');
+            if (!pop.classList.contains('hidden')) renderJournalCalendar();
+        }
+        function shiftJournalCalMonth(delta) {
+            _jCalCursor = new Date(_jCalCursor.getFullYear(), _jCalCursor.getMonth() + delta, 1);
+            renderJournalCalendar();
+        }
+        function pickJournalCalDay(iso) {
+            if (!_jRangeStart || (_jRangeStart && _jRangeEnd)) {
+                _jRangeStart = iso;
+                _jRangeEnd = '';
+                _syncJournalRangeUI('');
+                renderJournalCalendar();
+                return;
+            }
+            if (iso < _jRangeStart) { _jRangeEnd = _jRangeStart; _jRangeStart = iso; }
+            else { _jRangeEnd = iso; }
+            _syncJournalRangeUI('');
+            renderJournalCalendar();
+            document.getElementById('journalRangePopover')?.classList.add('hidden');
+            chargerJournalJour();
+        }
+        function setJournalPreset(p) {
+            const now = new Date();
+            const todayIso = _fmtIsoDate(now);
+            if (p === 'ALL') { _jRangeStart = ''; _jRangeEnd = ''; }
+            else if (p === 'TODAY') { _jRangeStart = todayIso; _jRangeEnd = todayIso; }
+            else if (p === '7D') {
+                const d7 = new Date(now); d7.setDate(d7.getDate() - 6);
+                _jRangeStart = _fmtIsoDate(d7); _jRangeEnd = todayIso;
+            } else if (p === 'MONTH') {
+                _jRangeStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+                _jRangeEnd = todayIso;
+            }
+            _syncJournalRangeUI(p);
+            document.getElementById('journalRangePopover')?.classList.add('hidden');
+            chargerJournalJour();
+        }
+        document.addEventListener('click', (ev) => {
+            const pop = document.getElementById('journalRangePopover');
+            const btn = document.getElementById('btnJournalRangePicker');
+            if (pop && !pop.classList.contains('hidden') && !pop.contains(ev.target) && (!btn || !btn.contains(ev.target))) {
+                pop.classList.add('hidden');
+            }
+        });
+
         async function chargerJournalJour() {
-            const dt = document.getElementById('journalArchiveDate')?.value || '';
-            const r = await fetch('/api/audit-comptable/journal-jour?date=' + encodeURIComponent(dt), { credentials: 'include' });
+            const url = `/api/audit-comptable/journal-jour?date_debut=${encodeURIComponent(_jRangeStart || '')}&date_fin=${encodeURIComponent(_jRangeEnd || '')}`;
+            const r = await fetch(url, { credentials: 'include' });
             if (!r.ok) return;
             const d = await r.json();
             document.getElementById('journalTitreJour').textContent = `Opérations du ${d.date_jour} (${d.nb_entreprises} entreprises)`;
