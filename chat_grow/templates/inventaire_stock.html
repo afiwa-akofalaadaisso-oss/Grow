@@ -689,7 +689,11 @@
                         </tbody>
                     </table>
                 </div>
-                <div class="bg-white rounded-2xl border border-[#e5e7eb] p-3.5 sm:p-4 space-y-2.5 shadow-2xs">
+                <div id="stockLoadingBanner" class="bg-white rounded-2xl border border-[#e5e7eb] p-8 flex items-center justify-center gap-2.5 text-xs font-bold text-[#5f5b5d] shadow-2xs">
+                    <i class="fa-solid fa-spinner fa-spin text-[#c2410c] text-sm"></i>
+                    <span>Chargement du stock en cours...</span>
+                </div>
+                <div id="stockAddProductBox" class="hidden bg-white rounded-2xl border border-[#e5e7eb] p-3.5 sm:p-4 space-y-2.5 shadow-2xs">
                     <button type="button" onclick="ajouterLigneEtOuvrir()"
                         class="w-full py-3 rounded-full border border-dashed border-[#9a3412]/55 bg-[#f7efe6]/60 hover:bg-[#f7efe6] flex items-center justify-center gap-2.5 text-xs font-extrabold text-[#3a2310] transition cursor-pointer">
                         <span
@@ -2206,10 +2210,16 @@
         }
 
         async function loadCatalogue() {
+            const ldEl = document.getElementById('stockLoadingBanner');
+            const addEl = document.getElementById('stockAddProductBox');
             if (!PHONE) {
+                if (ldEl) ldEl.classList.add('hidden');
+                if (addEl) addEl.classList.remove('hidden');
                 if (rowsData.length === 0) addRows(1);
                 return;
             }
+            if (ldEl) ldEl.classList.remove('hidden');
+            if (addEl) addEl.classList.add('hidden');
             try {
                 const resp = await fetch('/api/stock-catalogue?phone=' + encodeURIComponent(PHONE) + '&_t=' + Date.now(), {
                     cache: 'no-store',
@@ -2252,6 +2262,9 @@
             } catch (e) {
                 addRows(1);
                 showBanner("Impossible de charger le catalogue pour le moment.", 'error');
+            } finally {
+                if (ldEl) ldEl.classList.add('hidden');
+                if (addEl) addEl.classList.remove('hidden');
             }
         }
 
