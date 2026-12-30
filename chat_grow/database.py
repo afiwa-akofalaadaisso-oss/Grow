@@ -294,6 +294,7 @@ def _invalidate_tx_cache(entreprise_id: Optional[str] = None):
 
 
 _SYNC_STOP_EVENT = threading.Event()
+_SYNC_QUEUE_LOCK = threading.Lock()
 
 
 def _wake_sync_worker():
@@ -1600,7 +1601,13 @@ def rechercher_doublons_identite_resilient(
 # =========================================================================
 
 def flush_sync_queue():
-    """Tente de vider la file d'attente des écritures vers Supabase."""
+    """Tente de vider la file d'attente des écritures vers Supabase (sérialisé par _SYNC_QUEUE_LOCK)."""
+    with _SYNC_QUEUE_LOCK:
+        return _flush_sync_queue_unlocked()
+
+
+def _flush_sync_queue_unlocked():
+    """Implémentation interne de flush_sync_queue exécutée sous _SYNC_QUEUE_LOCK."""
     sp = get_supabase_client()
     if not sp:
         return 0

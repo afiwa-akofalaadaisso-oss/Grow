@@ -100,6 +100,10 @@ def run_p0_c2_fail_closed_tests():
     db_alt = sys.modules.get("database")
     orig_alt_path = getattr(db_alt, "SQLITE_DB_PATH", None) if db_alt else None
 
+    db.stop_sync_worker(wait_seconds=0.2)
+    if db_alt is not None and db_alt is not db:
+        db_alt.stop_sync_worker(wait_seconds=0.2)
+
     db.SQLITE_DB_PATH = tmp_db
     db._WAL_INITIALIZED = False
     db.init_local_sqlite()
@@ -161,8 +165,10 @@ def run_p0_c2_fail_closed_tests():
         stack.enter_context(patch.object(m, "get_supabase", return_value=sp_obj))
         stack.enter_context(patch.object(m, "get_supabase_client", return_value=sp_obj))
         stack.enter_context(patch.object(db, "get_supabase_client", return_value=sp_obj))
+        stack.enter_context(patch.object(db, "_wake_sync_worker", return_value=None))
         if db_alt is not None and db_alt is not db:
             stack.enter_context(patch.object(db_alt, "get_supabase_client", return_value=sp_obj))
+            stack.enter_context(patch.object(db_alt, "_wake_sync_worker", return_value=None))
         return stack
 
     try:
