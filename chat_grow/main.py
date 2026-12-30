@@ -3474,6 +3474,95 @@ async def serve_carnet_dettes(request: Request, phone: str = None, tab: str = "c
     return HTMLResponse(content="<h1>Carnet en cours d'initialisation</h1>", status_code=200, headers=_NO_STORE_HEADERS)
 
 
+def _is_production_runtime() -> bool:
+    """Détecte si l'application s'exécute en Production ou sur Render."""
+    g_env = (os.getenv("GROWTH_ENV") or "").strip().lower()
+    e_env = (os.getenv("ENVIRONMENT") or "").strip().lower()
+    r_env = (os.getenv("RENDER") or "").strip().lower()
+    return g_env in ("production", "prod") or e_env in ("production", "prod") or r_env in ("true", "1", "yes")
+
+
+def _is_strict_token_auth_enabled() -> bool:
+    """Politique fail-closed : mode strict toujours actif en Production/Render, configurable hors Production."""
+    if _is_production_runtime():
+        return True
+    return (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
+
+
+def _resolve_pme_session_phone(request: Request, client_phone: str = "") -> str:
+    """Résout l'identité PME authentifiée côté serveur et refuse toute divergence client (403/401)."""
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and not _is_csrf_origin_allowed(request):
+        raise HTTPException(status_code=403, detail="Requête cross-origin refusée (CSRF).")
+    clean_client = _normalize_pme_phone_digits(str(client_phone or ""))
+    auth_phone = getattr(request.state, "pme_phone", None)
+    if not auth_phone:
+        tok = _extract_pme_token_from_request(request)
+        if tok:
+            auth_phone = _extract_verified_pme_phone(tok)
+            if not auth_phone:
+                raise HTTPException(status_code=403, detail="Session PME invalide ou expirée.")
+    if auth_phone:
+        if clean_client and clean_client != auth_phone:
+            raise HTTPException(status_code=403, detail="Accès refusé (compte différent de la session).")
+        return auth_phone
+    if check_creator_access(request) or (clean_client and _verify_cabinet_session_for_phone(request, clean_client)):
+        return clean_client
+    if _is_strict_token_auth_enabled():
+        raise HTTPException(status_code=401, detail="Authentification PIN requise.")
+    return clean_client
+
+
+def _resolve_pme_entreprise(request: Request, phone_param: str = "", entreprise_id: str = "") -> Tuple[str, Optional[Dict[str, Any]]]:
+    """Résout (phone, entreprise) en vérifiant strictement l'appartenance à la session PME, Cabinet ou Créateur."""
+    raw_eid = str(entreprise_id or "").strip()
+    if raw_eid.lower() in ("undefined", "null", "none"):
+        raw_eid = ""
+    raw_ph = str(phone_param or "").strip()
+    if raw_ph.lower() in ("undefined", "null", "none"):
+        raw_ph = ""
+
+    if check_creator_access(request):
+        all_ents = get_all_entreprises_resilient() or []
+        ent = None
+        if raw_eid:
+            ent = next((e for e in all_ents if str(e.get("id") or "") == raw_eid), None)
+        if not ent and raw_ph:
+            cp = _normalize_pme_phone_digits(raw_ph)
+            ent = next((e for e in all_ents if _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "") == cp), None)
+        return (_normalize_pme_phone_digits((ent or {}).get("telephone_whatsapp") or raw_ph), ent)
+
+    all_ents = get_all_entreprises_resilient() or []
+    ent_by_id = next((e for e in all_ents if raw_eid and str(e.get("id") or "") == raw_eid), None) if raw_eid else None
+
+    if ent_by_id and not raw_ph and not _extract_pme_token_from_request(request):
+        ent_ph_cab = _normalize_pme_phone_digits(ent_by_id.get("telephone_whatsapp") or "")
+        if ent_ph_cab and _verify_cabinet_session_for_phone(request, ent_ph_cab):
+            if request.method in ("POST", "PUT", "PATCH", "DELETE") and not _is_csrf_origin_allowed(request):
+                raise HTTPException(status_code=403, detail="Requête cross-origin refusée (CSRF).")
+            return (ent_ph_cab, ent_by_id)
+
+    clean_p = _resolve_pme_session_phone(request, raw_ph)
+
+    if raw_eid:
+        if ent_by_id:
+            ent_ph = _normalize_pme_phone_digits(ent_by_id.get("telephone_whatsapp") or "")
+            if clean_p and ent_ph and ent_ph != clean_p:
+                raise HTTPException(status_code=403, detail="Accès refusé aux données d'une autre entreprise.")
+            if not clean_p:
+                if _verify_cabinet_session_for_phone(request, ent_ph):
+                    return (ent_ph, ent_by_id)
+                if _is_strict_token_auth_enabled():
+                    raise HTTPException(status_code=401, detail="Authentification requise.")
+            return (ent_ph or clean_p, ent_by_id)
+        if clean_p:
+            raise HTTPException(status_code=403, detail="Accès refusé (entreprise hors périmètre).")
+
+    if clean_p:
+        ent = next((e for e in all_ents if _normalize_pme_phone_digits(e.get("telephone_whatsapp") or "") == clean_p), None)
+        return (clean_p, ent)
+    return ("", None)
+
+
 @app.get("/api/carnet-dettes")
 async def api_get_carnet_dettes(phone: str = ""):
     sp = get_supabase()
@@ -4263,7 +4352,7 @@ def invalidate_dashboard_cache(phone: str = None, entreprise_id: str = None):
     clean_p = str(phone).replace("+", "").replace(" ", "").strip() if phone else ""
     keys_to_del = []
     for k in list(_DASHBOARD_DATA_CACHE.keys()):
-        k_phone, k_ent = k
+        k_phone, k_ent = k[0], k[1]
         if (clean_p and k_phone and clean_p in k_phone) or (entreprise_id and k_ent == str(entreprise_id)):
             keys_to_del.append(k)
     for k in keys_to_del:
@@ -4298,18 +4387,16 @@ async def get_pme_live_status(phone: str = None):
 
 
 @app.get("/api/dashboard-data")
-async def get_dashboard_data(phone: str = None, entreprise_id: str = None):
+async def get_dashboard_data(request: Request, phone: str = None, entreprise_id: str = None):
     """Fournit les données réelles et isolées d'une entreprise et ses transactions avec résilience absolue (Supabase + SQLite local)."""
     global _DASHBOARD_DATA_CACHE
 
-    # Assainissement strict des paramètres pour éviter 'undefined' / 'null'
-    if phone and str(phone).strip().lower() in ["undefined", "null", "none", ""]:
-        phone = None
+    is_creator = check_creator_access(request)
+    clean_phone, resolved_ent = _resolve_pme_entreprise(request, phone or "", entreprise_id or "")
     if entreprise_id and str(entreprise_id).strip().lower() in ["undefined", "null", "none", ""]:
         entreprise_id = None
-
-    clean_phone = phone.replace("+", "").replace(" ", "").strip() if phone else ""
-    cache_key = (clean_phone, str(entreprise_id or ""))
+    eff_eid = str((resolved_ent or {}).get("id") or entreprise_id or "")
+    cache_key = (clean_phone, eff_eid, is_creator)
     now_ts = time.time()
 
     # 1. Vérifier si un cache valide et récent existe (réponse instantanée < 1ms)
@@ -4322,14 +4409,7 @@ async def get_dashboard_data(phone: str = None, entreprise_id: str = None):
     try:
         # Récupérer la liste des entreprises avec bascule transparente Supabase <-> SQLite
         all_ents = get_all_entreprises_resilient()
-
-        target_ent = None
-        # 1. Priorité à la recherche par ID direct si fourni
-        if entreprise_id:
-            for e in all_ents:
-                if str(e.get("id")) == str(entreprise_id):
-                    target_ent = e
-                    break
+        target_ent = resolved_ent
 
         # 2. Sinon recherche par numéro de téléphone
         if not target_ent and clean_phone:
@@ -4358,14 +4438,6 @@ async def get_dashboard_data(phone: str = None, entreprise_id: str = None):
                     "totals": {"debit": 0, "credit": 0, "solde": 0, "count": 0},
                     "auth_requise": True
                 }
-
-        # 3. Si aucun numéro n'est spécifié (accès démo portail)
-        if not target_ent and all_ents:
-            primary_ent = next(
-                (e for e in all_ents if "221788773827" in str(e.get("telephone_whatsapp") or "") or "CGLT" in (e.get("nom_entreprise") or "").upper()),
-                None
-            )
-            target_ent = primary_ent if primary_ent else all_ents[0]
 
         if not target_ent:
             empty_res = {
@@ -4450,7 +4522,7 @@ async def get_dashboard_data(phone: str = None, entreprise_id: str = None):
 
         res_data = {
             "entreprise": target_ent,
-            "entreprises": all_ents,
+            "entreprises": all_ents if is_creator else [target_ent],
             "transactions": raw_txs,
             "totals": {
                 "debit": total_debit,
@@ -8192,8 +8264,8 @@ _PROCESS_EPHEMERAL_SECRET = _secrets.token_bytes(32)
 
 
 def _validate_strict_session_secrets() -> None:
-    """En mode strict (GROWTH_STRICT_TOKEN_AUTH=1), exige deux secrets forts (>= 32 car.) et distincts."""
-    if (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() != "1":
+    """En mode strict (Production/Render ou GROWTH_STRICT_TOKEN_AUTH=1), exige deux secrets forts (>= 32 car.) et distincts."""
+    if not _is_strict_token_auth_enabled():
         return
     s_pme = (os.getenv("GROWTH_SESSION_SECRET") or "").strip()
     s_cab = (os.getenv("GROWTH_CABINET_SECRET") or "").strip()
@@ -8208,7 +8280,7 @@ def _validate_strict_session_secrets() -> None:
 
 
 def _get_pme_token_secret() -> bytes:
-    if (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1":
+    if _is_strict_token_auth_enabled():
         _validate_strict_session_secrets()
         return os.getenv("GROWTH_SESSION_SECRET", "").strip().encode("utf-8")
     sec = (os.getenv("GROWTH_SESSION_SECRET") or "").strip()
@@ -8216,7 +8288,7 @@ def _get_pme_token_secret() -> bytes:
 
 
 def _get_cabinet_token_secret() -> bytes:
-    if (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1":
+    if _is_strict_token_auth_enabled():
         _validate_strict_session_secrets()
         return os.getenv("GROWTH_CABINET_SECRET", "").strip().encode("utf-8")
     sec = (os.getenv("GROWTH_CABINET_SECRET") or "").strip()
@@ -8407,7 +8479,7 @@ def _resolve_authorized_export_phone(request: Request, phone_param: str = "") ->
         return clean_param
     if _verify_cabinet_session_for_phone(request, clean_param):
         return clean_param
-    strict = (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
+    strict = _is_strict_token_auth_enabled()
     tok = _extract_pme_token_from_request(request)
     auth_phone = _extract_verified_pme_phone(tok) if tok else None
     if tok and not auth_phone:
@@ -8468,7 +8540,7 @@ async def _pme_tenant_isolation_middleware(request: Request, call_next):
 
         tok = _extract_pme_token_from_request(request)
         auth_phone = _extract_verified_pme_phone(tok) if tok else None
-        strict = (os.getenv("GROWTH_STRICT_TOKEN_AUTH") or "0").strip() == "1"
+        strict = _is_strict_token_auth_enabled()
 
         if tok and not auth_phone:
             return JSONResponse(status_code=403, content={"status": "error", "message": "Accès refusé (session invalide ou expirée)."})
@@ -10678,11 +10750,11 @@ async def api_livekit_token(request: Request, payload: Dict[str, Any]):
 
 
 @app.get("/api/voice-quota")
-async def api_voice_quota(phone: str = "", device_id: str = ""):
-    """Retourne le solde exact de minutes/secondes vocales restantes pour ce compte/appareil."""
-    clean_p = _normalize_pme_phone_chat(phone)
+async def api_voice_quota(request: Request, phone: str = "", device_id: str = ""):
+    """Retourne le solde exact de minutes/secondes vocales restantes pour la PME authentifiée."""
+    clean_p = _resolve_pme_session_phone(request, phone)
     if not clean_p:
-        return {"status": "error", "remaining_sec": 0, "is_exhausted": True}
+        return JSONResponse({"status": "error", "remaining_sec": 0, "is_exhausted": True}, status_code=400, headers=_NO_STORE_HEADERS)
     q_st = await asyncio.to_thread(_check_and_init_voice_quota, clean_p, device_id)
     return JSONResponse({"status": "ok", **q_st}, headers=_NO_STORE_HEADERS)
 
