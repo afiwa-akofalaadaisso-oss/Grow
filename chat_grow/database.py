@@ -12,8 +12,9 @@ import time
 import threading
 import asyncio
 import concurrent.futures
+import logging
 from typing import List, Dict, Any, Optional
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 from typing import Tuple
@@ -292,9 +293,13 @@ def _invalidate_tx_cache(entreprise_id: Optional[str] = None):
             _TX_RAM_CACHE.pop(str(entreprise_id), None)
 
 
+_SYNC_STOP_EVENT = threading.Event()
+
+
 def _wake_sync_worker():
-    """Réveille le thread de synchronisation Supabase en arrière-plan (sans bloquer l'appelant)."""
+    """Réveille le thread de synchronisation Supabase en arrière-plan (un seul worker par processus)."""
     global _SYNC_WORKER_STARTED
+    _SYNC_STOP_EVENT.clear()
     if not _SYNC_WORKER_STARTED:
         with _SYNC_WORKER_LOCK:
             if not _SYNC_WORKER_STARTED:
@@ -304,17 +309,38 @@ def _wake_sync_worker():
     _SYNC_WAKE_EVENT.set()
 
 
+def stop_sync_worker(wait_seconds: float = 0.0):
+    """Signale l'arrêt propre du worker de synchronisation lors du shutdown FastAPI."""
+    global _SYNC_WORKER_STARTED
+    _SYNC_STOP_EVENT.set()
+    _SYNC_WAKE_EVENT.set()
+    if wait_seconds > 0:
+        time.sleep(min(wait_seconds, 1.0))
+
+
 def _supabase_sync_worker():
-    """Worker daemon qui vide sync_queue vers Supabase en arrière-plan sans jamais bloquer l'agent."""
-    while True:
-        try:
-            _SYNC_WAKE_EVENT.wait(timeout=15.0)
-            _SYNC_WAKE_EVENT.clear()
-            if get_supabase_client():
-                flush_sync_queue()
-        except Exception as e:
-            print(f"[SYNC WORKER ERROR] {e}")
-            time.sleep(2.0)
+    """Worker daemon qui vide sync_queue et wave_abo_reconciliation_queue vers Supabase sans bloquer l'agent."""
+    global _SYNC_WORKER_STARTED
+    try:
+        while not _SYNC_STOP_EVENT.is_set():
+            try:
+                _SYNC_WAKE_EVENT.wait(timeout=15.0)
+                _SYNC_WAKE_EVENT.clear()
+                if _SYNC_STOP_EVENT.is_set():
+                    break
+                sp = get_supabase_client()
+                if sp:
+                    flush_sync_queue()
+                    rec_out = reconcilier_wave_abo_queue(sp, respect_backoff=True)
+                    if isinstance(rec_out, dict) and rec_out.get("claim_error"):
+                        _SYNC_STOP_EVENT.wait(timeout=5.0)
+            except Exception as e:
+                print(f"[SYNC WORKER ERROR] {e}")
+                if not _SYNC_STOP_EVENT.is_set():
+                    time.sleep(2.0)
+    finally:
+        with _SYNC_WORKER_LOCK:
+            _SYNC_WORKER_STARTED = False
 
 
 def get_sqlite_conn():
@@ -527,6 +553,44 @@ def init_local_sqlite():
     )
     """)
     cur.execute("CREATE INDEX IF NOT EXISTS idx_abo_phone ON abonnements_growth(telephone, id DESC)")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_abo_reference ON abonnements_growth(reference)")
+
+    # Historique durable illimité des références Wave Abonnement activées (sans troncature à 50)
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS wave_abo_applied_refs (
+        tx_ref TEXT PRIMARY KEY,
+        phone TEXT NOT NULL,
+        montant REAL NOT NULL DEFAULT 0.0,
+        applied_at TEXT NOT NULL
+    )
+    """)
+
+    # File durable locale de réconciliation Wave -> Supabase
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS wave_abo_reconciliation_queue (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        tx_ref TEXT NOT NULL UNIQUE,
+        phone TEXT NOT NULL,
+        montant_fcfa REAL NOT NULL,
+        plan_label TEXT NOT NULL DEFAULT 'Starter',
+        payload_json TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        next_retry_at TEXT,
+        remote_close_pending INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """)
+    for _ddl_recon in (
+        "ALTER TABLE wave_abo_reconciliation_queue ADD COLUMN next_retry_at TEXT",
+        "ALTER TABLE wave_abo_reconciliation_queue ADD COLUMN remote_close_pending INTEGER NOT NULL DEFAULT 0",
+    ):
+        try:
+            cur.execute(_ddl_recon)
+        except sqlite3.OperationalError:
+            pass
 
     # Quota mensuel vocal Live par utilisateur (1500 vocaux/mois par défaut, 1 vocal = 60s cumulées)
     cur.execute("""
@@ -619,15 +683,41 @@ def init_local_sqlite():
     print("[DB INIT] Base de données locale SQLite initialisée avec succès.")
 
 
+STAGING_SUPABASE_REF = "yadwnvxkccgjtkicdfcn"
+_KNOWN_NON_STAGING_ENVS = {"", "production", "prod", "local", "dev", "development", "test"}
+
+
+def resolve_supabase_credentials() -> tuple[Optional[str], Optional[str]]:
+    """Résout (url, key) de façon sécurisée selon GROWTH_ENV/ENVIRONMENT sans jamais exposer les clés."""
+    raw_env = (os.getenv("GROWTH_ENV") or os.getenv("ENVIRONMENT") or "").strip().lower()
+    if raw_env == "staging":
+        st_url = (os.getenv("SUPABASE_STAGING_URL") or "").strip()
+        st_key = (os.getenv("SUPABASE_STAGING_KEY") or "").strip()
+        if not st_url or not st_key:
+            raise RuntimeError("Configuration STAGING invalide : SUPABASE_STAGING_URL et SUPABASE_STAGING_KEY requis.")
+        st_url_low = st_url.lower()
+        if "axfrvtkvzdtrucnvkqsf" in st_url_low or f"{STAGING_SUPABASE_REF}.supabase.co" not in st_url_low:
+            raise RuntimeError(
+                f"Configuration STAGING refusée : SUPABASE_STAGING_URL doit cibler exclusivement {STAGING_SUPABASE_REF}."
+            )
+        return st_url, st_key
+
+    if raw_env not in _KNOWN_NON_STAGING_ENVS:
+        raise RuntimeError(f"Environnement GROWTH_ENV/ENVIRONMENT inconnu ou ambigu : {raw_env!r}.")
+
+    load_dotenv(os.path.join(DB_DIR, ".env"), override=False)
+    url = os.getenv("SUPABASE_URL")
+    key = os.getenv("SUPABASE_KEY")
+    return url, key
+
+
 def get_supabase_client():
     """Récupère ou initialise l'instance unique du client Supabase."""
     global _SUPABASE_CLIENT, _SUPABASE_INIT_ATTEMPTED
     if _SUPABASE_CLIENT is not None:
         return _SUPABASE_CLIENT
 
-    load_dotenv(os.path.join(DB_DIR, ".env"), override=False)
-    url = os.getenv("SUPABASE_URL")
-    key = os.getenv("SUPABASE_KEY")
+    url, key = resolve_supabase_credentials()
     if not url or not key:
         return None
 
@@ -637,7 +727,7 @@ def get_supabase_client():
         _SUPABASE_INIT_ATTEMPTED = True
         return _SUPABASE_CLIENT
     except Exception as e:
-        print(f"[SUPABASE INIT ERROR] : {e}")
+        print(f"[SUPABASE INIT ERROR] : {type(e).__name__}")
         return None
 
 
@@ -2114,23 +2204,942 @@ def obtenir_stats_caisse_abonnements() -> dict:
     }
 
 
-def enregistrer_paiement_abonnement(telephone: str, nom_entreprise: str = "", plan: str = "Starter", montant_fcfa: float = 10000.0, operateur: str = "WAVE", reference: str = "") -> dict:
-    """Enregistre un encaissement d'abonnement dans la caisse du créateur."""
-    clean_p = str(telephone).replace("+", "").replace(" ", "").strip()
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+_GENERIC_ABO_REFS = {"", "WEB_ABONNEMENT", "MOT_CLE_PAIEMENT"}
+_payment_logger = logging.getLogger("growth.payments")
+
+
+class WaveLeaseLostError(RuntimeError):
+    """Levée lorsqu'un worker Wave a perdu la propriété de son bail (expiré ou repris)."""
+
+
+class WaveRefMismatchError(RuntimeError):
+    """Levée lorsqu'une référence Wave existe déjà avec un autre téléphone ou un autre montant."""
+
+
+def normalize_sn_phone(raw_phone: str) -> str:
+    """Normalisation canonique sénégalaise (identique à public.normalize_sn_phone en PostgreSQL)."""
+    digits = re.sub(r"\D", "", str(raw_phone or "").strip())
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if len(digits) == 9 and digits[:2] in ("70", "71", "75", "76", "77", "78", "33"):
+        return "221" + digits
+    return digits
+
+
+def existe_wave_abo_applied_ref(tx_ref: str) -> bool:
+    """Vérifie durablement en SQLite si une référence Wave spécifique a déjà produit une activation."""
+    clean_ref = str(tx_ref or "").strip()
+    if clean_ref in _GENERIC_ABO_REFS:
+        return False
+    conn = get_sqlite_conn()
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS wave_abo_applied_refs ("
+            "tx_ref TEXT PRIMARY KEY, phone TEXT NOT NULL, montant REAL NOT NULL DEFAULT 0.0, applied_at TEXT NOT NULL)"
+        )
+        row = conn.execute(
+            "SELECT 1 FROM wave_abo_applied_refs WHERE tx_ref = ? LIMIT 1",
+            (clean_ref,),
+        ).fetchone()
+        return row is not None
+    finally:
+        conn.close()
+
+
+def marquer_wave_abo_applied_ref(tx_ref: str, phone: str, montant: float = 0.0) -> None:
+    """Enregistre durablement en SQLite qu'une référence Wave spécifique a crédité l'abonnement."""
+    clean_ref = str(tx_ref or "").strip()
+    if clean_ref in _GENERIC_ABO_REFS:
+        return
+    clean_p = str(phone).replace("+", "").replace(" ", "").strip()
+    conn = get_sqlite_conn()
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS wave_abo_applied_refs ("
+            "tx_ref TEXT PRIMARY KEY, phone TEXT NOT NULL, montant REAL NOT NULL DEFAULT 0.0, applied_at TEXT NOT NULL)"
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO wave_abo_applied_refs (tx_ref, phone, montant, applied_at) VALUES (?, ?, ?, ?)",
+            (clean_ref, clean_p, float(montant or 0.0), datetime.utcnow().isoformat()),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def verifier_wave_abo_applied_ref_remote(
+    sp,
+    tx_ref: str,
+    phone: str = "",
+    montant_fcfa: Optional[float] = None,
+    strict_errors: bool = False,
+) -> Optional[str]:
+    """Vérifie la table distante illimitée wave_abo_applied_refs dans Supabase (retourne 'ACTIF', None ou lève sur anomalie/erreur stricte)."""
+    clean_ref = str(tx_ref or "").strip()
+    if clean_ref in _GENERIC_ABO_REFS:
+        return None
+    if not sp:
+        if strict_errors:
+            raise RuntimeError(f"Client Supabase indisponible pour vérifier wave_abo_applied_refs (tx_ref={clean_ref})")
+        return None
+    clean_p = normalize_sn_phone(phone)
+    try:
+        res = sp.table("wave_abo_applied_refs").select("*").eq("tx_ref", clean_ref).limit(1).execute()
+        rows = getattr(res, "data", None) or []
+        if not rows:
+            return None
+        row = rows[0]
+        r_phone = str(row.get("phone") or "").replace("+", "").replace(" ", "").strip()
+        r_mnt = float(row.get("montant_fcfa") or 0.0)
+        r_stat = str(row.get("status") or "").upper()
+        if (clean_p and r_phone and r_phone != clean_p) or (montant_fcfa is not None and abs(r_mnt - float(montant_fcfa)) >= 0.01):
+            raise WaveRefMismatchError(
+                f"Anomalie référence Wave distante {clean_ref}: existant=(phone={r_phone}, mnt={r_mnt}) vs attendu=(phone={clean_p}, mnt={montant_fcfa})."
+            )
+        return r_stat or None
+    except WaveRefMismatchError:
+        raise
+    except Exception as e:
+        _payment_logger.warning("Lecture distante wave_abo_applied_refs indisponible (tx_ref=%s): %s", clean_ref, e)
+        if strict_errors:
+            raise
+        return None
+
+
+def enregistrer_wave_abo_applied_ref_remote(sp, tx_ref: str, phone: str, montant_fcfa: float, plan_id: str = "", worker_token: str = "") -> bool:
+    """Enregistre durablement une référence Wave validée (ACTIF) dans public.wave_abo_applied_refs sur Supabase."""
+    clean_ref = str(tx_ref or "").strip()
+    if not sp or clean_ref in _GENERIC_ABO_REFS:
+        return False
+    clean_p = str(phone).replace("+", "").replace(" ", "").strip()
+    now_iso = datetime.utcnow().isoformat()
+    res = sp.table("wave_abo_applied_refs").select("phone, montant_fcfa, status").eq("tx_ref", clean_ref).limit(1).execute()
+    rows = getattr(res, "data", None) or []
+    if rows:
+        r0 = rows[0]
+        r_phone = str(r0.get("phone") or "").replace("+", "").replace(" ", "").strip()
+        r_mnt = float(r0.get("montant_fcfa") or 0.0)
+        if (r_phone and r_phone != clean_p) or abs(r_mnt - float(montant_fcfa)) >= 0.01:
+            raise RuntimeError(f"Conflit référence Wave distante {clean_ref}: {r_phone}/{r_mnt} != {clean_p}/{montant_fcfa}")
+        if str(r0.get("status") or "").upper() == "ACTIF":
+            return True
+    sp.table("wave_abo_applied_refs").upsert({
+        "tx_ref": clean_ref,
+        "phone": clean_p,
+        "montant_fcfa": float(montant_fcfa),
+        "plan_id": str(plan_id or ""),
+        "status": "ACTIF",
+        "worker_token": str(worker_token or ""),
+        "activation_done": 1,
+        "financial_done": 1,
+        "applied_at": now_iso,
+        "updated_at": now_iso,
+    }).execute()
+    return True
+
+
+def _is_production_env() -> bool:
+    """Retourne True si l'environnement courant correspond à la Production (RENDER, production, prod)."""
+    if (os.getenv("RENDER") or "").strip().lower() in ("1", "true", "yes"):
+        return True
+    g_env = (os.getenv("GROWTH_ENV") or "").strip().lower()
+    e_env = (os.getenv("ENVIRONMENT") or "").strip().lower()
+    return g_env in ("production", "prod") or e_env in ("production", "prod")
+
+
+def is_wave_sqlite_fallback_allowed() -> bool:
+    """Interdit strictement le repli SQLite en production/Render même si WAVE_ALLOW_SQLITE_FALLBACK=1."""
+    if _is_production_env():
+        return False
+    flag = (os.getenv("WAVE_ALLOW_SQLITE_FALLBACK") or "").strip().lower()
+    if flag == "0":
+        return False
+    return True
+
+
+def executer_wave_abonnement_rpc_remote(
+    sp,
+    tx_ref: str,
+    phone: str,
+    montant_fcfa: float,
+    plan_id: str,
+    plan_label: str,
+    plan_sec: int,
+    worker_token: str,
+    lease_seconds: int = 60,
+) -> Dict[str, Any]:
+    """Exécute la RPC PostgreSQL atomique process_wave_abonnement_tx sans repli dangereux sur timeout/erreur réseau."""
+    if not sp or not hasattr(sp, "rpc"):
+        return {"status": "rpc_not_deployed"} if is_wave_sqlite_fallback_allowed() else {"status": "rpc_unavailable"}
+    try:
+        res = sp.rpc("process_wave_abonnement_tx", {
+            "p_tx_ref": str(tx_ref),
+            "p_phone": str(phone),
+            "p_montant": float(montant_fcfa),
+            "p_plan_id": str(plan_id or ""),
+            "p_plan_label": str(plan_label or "Starter"),
+            "p_plan_sec": int(plan_sec),
+            "p_worker_token": str(worker_token),
+            "p_lease_seconds": int(lease_seconds),
+        }).execute()
+        data = getattr(res, "data", None)
+        if isinstance(data, list) and data:
+            data = data[0]
+        if isinstance(data, dict) and data.get("status"):
+            return data
+        return {"status": "rpc_transient_error", "reason": "empty_rpc_response"}
+    except Exception as e:
+        msg = str(e).lower()
+        if (
+            "pgrst202" in msg
+            or "could not find the function" in msg
+            or ("process_wave_abonnement_tx" in msg and "does not exist" in msg)
+            or "attributeerror" in msg
+        ):
+            if is_wave_sqlite_fallback_allowed():
+                return {"status": "rpc_not_deployed"}
+            _payment_logger.error("RPC process_wave_abonnement_tx absente en production (repli SQLite bloqué, tx_ref=%s)", tx_ref)
+            return {"status": "rpc_unavailable", "reason": "rpc_not_deployed_in_production"}
+
+        if any(k in msg for k in ("42501", "permission denied", "unauthorized", "forbidden", "invalid api key", "401", "403")):
+            _payment_logger.error("Erreur permission/config RPC Wave (tx_ref=%s): %s", tx_ref, type(e).__name__)
+            return {"status": "rpc_permission_error", "reason": "permission_or_config_error"}
+
+        if "entreprise_not_found" in msg:
+            _payment_logger.error("Entreprise introuvable dans RPC Wave (tx_ref=%s, phone=%s)", tx_ref, phone)
+            return {"status": "rpc_business_error", "reason": "entreprise_not_found"}
+
+        # Timeout ou erreur réseau ambiguë : ne JAMAIS créditer localement, vérifier la preuve distante !
+        _payment_logger.warning("Erreur ambiguë/timeout RPC Wave (tx_ref=%s, type=%s) -> vérification état distant", tx_ref, type(e).__name__)
+        try:
+            rem_stat = verifier_wave_abo_applied_ref_remote(sp, tx_ref, phone, montant_fcfa)
+            if rem_stat == "ACTIF":
+                return {"status": "already_processed", "tx_ref": tx_ref}
+            if rem_stat == "EN_COURS":
+                return {"status": "already_processing", "tx_ref": tx_ref}
+        except WaveRefMismatchError:
+            return {"status": "conflict_mismatch", "tx_ref": tx_ref}
+        except Exception:
+            pass
+        return {"status": "rpc_transient_error", "reason": "ambiguous_network_or_timeout"}
+
+
+def _utc_now() -> datetime:
+    """Retourne l'instant courant en UTC explicite (timezone-aware)."""
+    return datetime.now(timezone.utc)
+
+
+def _parse_utc_dt(val: Any) -> Optional[datetime]:
+    """Parse un horodatage ISO (naïf ou tz-aware) en datetime UTC timezone-aware."""
+    if not val:
+        return None
+    dt = datetime.fromisoformat(str(val).strip().replace("Z", "+00:00"))
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _ensure_wave_recon_table(conn) -> None:
+    """Garantit la présence et le schéma à jour de wave_abo_reconciliation_queue en SQLite."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS wave_abo_reconciliation_queue ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, tx_ref TEXT NOT NULL UNIQUE, phone TEXT NOT NULL, "
+        "montant_fcfa REAL NOT NULL, plan_label TEXT NOT NULL DEFAULT 'Starter', payload_json TEXT NOT NULL DEFAULT '{}', "
+        "status TEXT NOT NULL DEFAULT 'PENDING', attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, "
+        "next_retry_at TEXT, remote_close_pending INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    for _ddl in (
+        "ALTER TABLE wave_abo_reconciliation_queue ADD COLUMN next_retry_at TEXT",
+        "ALTER TABLE wave_abo_reconciliation_queue ADD COLUMN remote_close_pending INTEGER NOT NULL DEFAULT 0",
+    ):
+        try:
+            conn.execute(_ddl)
+        except sqlite3.OperationalError:
+            pass
+
+
+def _is_permanent_wave_recon_error(exc: Exception) -> bool:
+    """Détecte les erreurs non transitoires qui ne doivent pas être retentées indéfiniment."""
+    if isinstance(exc, (WaveRefMismatchError, ValueError, json.JSONDecodeError)):
+        return True
+    msg = str(exc or "").lower()
+    return any(tok in msg for tok in ("conflict_mismatch", "invalid_", "400", "409", "422", "22p02", "23505"))
+
+
+def enregistrer_wave_reconciliation_pending(
+    tx_ref: str,
+    phone: str,
+    montant_fcfa: float,
+    plan_label: str,
+    payload: Dict[str, Any],
+    error_msg: str = "",
+    sp=None,
+) -> None:
+    """Enregistre durablement une opération Wave en attente de réconciliation Supabase (SQLite + Supabase si joignable)."""
+    clean_ref = str(tx_ref or "").strip()
+    if clean_ref in _GENERIC_ABO_REFS:
+        return
+    clean_p = str(phone).replace("+", "").replace(" ", "").strip()
+    now_iso = _utc_now().isoformat()
+    payload_str = json.dumps(payload or {}, ensure_ascii=False, default=str)
+    sqlite_ok = False
+    remote_ok = False
+
     try:
         conn = get_sqlite_conn()
+        try:
+            _ensure_wave_recon_table(conn)
+            conn.execute(
+                "INSERT INTO wave_abo_reconciliation_queue (tx_ref, phone, montant_fcfa, plan_label, payload_json, status, attempts, last_error, next_retry_at, remote_close_pending, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, 'PENDING', 0, ?, ?, 0, ?, ?) "
+                "ON CONFLICT(tx_ref) DO UPDATE SET status='PENDING', payload_json=excluded.payload_json, last_error=excluded.last_error, next_retry_at=excluded.next_retry_at, remote_close_pending=0, updated_at=excluded.updated_at",
+                (clean_ref, clean_p, float(montant_fcfa), str(plan_label or "Starter"), payload_str, str(error_msg or ""), now_iso, now_iso, now_iso),
+            )
+            conn.commit()
+            sqlite_ok = True
+        finally:
+            conn.close()
+    except Exception as e_sq:
+        _payment_logger.warning("Écriture SQLite file réconciliation Wave impossible (tx_ref=%s): %s", clean_ref, e_sq)
+
+    if sp is not None:
+        try:
+            sp.table("wave_abo_reconciliation_queue").upsert({
+                "tx_ref": clean_ref,
+                "phone": clean_p,
+                "montant_fcfa": float(montant_fcfa),
+                "plan_label": str(plan_label or "Starter"),
+                "payload": payload or {},
+                "status": "PENDING",
+                "last_error": str(error_msg or ""),
+                "next_retry_at": now_iso,
+                "updated_at": now_iso,
+            }).execute()
+            remote_ok = True
+        except Exception as e_rem:
+            _payment_logger.warning("Écriture distante file réconciliation Wave impossible (tx_ref=%s): %s", clean_ref, e_rem)
+
+    if not sqlite_ok and not remote_ok:
+        raise RuntimeError(f"Échec persistance file de réconciliation Wave pour {clean_ref} (SQLite et Supabase indisponibles)")
+    _wake_sync_worker()
+
+
+_WAVE_RECON_LOCK = threading.Lock()
+
+
+def claim_wave_abo_reconciliation_tasks_remote(
+    sp,
+    worker_id: str,
+    limit: int = 25,
+    lock_seconds: int = 120,
+) -> Optional[List[Dict[str, Any]]]:
+    """Revendique atomiquement les tâches PENDING via RPC PostgreSQL (fail-closed en Production sur PGRST202)."""
+    if not sp or not hasattr(sp, "rpc"):
+        if _is_production_env():
+            _payment_logger.critical("CRITIQUE Production: client Supabase ou RPC indisponible pour claim_wave_abo_reconciliation_tasks.")
+            raise RuntimeError("RPC claim_wave_abo_reconciliation_tasks indisponible en Production (fail-closed)")
+        return None
+    try:
+        res = sp.rpc("claim_wave_abo_reconciliation_tasks", {
+            "p_worker_id": str(worker_id),
+            "p_limit": int(limit),
+            "p_lock_seconds": int(lock_seconds),
+        }).execute()
+        data = getattr(res, "data", None)
+        if isinstance(data, dict) and data.get("status") == "rpc_not_deployed":
+            if _is_production_env():
+                _payment_logger.critical("CRITIQUE Production: RPC claim_wave_abo_reconciliation_tasks absente (rpc_not_deployed) — repli sans verrou interdit.")
+                raise RuntimeError("RPC claim_wave_abo_reconciliation_tasks non déployée en Production (fail-closed)")
+            if (os.getenv("GROWTH_ENV") or "").strip().lower() == "staging":
+                _payment_logger.warning("STAGING: RPC claim_wave_abo_reconciliation_tasks absente — repli mono-instance non validé pour le verrouillage distribué.")
+            return None
+        return list(data) if isinstance(data, list) else []
+    except Exception as e:
+        msg = str(e or "").lower()
+        if any(k in msg for k in ("42501", "permission denied", "unauthorized", "forbidden", "401", "403")):
+            _payment_logger.error("Erreur permission RPC claim_wave_abo_reconciliation_tasks: %s", e)
+            raise
+        if any(k in msg for k in ("pgrst202", "could not find the function", "does not exist", "404")):
+            if _is_production_env():
+                _payment_logger.critical("CRITIQUE Production: RPC claim_wave_abo_reconciliation_tasks absente (PGRST202) — repli sans verrou interdit.")
+                raise RuntimeError("RPC claim_wave_abo_reconciliation_tasks absente en Production (fail-closed)") from e
+            if (os.getenv("GROWTH_ENV") or "").strip().lower() == "staging":
+                _payment_logger.warning("STAGING: RPC claim_wave_abo_reconciliation_tasks absente (PGRST202) — repli mono-instance non validé pour le verrouillage distribué.")
+            return None
+        _payment_logger.warning("Erreur RPC claim_wave_abo_reconciliation_tasks: %s", e)
+        raise
+
+
+def renew_wave_abo_reconciliation_lease_remote(
+    sp,
+    tx_ref: str,
+    worker_id: str,
+    lock_token: str,
+    lock_seconds: int = 120,
+) -> bool:
+    """Renouvelle le bail distribué d'une tâche en cours si le fencing token est toujours valide."""
+    if not sp or not hasattr(sp, "rpc"):
+        return False
+    res = sp.rpc("renew_wave_abo_reconciliation_lease", {
+        "p_tx_ref": str(tx_ref),
+        "p_worker_id": str(worker_id),
+        "p_lock_token": str(lock_token),
+        "p_lock_seconds": int(lock_seconds),
+    }).execute()
+    data = getattr(res, "data", None)
+    if isinstance(data, list):
+        data = data[0] if data else {}
+    return isinstance(data, dict) and data.get("status") == "renewed"
+
+
+def _run_with_periodic_lease_renewal(
+    sp,
+    tx_ref: str,
+    worker_id: str,
+    lock_token: str,
+    lease_seconds: int,
+    work_fn,
+) -> None:
+    """Exécute work_fn en renouvelant périodiquement le bail si l'opération dépasse 40% de lease_seconds."""
+    stop_evt = threading.Event()
+    renew_failed = {"lost": False, "err": None}
+    interval_sec = max(0.25, float(lease_seconds) * 0.4)
+
+    def _keeper():
+        while not stop_evt.wait(timeout=interval_sec):
+            try:
+                ok = renew_wave_abo_reconciliation_lease_remote(
+                    sp, tx_ref, worker_id, lock_token, lock_seconds=lease_seconds,
+                )
+                if not ok:
+                    renew_failed["lost"] = True
+                    break
+            except Exception as e_ren:
+                renew_failed["err"] = e_ren
+                break
+
+    keeper_thread = threading.Thread(target=_keeper, daemon=True)
+    keeper_thread.start()
+    try:
+        work_fn()
+    finally:
+        stop_evt.set()
+        keeper_thread.join(timeout=1.0)
+
+    if renew_failed["lost"]:
+        raise WaveLeaseLostError(f"Bail réconciliation Wave perdu pendant traitement long (tx_ref={tx_ref})")
+    if renew_failed["err"] is not None:
+        raise renew_failed["err"]
+
+
+def complete_wave_abo_reconciliation_task_remote(
+    sp,
+    tx_ref: str,
+    worker_id: str,
+    lock_token: str,
+    new_status: str,
+    last_error: Optional[str] = None,
+    next_retry_at: Optional[str] = None,
+) -> str:
+    """Clôture ou replanifie atomiquement une tâche avec vérification du fencing token et libération du verrou."""
+    if not sp or not hasattr(sp, "rpc"):
+        return "rpc_not_deployed"
+    res = sp.rpc("complete_wave_abo_reconciliation_task", {
+        "p_tx_ref": str(tx_ref),
+        "p_worker_id": str(worker_id),
+        "p_lock_token": str(lock_token),
+        "p_new_status": str(new_status),
+        "p_last_error": last_error,
+        "p_next_retry_at": next_retry_at,
+    }).execute()
+    data = getattr(res, "data", None)
+    if isinstance(data, list):
+        data = data[0] if data else {}
+    if isinstance(data, dict) and data.get("status") == "updated":
+        return "updated"
+    return "lease_lost"
+
+
+def _fetch_remote_pending_wave_tasks(sp) -> List[Dict[str, Any]]:
+    """Lit de façon déterministe et paginée toutes les tâches PENDING distantes sans dépendre de la limite 1000."""
+    collected: List[Dict[str, Any]] = []
+    seen_refs = set()
+    page_size = 500
+    offset = 0
+    while True:
+        q = sp.table("wave_abo_reconciliation_queue").select("*").eq("status", "PENDING")
+        use_pagination = hasattr(q, "order") and hasattr(q, "range")
+        if use_pagination:
+            res = q.order("id", desc=False).range(offset, offset + page_size - 1).execute()
+        else:
+            res = q.execute()
+        rows = getattr(res, "data", None) or []
+        for rr in rows:
+            t_ref = str(rr.get("tx_ref") or "").strip()
+            if not t_ref or t_ref in seen_refs:
+                continue
+            seen_refs.add(t_ref)
+            collected.append(rr)
+        if not use_pagination or len(rows) < page_size:
+            break
+        offset += page_size
+    return collected
+
+
+def _retry_pending_remote_closures(sp) -> int:
+    """Retente uniquement la clôture distante DONE/FAILED sans réexécuter les opérations métier."""
+    closed_cnt = 0
+    rows = []
+    try:
+        conn = get_sqlite_conn()
+        try:
+            _ensure_wave_recon_table(conn)
+            rows = conn.execute(
+                "SELECT tx_ref, phone, montant_fcfa, plan_label, status, attempts, last_error, next_retry_at "
+                "FROM wave_abo_reconciliation_queue WHERE remote_close_pending = 1 AND status IN ('DONE', 'FAILED') ORDER BY id ASC"
+            ).fetchall()
+        finally:
+            conn.close()
+    except Exception as e_sq:
+        _payment_logger.warning("Lecture SQLite clôtures distantes en attente impossible: %s", e_sq)
+        return 0
+
+    for r in rows:
+        tx_ref, phone, mnt, plan_label, st_val, attempts, last_err, next_retry = (
+            str(r[0]), str(r[1]), float(r[2]), str(r[3] or "Starter"),
+            str(r[4]), int(r[5] or 0), r[6], r[7],
+        )
+        now_iso = _utc_now().isoformat()
+        retry_ts = str(next_retry or now_iso)
+        try:
+            sp.table("wave_abo_reconciliation_queue").upsert({
+                "tx_ref": tx_ref,
+                "phone": phone,
+                "montant_fcfa": mnt,
+                "plan_label": plan_label,
+                "status": st_val,
+                "attempts": attempts,
+                "last_error": last_err,
+                "next_retry_at": retry_ts,
+                "updated_at": now_iso,
+            }).execute()
+            c_up = get_sqlite_conn()
+            try:
+                c_up.execute(
+                    "UPDATE wave_abo_reconciliation_queue SET remote_close_pending = 0, updated_at = ? WHERE tx_ref = ?",
+                    (now_iso, tx_ref),
+                )
+                c_up.commit()
+            finally:
+                c_up.close()
+            closed_cnt += 1
+        except Exception as e_rem:
+            _payment_logger.warning("Échec nouvelle tentative clôture distante Wave (tx_ref=%s, status=%s): %s", tx_ref, st_val, e_rem)
+    return closed_cnt
+
+
+def reconcilier_wave_abo_queue(
+    sp,
+    sync_onboarding_cb=None,
+    respect_backoff: bool = False,
+    worker_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Rejoue de façon idempotente la file wave_abo_reconciliation_queue sans double crédit ni doublon financier."""
+    if not sp:
+        return {"done": 0, "failed": 0}
+    if not _WAVE_RECON_LOCK.acquire(blocking=False):
+        return {"done": 0, "failed": 0, "skipped_concurrent": True}
+    done_cnt = 0
+    failed_cnt = 0
+    skipped_backoff = 0
+    lease_lost_cnt = 0
+    eff_worker_id = str(worker_id or f"growth-{os.getpid()}-{uuid.uuid4().hex[:8]}")
+    try:
+        try:
+            recon_lease_sec = max(1, int(os.getenv("WAVE_RECON_LEASE_SECONDS") or 120))
+        except (ValueError, TypeError):
+            recon_lease_sec = 120
+        try:
+            recon_batch_limit = max(1, min(50, int(os.getenv("WAVE_RECON_BATCH_LIMIT") or 25)))
+        except (ValueError, TypeError):
+            recon_batch_limit = 25
+
+        # 1. Retenter d'abord les clôtures distantes DONE/FAILED en attente sans réexécuter le métier
+        _retry_pending_remote_closures(sp)
+
+        now_dt = _utc_now()
+        tasks_by_ref: Dict[str, Dict[str, Any]] = {}
+        claimed_remote_rows: Optional[List[Dict[str, Any]]] = None
+        try:
+            claimed_remote_rows = claim_wave_abo_reconciliation_tasks_remote(
+                sp, eff_worker_id, limit=recon_batch_limit, lock_seconds=recon_lease_sec,
+            )
+        except Exception as e_claim:
+            _payment_logger.error("Revendication distribuée Wave impossible (fail-closed): %s", e_claim)
+            return {"done": 0, "failed": 0, "skipped_backoff": 0, "claim_error": True}
+
+        if claimed_remote_rows is not None:
+            for rr in claimed_remote_rows:
+                t_ref = str(rr.get("tx_ref") or "").strip()
+                if not t_ref:
+                    continue
+                tasks_by_ref[t_ref] = {
+                    "tx_ref": t_ref,
+                    "phone": str(rr.get("phone") or ""),
+                    "montant_fcfa": float(rr.get("montant_fcfa") or 0.0),
+                    "plan_label": str(rr.get("plan_label") or "Starter"),
+                    "payload": rr.get("payload") or {},
+                    "attempts": int(rr.get("attempts") or 1),
+                    "next_retry_at": rr.get("next_retry_at"),
+                    "lock_token": rr.get("lock_token"),
+                    "remote_claimed": True,
+                }
+
+        try:
+            conn = get_sqlite_conn()
+            try:
+                _ensure_wave_recon_table(conn)
+                rows = conn.execute(
+                    "SELECT tx_ref, phone, montant_fcfa, plan_label, payload_json, attempts, next_retry_at "
+                    "FROM wave_abo_reconciliation_queue WHERE status = 'PENDING' ORDER BY id ASC"
+                ).fetchall()
+                for r in rows:
+                    t_ref_loc = str(r[0])
+                    if t_ref_loc in tasks_by_ref:
+                        continue
+                    tasks_by_ref[t_ref_loc] = {
+                        "tx_ref": t_ref_loc,
+                        "phone": str(r[1]),
+                        "montant_fcfa": float(r[2]),
+                        "plan_label": str(r[3] or "Starter"),
+                        "payload": r[4],
+                        "attempts": int(r[5] or 0),
+                        "next_retry_at": r[6],
+                        "lock_token": None,
+                        "remote_claimed": False,
+                    }
+            finally:
+                conn.close()
+        except Exception as e_sq_read:
+            _payment_logger.warning("Lecture SQLite file réconciliation Wave impossible: %s", e_sq_read)
+
+        if claimed_remote_rows is None:
+            try:
+                for rr in _fetch_remote_pending_wave_tasks(sp):
+                    t_ref = str(rr.get("tx_ref") or "").strip()
+                    if not t_ref or t_ref in tasks_by_ref:
+                        continue
+                    tasks_by_ref[t_ref] = {
+                        "tx_ref": t_ref,
+                        "phone": str(rr.get("phone") or ""),
+                        "montant_fcfa": float(rr.get("montant_fcfa") or 0.0),
+                        "plan_label": str(rr.get("plan_label") or "Starter"),
+                        "payload": rr.get("payload") or {},
+                        "attempts": int(rr.get("attempts") or 0),
+                        "next_retry_at": rr.get("next_retry_at"),
+                        "lock_token": None,
+                        "remote_claimed": False,
+                    }
+            except Exception as e_rem_read:
+                _payment_logger.warning("Lecture distante file réconciliation Wave impossible: %s", e_rem_read)
+
+        try:
+            max_attempts = max(1, int(os.getenv("WAVE_RECON_MAX_ATTEMPTS") or 10))
+        except (ValueError, TypeError):
+            max_attempts = 10
+        try:
+            base_backoff = max(1, int(os.getenv("WAVE_RECON_BACKOFF_BASE_SECONDS") or 15))
+        except (ValueError, TypeError):
+            base_backoff = 15
+
+        for task in tasks_by_ref.values():
+            tx_ref = task["tx_ref"]
+            phone = task["phone"]
+            mnt = task["montant_fcfa"]
+            plan_label = task["plan_label"]
+            raw_payload = task["payload"]
+            attempts = task["attempts"]
+            next_retry_at = task.get("next_retry_at")
+            lock_token = task.get("lock_token")
+            remote_claimed = bool(task.get("remote_claimed"))
+
+            if not remote_claimed and respect_backoff and next_retry_at:
+                try:
+                    nr_dt = _parse_utc_dt(next_retry_at)
+                    if nr_dt is not None and nr_dt > now_dt:
+                        skipped_backoff += 1
+                        continue
+                except Exception:
+                    pass
+
+            step_now = _utc_now()
+            step_now_iso = step_now.isoformat()
+
+            # Renouvellement obligatoire du bail avant traitement si la tâche est revendiquée à distance
+            if remote_claimed and lock_token:
+                try:
+                    still_valid = renew_wave_abo_reconciliation_lease_remote(
+                        sp, tx_ref, eff_worker_id, lock_token, lock_seconds=recon_lease_sec,
+                    )
+                except Exception as e_ren_pre:
+                    failed_cnt += 1
+                    _payment_logger.error("Erreur renouvellement bail avant traitement Wave (tx_ref=%s, worker=%s): %s", tx_ref, eff_worker_id, e_ren_pre)
+                    continue
+                if not still_valid:
+                    lease_lost_cnt += 1
+                    _payment_logger.warning("Bail réconciliation Wave expiré ou remplacé avant traitement (tx_ref=%s, worker=%s)", tx_ref, eff_worker_id)
+                    continue
+
+            try:
+                if isinstance(raw_payload, str):
+                    payload = json.loads(raw_payload or "{}")
+                elif isinstance(raw_payload, dict):
+                    payload = raw_payload
+                else:
+                    payload = {}
+
+                def _execute_recon_work():
+                    if payload:
+                        already_applied = False
+                        ent_r = None
+                        don: Dict[str, Any] = {}
+                        rem_refs: List[str] = []
+                        if sync_onboarding_cb is None:
+                            res_ent = sp.table("entreprises").select("id, donnees_onboarding").ilike("telephone_whatsapp", f"%{phone[-9:] if len(phone) >= 9 else phone}%").limit(1).execute()
+                            ent_rows = getattr(res_ent, "data", None) or []
+                            if ent_rows:
+                                ent_r = ent_rows[0]
+                                don = ent_r.get("donnees_onboarding") or {}
+                                if isinstance(don, str):
+                                    don = json.loads(don)
+                                rem_refs = [str(x) for x in (don.get("wave_tx_refs_applied") or []) if x]
+                                last_rem_ref = str(don.get("last_wave_tx_ref") or "").strip()
+                                already_applied = (tx_ref in rem_refs) or (last_rem_ref == tx_ref)
+
+                        if not already_applied:
+                            rem_ref_status = verifier_wave_abo_applied_ref_remote(sp, tx_ref, phone, mnt, strict_errors=True)
+                            if rem_ref_status == "ACTIF":
+                                already_applied = True
+
+                        if already_applied:
+                            if ent_r is not None and don.get("supabase_sync_pending"):
+                                don_merged = dict(don)
+                                don_merged["supabase_sync_pending"] = False
+                                sp.table("entreprises").update({"donnees_onboarding": don_merged}).eq("id", ent_r["id"]).execute()
+                        elif sync_onboarding_cb is not None:
+                            sync_onboarding_cb(phone, payload)
+                        elif ent_r is not None:
+                            don_merged = dict(don)
+                            loc_refs = [str(x) for x in (payload.get("wave_tx_refs_applied") or []) if x]
+                            for k_p, v_p in payload.items():
+                                don_merged[k_p] = v_p
+                            don_merged["wave_tx_refs_applied"] = list(dict.fromkeys(rem_refs + loc_refs + [tx_ref]))[-50:]
+                            don_merged["supabase_sync_pending"] = False
+                            sp.table("entreprises").update({"donnees_onboarding": don_merged}).eq("id", ent_r["id"]).execute()
+
+                    sp.table("abonnements_growth_remote").upsert({
+                        "tx_ref": tx_ref,
+                        "phone": phone,
+                        "plan": plan_label,
+                        "montant_fcfa": mnt,
+                        "operateur": "WAVE",
+                        "statut": "PAYE",
+                    }).execute()
+
+                    enregistrer_wave_abo_applied_ref_remote(sp, tx_ref, phone, mnt, plan_id=plan_label)
+
+                if remote_claimed and lock_token:
+                    _run_with_periodic_lease_renewal(
+                        sp, tx_ref, eff_worker_id, lock_token, recon_lease_sec, _execute_recon_work,
+                    )
+                else:
+                    _execute_recon_work()
+
+                done_attempts = attempts if remote_claimed else (attempts + 1)
+                remote_closed = False
+                if remote_claimed and lock_token:
+                    try:
+                        c_res = complete_wave_abo_reconciliation_task_remote(
+                            sp, tx_ref, eff_worker_id, lock_token, "DONE", None, step_now_iso,
+                        )
+                        if c_res == "lease_lost":
+                            lease_lost_cnt += 1
+                            _payment_logger.warning("Bail réconciliation Wave perdu à la clôture DONE (tx_ref=%s, worker=%s)", tx_ref, eff_worker_id)
+                            continue
+                        remote_closed = True
+                    except Exception as e_rem_done:
+                        _payment_logger.warning("Échec clôture distante fençée DONE Wave (tx_ref=%s): %s", tx_ref, e_rem_done)
+                else:
+                    try:
+                        sp.table("wave_abo_reconciliation_queue").upsert({
+                            "tx_ref": tx_ref, "phone": phone, "montant_fcfa": mnt, "plan_label": plan_label,
+                            "status": "DONE", "attempts": done_attempts, "last_error": None, "next_retry_at": step_now_iso, "updated_at": step_now_iso,
+                        }).execute()
+                        remote_closed = True
+                    except Exception as e_rem_done:
+                        _payment_logger.warning("Échec clôture distante DONE Wave (tx_ref=%s): %s", tx_ref, e_rem_done)
+
+                try:
+                    c_ok = get_sqlite_conn()
+                    try:
+                        _ensure_wave_recon_table(c_ok)
+                        c_ok.execute(
+                            "UPDATE wave_abo_reconciliation_queue SET status = 'DONE', attempts = ?, last_error = NULL, next_retry_at = ?, remote_close_pending = ?, updated_at = ? WHERE tx_ref = ?",
+                            (done_attempts, step_now_iso, 0 if remote_closed else 1, step_now_iso, tx_ref),
+                        )
+                        c_ok.commit()
+                    finally:
+                        c_ok.close()
+                except Exception as e_sq_ok:
+                    _payment_logger.warning("Mise à jour DONE SQLite impossible (tx_ref=%s): %s", tx_ref, e_sq_ok)
+                done_cnt += 1
+            except WaveLeaseLostError as e_lost:
+                lease_lost_cnt += 1
+                _payment_logger.warning("Traitement abandonné — bail perdu (tx_ref=%s, worker=%s): %s", tx_ref, eff_worker_id, e_lost)
+                continue
+            except Exception as e_rec:
+                failed_cnt += 1
+                new_attempts = attempts if remote_claimed else (attempts + 1)
+                is_perm = _is_permanent_wave_recon_error(e_rec) or new_attempts >= max_attempts
+                new_status = "FAILED" if is_perm else "PENDING"
+                if is_perm:
+                    next_retry_iso = step_now_iso
+                else:
+                    exp_pow = max(0, new_attempts - 1)
+                    delay_sec = min(3600, base_backoff * (2 ** min(exp_pow, 8)))
+                    next_retry_iso = (step_now + timedelta(seconds=delay_sec)).isoformat()
+                _payment_logger.error(
+                    "Échec réconciliation Wave (tx_ref=%s, tentative=%s, status=%s): %s",
+                    tx_ref, new_attempts, new_status, e_rec,
+                )
+
+                remote_err_saved = False
+                if remote_claimed and lock_token:
+                    try:
+                        c_err_res = complete_wave_abo_reconciliation_task_remote(
+                            sp, tx_ref, eff_worker_id, lock_token, new_status, str(e_rec), next_retry_iso,
+                        )
+                        if c_err_res == "lease_lost":
+                            lease_lost_cnt += 1
+                            _payment_logger.warning("Bail réconciliation Wave perdu à la mise à jour %s (tx_ref=%s, worker=%s)", new_status, tx_ref, eff_worker_id)
+                        else:
+                            remote_err_saved = True
+                    except Exception as e_rem_err:
+                        _payment_logger.warning("Échec mise à jour distante fençée %s Wave (tx_ref=%s): %s", new_status, tx_ref, e_rem_err)
+                else:
+                    try:
+                        sp.table("wave_abo_reconciliation_queue").upsert({
+                            "tx_ref": tx_ref, "phone": phone, "montant_fcfa": mnt, "plan_label": plan_label,
+                            "status": new_status, "attempts": new_attempts, "last_error": str(e_rec),
+                            "next_retry_at": next_retry_iso, "updated_at": step_now_iso,
+                        }).execute()
+                        remote_err_saved = True
+                    except Exception as e_rem_err:
+                        _payment_logger.warning("Échec mise à jour distante %s Wave (tx_ref=%s): %s", new_status, tx_ref, e_rem_err)
+
+                rem_close_flag = 1 if (is_perm and not remote_err_saved) else 0
+                try:
+                    c_err = get_sqlite_conn()
+                    try:
+                        _ensure_wave_recon_table(c_err)
+                        c_err.execute(
+                            "UPDATE wave_abo_reconciliation_queue SET status = ?, attempts = ?, last_error = ?, next_retry_at = ?, remote_close_pending = ?, updated_at = ? WHERE tx_ref = ?",
+                            (new_status, new_attempts, str(e_rec), next_retry_iso, rem_close_flag, step_now_iso, tx_ref),
+                        )
+                        c_err.commit()
+                    finally:
+                        c_err.close()
+                except Exception as e_sq_err:
+                    _payment_logger.warning("Mise à jour échec SQLite impossible (tx_ref=%s): %s", tx_ref, e_sq_err)
+        return {"done": done_cnt, "failed": failed_cnt, "skipped_backoff": skipped_backoff, "lease_lost": lease_lost_cnt}
+    finally:
+        _WAVE_RECON_LOCK.release()
+
+
+def existe_paiement_abonnement_reference(reference: str, phone: str = "", montant_fcfa: Optional[float] = None) -> bool:
+    """Vérifie si une référence de transaction spécifique est déjà enregistrée de façon cohérente dans abonnements_growth."""
+    clean_ref = str(reference or "").strip()
+    if clean_ref in _GENERIC_ABO_REFS:
+        return False
+    clean_p = normalize_sn_phone(phone)
+    conn = get_sqlite_conn()
+    try:
+        row = conn.execute(
+            "SELECT telephone, montant_fcfa, statut FROM abonnements_growth WHERE reference = ? LIMIT 1",
+            (clean_ref,),
+        ).fetchone()
+        if not row:
+            return False
+        if str(row[2] or "").upper() != "PAYE":
+            return False
+        if clean_p and str(row[0] or "").replace("+", "").replace(" ", "").strip() != clean_p:
+            return False
+        if montant_fcfa is not None and abs(float(row[1] or 0.0) - float(montant_fcfa)) >= 0.01:
+            return False
+        return True
+    finally:
+        conn.close()
+
+
+def enregistrer_paiement_abonnement(telephone: str, nom_entreprise: str = "", plan: str = "Starter", montant_fcfa: float = 10000.0, operateur: str = "WAVE", reference: str = "", strict: bool = False, lease_guard_tx: Optional[Tuple[str, str]] = None) -> dict:
+    """Enregistre un encaissement d'abonnement dans la caisse du créateur avec fencing et idempotence sur référence."""
+    clean_p = normalize_sn_phone(telephone)
+    clean_ref = str(reference or "").strip()
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = None
+    try:
+        conn = get_sqlite_conn()
+        conn.execute("BEGIN IMMEDIATE")
         cur = conn.cursor()
+        if lease_guard_tx is not None:
+            g_ref, g_tok = lease_guard_tx
+            owner_row = cur.execute(
+                "SELECT 1 FROM wave_abo_refs_used WHERE tx_ref = ? AND statut = 'EN_COURS' AND worker_token = ? LIMIT 1",
+                (g_ref, g_tok),
+            ).fetchone()
+            if not owner_row:
+                conn.rollback()
+                raise WaveLeaseLostError(f"Bail Wave perdu avant écriture financière (tx_ref={g_ref}).")
+        if clean_ref not in _GENERIC_ABO_REFS:
+            existing = cur.execute(
+                "SELECT id, telephone, montant_fcfa, statut FROM abonnements_growth WHERE reference = ? LIMIT 1",
+                (clean_ref,),
+            ).fetchone()
+            if existing:
+                ex_id, ex_phone, ex_mnt, ex_statut = existing[0], str(existing[1] or ""), float(existing[2] or 0.0), str(existing[3] or "").upper()
+                if ex_statut != "PAYE" or (clean_p and ex_phone != clean_p) or abs(ex_mnt - float(montant_fcfa)) >= 0.01:
+                    raise RuntimeError(
+                        f"Incohérence financière pour référence {clean_ref}: existant=(phone={ex_phone}, mnt={ex_mnt}, statut={ex_statut}) vs attendu=(phone={clean_p}, mnt={float(montant_fcfa)})."
+                    )
+                conn.commit()
+                return {
+                    "status": "already_exists",
+                    "id": ex_id,
+                    "message": f"Référence {clean_ref} déjà enregistrée dans abonnements_growth.",
+                }
         cur.execute("""
             INSERT INTO abonnements_growth (telephone, nom_entreprise, plan, montant_fcfa, operateur, date_paiement, statut, reference)
             VALUES (?, ?, ?, ?, ?, ?, 'PAYE', ?)
-        """, (clean_p, nom_entreprise, plan, float(montant_fcfa), operateur.upper(), now_str, reference))
+        """, (clean_p, nom_entreprise, plan, float(montant_fcfa), operateur.upper(), now_str, clean_ref))
+        row_id = cur.lastrowid
         conn.commit()
-        conn.close()
-        return {"status": "success", "message": f"Abonnement {plan} de {_fmt_fcfa(montant_fcfa)} FCFA encaissé avec succès."}
+        return {"status": "success", "id": row_id, "message": f"Abonnement {plan} de {_fmt_fcfa(montant_fcfa)} FCFA encaissé avec succès."}
     except Exception as e:
-        print(f"Erreur enregistrer_paiement_abonnement: {e}")
+        if conn is not None:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        _payment_logger.error("Erreur enregistrer_paiement_abonnement (phone=%s, ref=%s): %s", clean_p, clean_ref, e, exc_info=True)
+        if strict or isinstance(e, WaveLeaseLostError):
+            raise
         return {"status": "error", "message": str(e)}
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def enregistrer_depense_createur(motif: str, montant_fcfa: float, categorie: str = "RETRAIT_FONDATEUR", source_paiement: str = "WAVE", beneficiaire: str = "", justificatif_note: str = "") -> dict:

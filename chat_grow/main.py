@@ -993,13 +993,22 @@ def obtenir_info_abonnement(phone: str) -> dict:
         }
 
 
-def activer_ou_renouveler_abonnement(phone: str, montant: float = 3000.0, operateur: str = "WAVE", reference: str = "", plan: str = "Starter") -> dict:
+def activer_ou_renouveler_abonnement(phone: str, montant: float = 3000.0, operateur: str = "WAVE", reference: str = "", plan: str = "Starter", strict_financial: bool = False, skip_financial: bool = False, lease_guard: Optional[Callable[[], bool]] = None) -> dict:
     """
     Active ou prolonge de 30 jours l'abonnement du client.
     Vérifie impérativement que le montant est conforme (3 000 FCFA ou 2 500 FCFA tarif fidélité J-7).
     Si le montant est insuffisant (ex: 10 F), l'abonnement est REFUSÉ.
     """
+    import logging
+    from chat_grow.database import (
+        existe_wave_abo_applied_ref,
+        marquer_wave_abo_applied_ref,
+        verifier_wave_abo_applied_ref_remote,
+        enregistrer_wave_reconciliation_pending,
+    )
+    _pay_log = logging.getLogger("growth.payments")
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
+    clean_ref = str(reference or "").strip()
     montant_f = float(montant or 0.0)
 
     # VÉRIFICATION STRICTE DU MONTANT : 3 000 FCFA (ou 2 500 FCFA tarif fidélité anticipé)
@@ -1014,55 +1023,103 @@ def activer_ou_renouveler_abonnement(phone: str, montant: float = 3000.0, operat
         }
 
     now = datetime.now()
-    st = get_onboarding_state(clean_p)
-    exp_actuelle_str = st.get("date_expiration_abonnement")
+    is_specific_ref = clean_ref not in ("", "WEB_ABONNEMENT", "MOT_CLE_PAIEMENT")
+    st = get_onboarding_state(clean_p, force_db=is_specific_ref)
+    applied_refs = [str(r) for r in (st.get("wave_tx_refs_applied") or []) if r]
+    sp_rem = get_supabase() if is_specific_ref else None
+    remote_stat = verifier_wave_abo_applied_ref_remote(sp_rem, clean_ref, clean_p, montant_f) if (is_specific_ref and sp_rem) else None
+    already_activated_ref = is_specific_ref and (
+        remote_stat == "ACTIF"
+        or existe_wave_abo_applied_ref(clean_ref)
+        or (clean_ref in applied_refs)
+        or (st.get("last_wave_tx_ref") == clean_ref)
+    )
 
-    date_base = now
-    if exp_actuelle_str:
+    if already_activated_ref:
+        now_str = str(st.get("date_paiement_abonnement") or now.strftime("%Y-%m-%d %H:%M:%S"))
+        exp_str = str(st.get("date_expiration_abonnement") or (now + timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S"))
+        now_fr = now.strftime("%d/%m/%Y")
+        exp_fr = now_fr
+        plan_sec = _plan_voice_seconds(plan, montant_f)
+        new_rem_sec = max(0, int(st.get("voice_seconds_remaining") or 0))
+        if is_specific_ref:
+            marquer_wave_abo_applied_ref(clean_ref, clean_p, montant_f)
+    else:
+        exp_actuelle_str = st.get("date_expiration_abonnement")
+
+        date_base = now
+        if exp_actuelle_str:
+            try:
+                if "T" in exp_actuelle_str:
+                    dt_act = datetime.fromisoformat(exp_actuelle_str)
+                elif " " in exp_actuelle_str:
+                    dt_act = datetime.strptime(exp_actuelle_str, "%Y-%m-%d %H:%M:%S")
+                else:
+                    dt_act = datetime.strptime(exp_actuelle_str, "%Y-%m-%d")
+                if dt_act > now:
+                    date_base = dt_act
+            except Exception:
+                date_base = now
+
+        nouvelle_exp = date_base + timedelta(days=30)
+        now_str = now.strftime("%Y-%m-%d %H:%M:%S")
+        exp_str = nouvelle_exp.strftime("%Y-%m-%d %H:%M:%S")
+        exp_fr = nouvelle_exp.strftime("%d/%m/%Y")
+        now_fr = now.strftime("%d/%m/%Y")
+
+        plan_sec = _plan_voice_seconds(plan, montant_f)
+        cur_rem_sec = max(0, int(st.get("voice_seconds_remaining") or 0))
+        new_rem_sec = cur_rem_sec + plan_sec
+
+        batch_updates = {
+            "abonnement_valide": True,
+            "type_abonnement": "ABONNEMENT_MENSUEL",
+            "date_paiement_abonnement": now_str,
+            "date_expiration_abonnement": exp_str,
+            "plan_abonnement": plan,
+            "montant_abonnement": float(montant_f),
+            "dernier_rappel_j7_date_fin": None,
+            "voice_seconds_remaining": new_rem_sec,
+            "voice_quota_total_sec": plan_sec,
+            "voice_trial_blocked_device": False,
+        }
+        if is_specific_ref:
+            batch_updates["last_wave_tx_ref"] = clean_ref
+            batch_updates["wave_tx_refs_applied"] = (applied_refs + [clean_ref])[-50:]
+
+        update_onboarding_state_batch(clean_p, batch_updates, pre_write_check=lease_guard)
+        if is_specific_ref:
+            marquer_wave_abo_applied_ref(clean_ref, clean_p, montant_f)
+            st_post = load_onboarding_states().get(clean_p) or {}
+            if st_post.get("supabase_sync_pending"):
+                enregistrer_wave_reconciliation_pending(
+                    clean_ref, clean_p, montant_f, plan, batch_updates,
+                    error_msg="Supabase sync pending after activation", sp=sp_rem,
+                )
+
+    if not skip_financial:
         try:
-            if "T" in exp_actuelle_str:
-                dt_act = datetime.fromisoformat(exp_actuelle_str)
-            elif " " in exp_actuelle_str:
-                dt_act = datetime.strptime(exp_actuelle_str, "%Y-%m-%d %H:%M:%S")
-            else:
-                dt_act = datetime.strptime(exp_actuelle_str, "%Y-%m-%d")
-            if dt_act > now:
-                date_base = dt_act
-        except Exception:
-            date_base = now
-
-    nouvelle_exp = date_base + timedelta(days=30)
-    now_str = now.strftime("%Y-%m-%d %H:%M:%S")
-    exp_str = nouvelle_exp.strftime("%Y-%m-%d %H:%M:%S")
-    exp_fr = nouvelle_exp.strftime("%d/%m/%Y")
-    now_fr = now.strftime("%d/%m/%Y")
-
-    plan_sec = _plan_voice_seconds(plan, montant_f)
-    cur_rem_sec = max(0, int(st.get("voice_seconds_remaining") or 0))
-    new_rem_sec = cur_rem_sec + plan_sec
-
-    update_onboarding_state_batch(clean_p, {
-        "abonnement_valide": True,
-        "type_abonnement": "ABONNEMENT_MENSUEL",
-        "date_paiement_abonnement": now_str,
-        "date_expiration_abonnement": exp_str,
-        "plan_abonnement": plan,
-        "montant_abonnement": float(montant_f),
-        "dernier_rappel_j7_date_fin": None,
-        "voice_seconds_remaining": new_rem_sec,
-        "voice_quota_total_sec": plan_sec,
-        "voice_trial_blocked_device": False,
-    })
-
-    try:
-        from chat_grow.database import enregistrer_paiement_abonnement
-        enregistrer_paiement_abonnement(clean_p, st.get("nom_entreprise") or "", plan, float(montant_f), operateur, reference)
-    except Exception as e_db:
-        print(f"Info enregistrement db abo: {e_db}")
+            from chat_grow.database import enregistrer_paiement_abonnement
+            res_fin = enregistrer_paiement_abonnement(
+                clean_p,
+                st.get("nom_entreprise") or "",
+                plan,
+                float(montant_f),
+                operateur,
+                clean_ref,
+                strict=strict_financial,
+            )
+            if strict_financial and (not isinstance(res_fin, dict) or res_fin.get("status") not in ("success", "already_exists")):
+                raise RuntimeError(str((res_fin or {}).get("message") or "Échec enregistrement financier abonnement"))
+        except Exception as e_db:
+            _pay_log.error("Erreur enregistrement financier abonnement (phone=%s, ref=%s): %s", clean_p, clean_ref, e_db, exc_info=True)
+            if strict_financial:
+                raise
 
     return {
         "status": "success",
         "valide": True,
+        "already_activated": already_activated_ref,
         "date_paiement": now_str,
         "date_expiration": exp_str,
         "date_paiement_fr": now_fr,
@@ -1304,9 +1361,46 @@ def get_onboarding_state(phone: str, force_db: bool = False) -> dict:
                         except Exception:
                             donnees = {}
                     est_termine = (ent.get("etape_onboarding") == "COMPLET")
-                    merged_st = dict(states.get(clean_p) or {})
+                    local_st = dict(states.get(clean_p) or {})
+                    local_refs = [str(r) for r in (local_st.get("wave_tx_refs_applied") or []) if r]
+                    remote_refs = [str(r) for r in ((donnees.get("wave_tx_refs_applied") if isinstance(donnees, dict) else None) or []) if r]
+                    merged_refs = list(dict.fromkeys(local_refs + remote_refs))[-50:]
+                    merged_st = dict(local_st)
                     if isinstance(donnees, dict):
-                        merged_st.update(donnees)
+                        if local_st.get("supabase_sync_pending"):
+                            # Préserver les crédits/dates locaux non encore synchronisés vers Supabase
+                            for k_rem, v_rem in donnees.items():
+                                if k_rem not in (
+                                    "abonnement_valide", "type_abonnement", "date_paiement_abonnement",
+                                    "date_expiration_abonnement", "plan_abonnement", "montant_abonnement",
+                                    "voice_seconds_remaining", "voice_quota_total_sec",
+                                    "last_wave_tx_ref", "wave_tx_refs_applied", "supabase_sync_pending",
+                                ):
+                                    merged_st[k_rem] = v_rem
+                        else:
+                            merged_st.update(donnees)
+                    if merged_refs:
+                        merged_st["wave_tx_refs_applied"] = merged_refs
+                    if not merged_st.get("last_wave_tx_ref") and local_st.get("last_wave_tx_ref"):
+                        merged_st["last_wave_tx_ref"] = local_st.get("last_wave_tx_ref")
+                    if local_st.get("supabase_sync_pending") and get_supabase():
+                        try:
+                            update_onboarding_state_batch(clean_p, {
+                                "abonnement_valide": merged_st.get("abonnement_valide"),
+                                "type_abonnement": merged_st.get("type_abonnement"),
+                                "date_paiement_abonnement": merged_st.get("date_paiement_abonnement"),
+                                "date_expiration_abonnement": merged_st.get("date_expiration_abonnement"),
+                                "plan_abonnement": merged_st.get("plan_abonnement"),
+                                "montant_abonnement": merged_st.get("montant_abonnement"),
+                                "voice_seconds_remaining": merged_st.get("voice_seconds_remaining"),
+                                "voice_quota_total_sec": merged_st.get("voice_quota_total_sec"),
+                                "last_wave_tx_ref": merged_st.get("last_wave_tx_ref"),
+                                "wave_tx_refs_applied": merged_refs,
+                                "supabase_sync_pending": False,
+                            })
+                            merged_st["supabase_sync_pending"] = False
+                        except Exception:
+                            pass
                     merged_st.update({
                         "etape": "TERMINE" if est_termine else (donnees.get("etape") or merged_st.get("etape") or "DEMANDE_NINEA"),
                         "langue_preferee": donnees.get("langue_preferee", merged_st.get("langue_preferee", "fr")),
@@ -1414,12 +1508,15 @@ def _find_entreprise_row_for_onboarding(sp, clean_p: str):
     return None
 
 
-def update_onboarding_state_batch(phone: str, updates: dict):
+def update_onboarding_state_batch(phone: str, updates: dict, pre_write_check: Optional[Callable[[], bool]] = None):
     """Met à jour atomiquement plusieurs clés d'onboarding/stock en RAM, disque et Supabase."""
     if not isinstance(updates, dict) or not updates:
         return
     clean_p = str(phone).replace("+", "").replace(" ", "").strip()
     with _ONBOARDING_UPDATE_LOCK:
+        if pre_write_check is not None and not pre_write_check():
+            from chat_grow.database import WaveLeaseLostError
+            raise WaveLeaseLostError(f"Bail Wave perdu avant écriture onboarding (phone={clean_p}).")
         states = load_onboarding_states()
         if clean_p not in states:
             states[clean_p] = get_onboarding_state(clean_p)
@@ -1441,6 +1538,7 @@ def update_onboarding_state_batch(phone: str, updates: dict):
                             current_donnees = {}
                     for k, v in updates.items():
                         current_donnees[k] = v
+                    current_donnees["supabase_sync_pending"] = False
                     payload = {"donnees_onboarding": current_donnees}
                     if "nom_entreprise" in updates:
                         payload["nom_entreprise"] = updates["nom_entreprise"]
@@ -1451,7 +1549,12 @@ def update_onboarding_state_batch(phone: str, updates: dict):
                     if updates.get("etape") == "TERMINE":
                         payload["etape_onboarding"] = "COMPLET"
                     sp.table("entreprises").update(payload).eq("id", ent_id).execute()
+                    if states[clean_p].get("supabase_sync_pending"):
+                        states[clean_p]["supabase_sync_pending"] = False
+                        save_onboarding_states(states)
             except Exception as e_sync:
+                states[clean_p]["supabase_sync_pending"] = True
+                save_onboarding_states(states)
                 print(f"Info sync Supabase update_onboarding_state_batch : {e_sync}")
 
 
@@ -18258,15 +18361,47 @@ async def webhook_paytech_abonnement(request: Request):
 
 @app.post("/webhook/wave-abonnement")
 async def webhook_wave_abonnement(request: Request):
-    """Webhook officiel Wave : active +300 min dès qu'un paiement exact de 3 500 FCFA est confirmé."""
+    """Webhook officiel Wave : signature t + '.' + raw_body (fenêtre -300s/+30s), fail-closed 503, idempotence récupérable."""
+    import sqlite3
     raw_body = await request.body()
     wh_sec = (os.getenv("WAVE_WEBHOOK_SECRET") or "").strip()
-    if wh_sec:
-        sig_hdr = (request.headers.get("Wave-Signature") or "").strip()
-        import hmac, hashlib
-        expected = hmac.new(wh_sec.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-        if expected not in sig_hdr:
-            return JSONResponse({"status": "error", "message": "Signature Wave invalide."}, status_code=403)
+    if not wh_sec:
+        return JSONResponse({"status": "error", "message": "Wave webhook non configuré."}, status_code=503)
+
+    sig_hdr = (request.headers.get("Wave-Signature") or "").strip()
+    if not sig_hdr:
+        return JSONResponse({"status": "error", "message": "Signature Wave manquante."}, status_code=403)
+
+    # Parse Wave-Signature: t=<unix_ts>,v1=<hex_hmac>
+    ts_str = ""
+    v1_sigs: List[str] = []
+    for part in sig_hdr.split(","):
+        k, sep, v = part.strip().partition("=")
+        if not sep:
+            continue
+        k_low = k.strip().lower()
+        v_clean = v.strip()
+        if k_low == "t":
+            ts_str = v_clean
+        elif k_low == "v1" and v_clean:
+            v1_sigs.append(v_clean)
+
+    if not ts_str or not v1_sigs:
+        return JSONResponse({"status": "error", "message": "Format Wave-Signature invalide."}, status_code=403)
+    try:
+        ts_int = int(ts_str)
+    except ValueError:
+        return JSONResponse({"status": "error", "message": "Timestamp Wave invalide."}, status_code=403)
+
+    now_ts = int(time.time())
+    if (now_ts - ts_int) > 300 or (ts_int - now_ts) > 30:
+        return JSONResponse({"status": "error", "message": "Signature Wave expirée."}, status_code=403)
+
+    signed_payload = f"{ts_str}.".encode("utf-8") + raw_body
+    expected = hmac.new(wh_sec.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+    if not any(hmac.compare_digest(s.lower(), expected.lower()) for s in v1_sigs):
+        return JSONResponse({"status": "error", "message": "Signature Wave invalide."}, status_code=403)
+
     try:
         ev = json.loads(raw_body.decode("utf-8") or "{}")
     except Exception:
@@ -18278,14 +18413,291 @@ async def webhook_wave_abonnement(request: Request):
     pay_status = str(data.get("payment_status") or data.get("checkout_status") or "").lower()
     if pay_status and pay_status not in ("succeeded", "complete", "completed"):
         return {"status": "ignored"}
-    mnt = int(float(data.get("amount") or 0))
-    clean_p = re.sub(r"\D", "", str(data.get("client_reference") or ""))
+    currency = str(data.get("currency") or "XOF").strip().upper()
+    if currency != "XOF":
+        return JSONResponse({"status": "ignored", "reason": "invalid_currency"}, status_code=400)
+    try:
+        mnt = int(float(data.get("amount") or 0))
+    except (ValueError, TypeError):
+        return JSONResponse({"status": "ignored", "reason": "invalid_amount"}, status_code=400)
+    from chat_grow.database import normalize_sn_phone
+    clean_p = normalize_sn_phone(str(data.get("client_reference") or ""))
     tx_ref = str(data.get("transaction_id") or data.get("id") or "").strip()
-    if mnt >= 2500 and clean_p:
+    if mnt < 2500 or not clean_p or not tx_ref:
+        return JSONResponse({"status": "ignored", "reason": "invalid_amount_or_reference"}, status_code=400)
+
+    from chat_grow.database import (
+        get_sqlite_conn,
+        enregistrer_paiement_abonnement,
+        existe_paiement_abonnement_reference,
+        existe_wave_abo_applied_ref,
+        marquer_wave_abo_applied_ref,
+        verifier_wave_abo_applied_ref_remote,
+        enregistrer_wave_abo_applied_ref_remote,
+        executer_wave_abonnement_rpc_remote,
+        enregistrer_wave_reconciliation_pending,
+        is_wave_sqlite_fallback_allowed,
+        WaveLeaseLostError,
+        WaveRefMismatchError,
+    )
+    import logging
+    _pay_log = logging.getLogger("growth.payments")
+
+    try:
+        lease_sec = max(5, int(os.getenv("WAVE_ABO_LEASE_SECONDS") or 60))
+    except (ValueError, TypeError):
+        lease_sec = 60
+
+    now_dt = datetime.utcnow()
+    now_iso = now_dt.isoformat()
+    lease_iso = (now_dt + timedelta(seconds=lease_sec)).isoformat()
+    worker_tok = uuid.uuid4().hex
+    act_done_db = 0
+    fin_done_db = 0
+    pack_paid = _resolve_subscription_pack("", float(mnt))
+    sp_wave = get_supabase()
+
+    # 1. Vérification distante illimitée + tentative RPC PostgreSQL atomique (si déployée)
+    if sp_wave is not None:
+        try:
+            rem_stat = verifier_wave_abo_applied_ref_remote(sp_wave, tx_ref, clean_p, float(mnt))
+            if rem_stat == "ACTIF":
+                try:
+                    marquer_wave_abo_applied_ref(tx_ref, clean_p, float(mnt))
+                except Exception as e_cache:
+                    _pay_log.warning("Cache SQLite wave_abo_applied_refs indisponible après validation PostgreSQL (tx_ref=%s): %s", tx_ref, e_cache)
+                return {"status": "already_processed", "tx_ref": tx_ref}
+        except WaveRefMismatchError as e_conf:
+            return JSONResponse({"status": "conflict_mismatch", "tx_ref": tx_ref, "message": str(e_conf)}, status_code=409)
+
+        rpc_res = executer_wave_abonnement_rpc_remote(
+            sp_wave, tx_ref, clean_p, float(mnt), pack_paid["id"], pack_paid["label"],
+            int(pack_paid["seconds"]), worker_tok, lease_sec,
+        )
+        if isinstance(rpc_res, dict):
+            rpc_st = str(rpc_res.get("status") or "")
+            if rpc_st == "conflict_mismatch":
+                return JSONResponse({"status": "conflict_mismatch", "tx_ref": tx_ref}, status_code=409)
+            if rpc_st == "already_processed":
+                try:
+                    marquer_wave_abo_applied_ref(tx_ref, clean_p, float(mnt))
+                except Exception as e_cache:
+                    _pay_log.warning("Cache SQLite wave_abo_applied_refs indisponible après validation PostgreSQL (tx_ref=%s): %s", tx_ref, e_cache)
+                return {"status": "already_processed", "tx_ref": tx_ref}
+            if rpc_st == "already_processing":
+                return {"status": "already_processing", "tx_ref": tx_ref}
+            if rpc_st == "activated":
+                try:
+                    marquer_wave_abo_applied_ref(tx_ref, clean_p, float(mnt))
+                except Exception as e_cache:
+                    _pay_log.warning("Cache SQLite wave_abo_applied_refs indisponible après validation PostgreSQL (tx_ref=%s): %s", tx_ref, e_cache)
+                nom_ent_rpc = ""
+                try:
+                    st_after_rpc = get_onboarding_state(clean_p, force_db=True)
+                    nom_ent_rpc = str((st_after_rpc or {}).get("nom_entreprise") or "")
+                except Exception:
+                    pass
+                try:
+                    enregistrer_paiement_abonnement(clean_p, nom_ent_rpc, pack_paid["label"], float(mnt), "WAVE", tx_ref, strict=False)
+                except Exception:
+                    pass
+                return {"status": "activated", "phone": clean_p, "montant": mnt, "minutes": pack_paid["minutes"], "tx_ref": tx_ref}
+            if rpc_st == "rpc_business_error":
+                return JSONResponse({"status": "error", "tx_ref": tx_ref, "reason": rpc_res.get("reason")}, status_code=422)
+            if rpc_st in ("rpc_unavailable", "rpc_permission_error", "rpc_transient_error"):
+                return JSONResponse({"status": "error", "tx_ref": tx_ref, "reason": rpc_res.get("reason") or rpc_st}, status_code=503)
+            # Seul rpc_not_deployed en mode local/autorisé poursuit vers le repli SQLite
+    elif not is_wave_sqlite_fallback_allowed():
+        return JSONResponse({"status": "error", "tx_ref": tx_ref, "reason": "supabase_unavailable_in_production"}, status_code=503)
+
+    conn = get_sqlite_conn()
+    try:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS wave_abo_refs_used ("
+            "tx_ref TEXT PRIMARY KEY, phone TEXT NOT NULL, montant INTEGER NOT NULL, "
+            "statut TEXT NOT NULL DEFAULT 'EN_COURS', created_at TEXT NOT NULL, updated_at TEXT, "
+            "lease_expires_at TEXT, activation_done INTEGER NOT NULL DEFAULT 0, "
+            "financial_done INTEGER NOT NULL DEFAULT 0, worker_token TEXT)"
+        )
+        for _ddl in (
+            "ALTER TABLE wave_abo_refs_used ADD COLUMN statut TEXT NOT NULL DEFAULT 'ACTIF'",
+            "ALTER TABLE wave_abo_refs_used ADD COLUMN updated_at TEXT",
+            "ALTER TABLE wave_abo_refs_used ADD COLUMN lease_expires_at TEXT",
+            "ALTER TABLE wave_abo_refs_used ADD COLUMN activation_done INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE wave_abo_refs_used ADD COLUMN financial_done INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE wave_abo_refs_used ADD COLUMN worker_token TEXT",
+        ):
+            try:
+                conn.execute(_ddl)
+            except sqlite3.OperationalError:
+                pass
+
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            conn.execute(
+                "INSERT INTO wave_abo_refs_used (tx_ref, phone, montant, statut, created_at, updated_at, lease_expires_at, activation_done, financial_done, worker_token) "
+                "VALUES (?, ?, ?, 'EN_COURS', ?, ?, ?, 0, 0, ?)",
+                (tx_ref, clean_p, mnt, now_iso, now_iso, lease_iso, worker_tok),
+            )
+            conn.commit()
+        except sqlite3.IntegrityError:
+            row_ex = conn.execute(
+                "SELECT statut, lease_expires_at, updated_at, created_at, activation_done, financial_done "
+                "FROM wave_abo_refs_used WHERE tx_ref = ? LIMIT 1",
+                (tx_ref,),
+            ).fetchone()
+            st_ex = str((row_ex[0] if row_ex else "ACTIF") or "ACTIF").upper()
+            lease_ex = row_ex[1] if row_ex else None
+            upd_or_crt = (row_ex[2] or row_ex[3]) if row_ex else None
+            act_done_db = int((row_ex[4] if row_ex else 0) or 0)
+            fin_done_db = int((row_ex[5] if row_ex else 0) or 0)
+
+            if st_ex == "ACTIF":
+                conn.rollback()
+                return {"status": "already_processed", "tx_ref": tx_ref}
+            if st_ex == "ECHEC_TRANSITOIRE":
+                cur_upd = conn.execute(
+                    "UPDATE wave_abo_refs_used SET statut = 'EN_COURS', updated_at = ?, lease_expires_at = ?, worker_token = ? "
+                    "WHERE tx_ref = ? AND statut = 'ECHEC_TRANSITOIRE'",
+                    (now_iso, lease_iso, worker_tok, tx_ref),
+                )
+                conn.commit()
+                if cur_upd.rowcount != 1:
+                    return {"status": "already_processing", "tx_ref": tx_ref}
+            elif st_ex == "EN_COURS":
+                is_stale = False
+                if lease_ex:
+                    is_stale = str(lease_ex) <= now_iso
+                elif upd_or_crt:
+                    try:
+                        ref_dt = datetime.fromisoformat(str(upd_or_crt))
+                        is_stale = (now_dt - ref_dt).total_seconds() >= lease_sec
+                    except Exception:
+                        is_stale = True
+                if not is_stale:
+                    conn.rollback()
+                    return {"status": "already_processing", "tx_ref": tx_ref}
+                cur_rec = conn.execute(
+                    "UPDATE wave_abo_refs_used SET statut = 'EN_COURS', updated_at = ?, lease_expires_at = ?, worker_token = ? "
+                    "WHERE tx_ref = ? AND statut = 'EN_COURS' AND ((lease_expires_at IS NOT NULL AND lease_expires_at <= ?) OR lease_expires_at IS NULL)",
+                    (now_iso, lease_iso, worker_tok, tx_ref, now_iso),
+                )
+                conn.commit()
+                if cur_rec.rowcount != 1:
+                    return {"status": "already_processing", "tx_ref": tx_ref}
+            else:
+                conn.rollback()
+                return {"status": "already_processing", "tx_ref": tx_ref}
+    finally:
+        conn.close()
+
+    def _lease_still_mine() -> bool:
+        c_chk = get_sqlite_conn()
+        try:
+            r_chk = c_chk.execute(
+                "SELECT 1 FROM wave_abo_refs_used WHERE tx_ref = ? AND statut = 'EN_COURS' AND worker_token = ? LIMIT 1",
+                (tx_ref, worker_tok),
+            ).fetchone()
+            return r_chk is not None
+        finally:
+            c_chk.close()
+
+    try:
+        if not _lease_still_mine():
+            raise WaveLeaseLostError(f"Bail Wave perdu avant traitement (tx_ref={tx_ref}).")
+
         pack_paid = _resolve_subscription_pack("", float(mnt))
-        activer_ou_renouveler_abonnement(clean_p, float(mnt), "WAVE", tx_ref, pack_paid["label"])
-        return {"status": "activated", "phone": clean_p, "montant": mnt, "minutes": pack_paid["minutes"]}
-    return {"status": "ignored"}
+        st_pme = get_onboarding_state(clean_p, force_db=True)
+        applied_refs = [str(r) for r in (st_pme.get("wave_tx_refs_applied") or []) if r]
+        act_already = (
+            bool(act_done_db)
+            or existe_wave_abo_applied_ref(tx_ref)
+            or (tx_ref in applied_refs)
+            or (st_pme.get("last_wave_tx_ref") == tx_ref)
+        )
+        fin_already = bool(fin_done_db) or existe_paiement_abonnement_reference(
+            tx_ref, phone=clean_p, montant_fcfa=float(mnt)
+        )
+
+        if not act_already:
+            res_act = activer_ou_renouveler_abonnement(
+                clean_p, float(mnt), "WAVE", tx_ref, pack_paid["label"],
+                strict_financial=True, skip_financial=True, lease_guard=_lease_still_mine,
+            )
+            if not isinstance(res_act, dict) or not res_act.get("valide"):
+                raise RuntimeError(str((res_act or {}).get("motif") or "Activation refusée"))
+        act_done_db = 1
+        conn_step1 = get_sqlite_conn()
+        try:
+            cur_s1 = conn_step1.execute(
+                "UPDATE wave_abo_refs_used SET activation_done = 1, updated_at = ? "
+                "WHERE tx_ref = ? AND statut = 'EN_COURS' AND worker_token = ?",
+                (datetime.utcnow().isoformat(), tx_ref, worker_tok),
+            )
+            conn_step1.commit()
+            if cur_s1.rowcount != 1:
+                raise WaveLeaseLostError(f"Bail Wave perdu lors du marquage activation_done (tx_ref={tx_ref}).")
+        finally:
+            conn_step1.close()
+
+        if not fin_already:
+            res_fin = enregistrer_paiement_abonnement(
+                clean_p,
+                st_pme.get("nom_entreprise") or "",
+                pack_paid["label"],
+                float(mnt),
+                "WAVE",
+                tx_ref,
+                strict=True,
+                lease_guard_tx=(tx_ref, worker_tok),
+            )
+            if not isinstance(res_fin, dict) or res_fin.get("status") not in ("success", "already_exists"):
+                raise RuntimeError(str((res_fin or {}).get("message") or "Échec enregistrement financier"))
+        fin_done_db = 1
+    except WaveLeaseLostError as e_lease:
+        _pay_log.warning("Bail Wave perdu (tx_ref=%s, phone=%s): %s", tx_ref, clean_p, e_lease)
+        return JSONResponse({"status": "lease_lost", "tx_ref": tx_ref, "message": str(e_lease)}, status_code=409)
+    except Exception as e_act:
+        _pay_log.error("Erreur webhook_wave_abonnement (tx_ref=%s, phone=%s): %s", tx_ref, clean_p, e_act, exc_info=True)
+        conn_err = get_sqlite_conn()
+        try:
+            conn_err.execute(
+                "UPDATE wave_abo_refs_used SET statut = 'ECHEC_TRANSITOIRE', activation_done = ?, financial_done = ?, updated_at = ? "
+                "WHERE tx_ref = ? AND statut = 'EN_COURS' AND worker_token = ?",
+                (act_done_db, fin_done_db, datetime.utcnow().isoformat(), tx_ref, worker_tok),
+            )
+            conn_err.commit()
+        finally:
+            conn_err.close()
+        return JSONResponse({"status": "error", "message": f"Erreur transitoire activation : {e_act}"}, status_code=500)
+
+    conn_ok = get_sqlite_conn()
+    try:
+        cur_ok = conn_ok.execute(
+            "UPDATE wave_abo_refs_used SET statut = 'ACTIF', activation_done = 1, financial_done = 1, updated_at = ? "
+            "WHERE tx_ref = ? AND statut = 'EN_COURS' AND worker_token = ?",
+            (datetime.utcnow().isoformat(), tx_ref, worker_tok),
+        )
+        conn_ok.commit()
+        if cur_ok.rowcount != 1:
+            _pay_log.warning("Bail Wave perdu au commit final ACTIF (tx_ref=%s, worker=%s)", tx_ref, worker_tok)
+            return JSONResponse({"status": "lease_lost", "tx_ref": tx_ref, "message": "Bail perdu avant confirmation finale."}, status_code=409)
+    finally:
+        conn_ok.close()
+
+    # Enregistrement durable distant dans public.wave_abo_applied_refs (illimité, après validation activation + finance)
+    if sp_wave is not None:
+        try:
+            enregistrer_wave_abo_applied_ref_remote(sp_wave, tx_ref, clean_p, float(mnt), pack_paid["id"], worker_tok)
+        except Exception as e_rem_ref:
+            _pay_log.warning("Mise en file réconciliation wave_abo_applied_refs (tx_ref=%s): %s", tx_ref, e_rem_ref)
+            st_cur_rec = load_onboarding_states().get(clean_p) or {"last_wave_tx_ref": tx_ref}
+            enregistrer_wave_reconciliation_pending(
+                tx_ref, clean_p, float(mnt), pack_paid["label"],
+                st_cur_rec, error_msg=str(e_rem_ref), sp=sp_wave,
+            )
+
+    return {"status": "activated", "phone": clean_p, "montant": mnt, "minutes": pack_paid["minutes"], "tx_ref": tx_ref}
 
 
 @app.post("/api/pme/abonnement/verifier-recu-wave")
@@ -36068,12 +36480,24 @@ async def start_scheduler():
         scheduler.add_job(check_and_push_live_alerts_30m, "interval", minutes=5)
 
         scheduler.start()
-    # Dépiler immédiatement toute écriture hors-ligne résiduelle
+    # Dépiler immédiatement toute écriture hors-ligne résiduelle et réveiller le worker unique de réconciliation
     try:
         flush_sync_queue()
+        from chat_grow.database import _wake_sync_worker
+        _wake_sync_worker()
     except Exception as e:
         print(f"Info startup sync: {e}")
     # Rattrapage immédiat des rappels du jour manqués si le serveur sort de veille Render
     asyncio.create_task(executer_rattrapage_rappels_au_reveil())
+
+
+@app.on_event("shutdown")
+async def stop_background_sync():
+    """Arrête proprement le worker de synchronisation au shutdown FastAPI."""
+    try:
+        from chat_grow.database import stop_sync_worker
+        stop_sync_worker()
+    except Exception:
+        pass
     print("Planificateur automatique Growth (APScheduler) cale sur l'heure du Senegal (Africa/Dakar) demarre avec succes !")
 
