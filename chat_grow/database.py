@@ -1213,14 +1213,40 @@ def save_transaction_resilient(payload: Dict[str, Any]) -> Dict[str, Any]:
     return {"status": "success", "id": tx_id, "data": [tx_row], "synced_to_supabase": False, "queued_for_sync": bool(sp)}
 
 
-def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any]) -> Dict[str, Any]:
+def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any], entreprise_id: Optional[str] = None) -> Dict[str, Any]:
     """Modifie une transaction en local SQLite immédiatement, puis sync avec Supabase."""
     if not tx_id:
-        return {"status": "error", "message": "ID manquant"}
+        return {"status": "error", "message": "ID manquant", "synced_to_supabase": False, "queued_for_sync": False}
 
     now_str = datetime.utcnow().isoformat()
     conn = get_sqlite_conn()
     cur = conn.cursor()
+
+    row_tx = cur.execute("SELECT entreprise_id FROM transactions WHERE id = ? LIMIT 1", (str(tx_id),)).fetchone()
+    target_ent_id = str(entreprise_id or "").strip()
+    sp = get_supabase_client()
+
+    if row_tx is not None:
+        local_ent_id = str(row_tx["entreprise_id"] or "").strip()
+        if target_ent_id and local_ent_id != target_ent_id:
+            conn.close()
+            return {"status": "error", "message": "Accès refusé : propriétaire SQLite incohérent", "synced_to_supabase": False, "queued_for_sync": False}
+        target_ent_id = local_ent_id
+        if not target_ent_id:
+            conn.close()
+            return {"status": "error", "message": "Entreprise propriétaire introuvable", "synced_to_supabase": False, "queued_for_sync": False}
+    else:
+        if not target_ent_id or not sp:
+            conn.close()
+            return {"status": "error", "message": "Transaction introuvable ou vérification distante impossible", "synced_to_supabase": False, "queued_for_sync": False}
+        try:
+            r_sp = sp.table("transactions").select("entreprise_id").eq("id", str(tx_id)).limit(1).execute()
+            sp_ent_id = str(r_sp.data[0].get("entreprise_id") or "").strip() if (r_sp and getattr(r_sp, "data", None)) else ""
+        except Exception:
+            sp_ent_id = ""
+        if not sp_ent_id or sp_ent_id != target_ent_id:
+            conn.close()
+            return {"status": "error", "message": "Transaction introuvable ou non autorisée", "synced_to_supabase": False, "queued_for_sync": False}
 
     set_clauses = ["updated_at = ?", "sync_status = 'PENDING_SYNC'"]
     params = [now_str]
@@ -1236,24 +1262,30 @@ def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any]) -> D
             set_clauses.append("est_professionnel = ?")
             params.append(1 if v else 0)
 
-    params.append(tx_id)
-    cur.execute(f"UPDATE transactions SET {', '.join(set_clauses)} WHERE id = ?", params)
+    if row_tx is not None:
+        params.extend([str(tx_id), target_ent_id])
+        cur.execute(f"UPDATE transactions SET {', '.join(set_clauses)} WHERE id = ? AND entreprise_id = ?", params)
+        if cur.rowcount <= 0:
+            conn.rollback()
+            conn.close()
+            return {"status": "error", "message": "Aucune ligne autorisée mise à jour", "synced_to_supabase": False, "queued_for_sync": False}
 
     # Sync Supabase asynchrone via sync_queue (1 seul commit, zéro blocage)
-    sp = get_supabase_client()
     if sp:
+        sync_payload = dict(update_fields)
+        sync_payload["entreprise_id"] = target_ent_id
         cur.execute("""
         INSERT INTO sync_queue (action, table_name, record_id, payload, created_at)
         VALUES ('UPDATE', 'transactions', ?, ?, ?)
-        """, (tx_id, json.dumps(update_fields, ensure_ascii=False), now_str))
+        """, (str(tx_id), json.dumps(sync_payload, ensure_ascii=False), now_str))
         conn.commit()
         conn.close()
-        _invalidate_tx_cache()
+        _invalidate_tx_cache(target_ent_id)
         _wake_sync_worker()
     else:
         conn.commit()
         conn.close()
-        _invalidate_tx_cache()
+        _invalidate_tx_cache(target_ent_id)
 
     return {"status": "success", "synced_to_supabase": False, "queued_for_sync": bool(sp)}
 
@@ -1609,9 +1641,32 @@ def flush_sync_queue():
                     else:
                         raise
             elif action == "UPDATE":
-                res = sp.table(table).update(sp_payload).eq("id", record_id).execute()
-                if res.data:
-                    success = True
+                if table == "transactions":
+                    expected_ent_id = str(payload.get("entreprise_id") or "").strip()
+                    if not expected_ent_id:
+                        row_local_ent = cur.execute("SELECT entreprise_id FROM transactions WHERE id = ? LIMIT 1", (str(record_id),)).fetchone()
+                        if row_local_ent:
+                            expected_ent_id = str(row_local_ent["entreprise_id"] or "").strip()
+                    if not expected_ent_id:
+                        cur.execute("DELETE FROM sync_queue WHERE id = ?", (item_id,))
+                        conn.commit()
+                        print(f"[SYNC QUEUE BLOCKED] UPDATE transactions:{record_id} sans entreprise_id refusé.")
+                        continue
+                    r_owner = sp.table("transactions").select("entreprise_id").eq("id", str(record_id)).limit(1).execute()
+                    remote_ent_id = str(r_owner.data[0].get("entreprise_id") or "").strip() if (r_owner and getattr(r_owner, "data", None)) else ""
+                    if not remote_ent_id or remote_ent_id != expected_ent_id:
+                        cur.execute("DELETE FROM sync_queue WHERE id = ?", (item_id,))
+                        conn.commit()
+                        print(f"[SYNC QUEUE BLOCKED] UPDATE transactions:{record_id} propriétaire distant ({remote_ent_id}) != attendu ({expected_ent_id}).")
+                        continue
+                    sp_upd = {k: v for k, v in sp_payload.items() if k != "entreprise_id"}
+                    res = sp.table(table).update(sp_upd).eq("id", record_id).eq("entreprise_id", expected_ent_id).execute()
+                    if res.data:
+                        success = True
+                else:
+                    res = sp.table(table).update(sp_payload).eq("id", record_id).execute()
+                    if res.data:
+                        success = True
             elif action == "DELETE":
                 if table == "transactions":
                     try:

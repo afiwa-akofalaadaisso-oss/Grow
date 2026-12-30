@@ -3474,6 +3474,18 @@ async def serve_carnet_dettes(request: Request, phone: str = None, tab: str = "c
     return HTMLResponse(content="<h1>Carnet en cours d'initialisation</h1>", status_code=200, headers=_NO_STORE_HEADERS)
 
 
+def _extract_multipart_phone(body_bytes: bytes) -> str:
+    """Extrait phone/telephone d'un corps multipart quel que soit l'ordre des en-têtes de partie."""
+    if not body_bytes:
+        return ""
+    m_p = re.search(
+        rb'name=["\']?(?:phone|telephone)["\']?(?:;[^\r\n]*)?\r?\n(?:[^\r\n]+\r?\n)*?\r?\n([^\r\n]+)',
+        body_bytes,
+        flags=re.IGNORECASE,
+    )
+    return m_p.group(1).decode("utf-8", errors="ignore").strip() if m_p else ""
+
+
 def _is_production_runtime() -> bool:
     """Détecte si l'application s'exécute en Production ou sur Render."""
     g_env = (os.getenv("GROWTH_ENV") or "").strip().lower()
@@ -3564,9 +3576,9 @@ def _resolve_pme_entreprise(request: Request, phone_param: str = "", entreprise_
 
 
 @app.get("/api/carnet-dettes")
-async def api_get_carnet_dettes(phone: str = ""):
+async def api_get_carnet_dettes(request: Request, phone: str = ""):
     sp = get_supabase()
-    clean_p = re.sub(r"\D", "", str(phone or ""))
+    clean_p = _resolve_pme_session_phone(request, phone)
     if not sp or not clean_p:
         return {"nom_entreprise": "Mon Entreprise", "items": []}
     ent = get_or_create_entreprise(sp, clean_p) or {}
@@ -3584,7 +3596,7 @@ async def api_get_carnet_dettes(phone: str = ""):
 async def api_create_carnet_dette(request: Request):
     body = await request.json()
     sp = get_supabase()
-    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    clean_p = _resolve_pme_session_phone(request, str(body.get("phone") or ""))
     if not sp or not clean_p:
         return JSONResponse({"error": "Numéro WhatsApp requis."}, status_code=400)
     ent = get_or_create_entreprise(sp, clean_p) or {}
@@ -3721,7 +3733,7 @@ async def api_live_sync_cache(request: Request):
 async def api_payer_carnet_dette(request: Request):
     body = await request.json()
     sp = get_supabase()
-    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    clean_p = _resolve_pme_session_phone(request, str(body.get("phone") or ""))
     dette_id = str(body.get("id") or "").strip()
     mnt = int(body.get("montant_fcfa") or 0)
     src_p = str(body.get("source_paiement") or "ESPECES").upper()
@@ -3746,7 +3758,7 @@ async def api_payer_carnet_dette(request: Request):
 async def api_update_carnet_dette(request: Request):
     body = await request.json()
     sp = get_supabase()
-    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    clean_p = _resolve_pme_session_phone(request, str(body.get("phone") or ""))
     dette_id = str(body.get("id") or "").strip()
     if not sp or not clean_p or not dette_id:
         return JSONResponse({"error": "Paramètres invalides."}, status_code=400)
@@ -5578,9 +5590,13 @@ async def update_heure_rappel(payload: dict):
 
 
 @app.post("/api/enregistrer-transaction")
-async def api_enregistrer_transaction(payload: dict = Body(...)):
+async def api_enregistrer_transaction(request: Request, payload: dict = Body(...)):
     """Enregistre une transaction manuelle (vente ou dépense) avec résilience totale (SQLite immédiat + Supabase) + garde-fou stock."""
     ent_id = payload.get("entreprise_id")
+    raw_phone_p = str(payload.get("phone") or payload.get("telephone_whatsapp") or "")
+    clean_p, ent_res = _resolve_pme_entreprise(request, raw_phone_p, str(ent_id or ""))
+    if not ent_id and ent_res:
+        ent_id = ent_res.get("id")
     montant = payload.get("montant_fcfa", 0)
     libelle = payload.get("libelle", "Opération")
     type_flux = str(payload.get("type_flux", "ENTREE") or "ENTREE").upper()
@@ -5591,7 +5607,6 @@ async def api_enregistrer_transaction(payload: dict = Body(...)):
         return {"status": "error", "message": "Données invalides"}
 
     sp = get_supabase()
-    clean_p = re.sub(r"\D", "", str(payload.get("phone") or payload.get("telephone_whatsapp") or ""))
     if not clean_p and sp and ent_id:
         try:
             r_ent = sp.table("entreprises").select("telephone_whatsapp").eq("id", ent_id).limit(1).execute()
@@ -6394,11 +6409,57 @@ async def api_upload_justificatif(
 
 
 @app.post("/api/modifier-transaction")
-async def api_modifier_transaction(payload: dict = Body(...)):
+async def api_modifier_transaction(request: Request, payload: dict = Body(...)):
     """Modifie une transaction existante avec résilience totale (SQLite local immédiat + Supabase)."""
     tx_id = payload.get("id")
     if not tx_id:
         return {"status": "error", "message": "ID de transaction manquant"}
+
+    _, ent_sess = _resolve_pme_entreprise(
+        request,
+        str(payload.get("phone") or payload.get("telephone") or ""),
+        str(payload.get("entreprise_id") or ""),
+    )
+    sess_ent_id = str((ent_sess or {}).get("id") or "").strip()
+
+    sqlite_ent_id = ""
+    sqlite_ok = True
+    try:
+        from chat_grow.database import get_sqlite_conn
+        conn_m = get_sqlite_conn()
+        try:
+            row_m = conn_m.execute("SELECT entreprise_id FROM transactions WHERE id = ? LIMIT 1", (str(tx_id),)).fetchone()
+            if row_m:
+                sqlite_ent_id = str(row_m["entreprise_id"] or "").strip()
+        finally:
+            conn_m.close()
+    except Exception:
+        sqlite_ok = False
+
+    sp_ent_id = ""
+    sp_checked = False
+    try:
+        sp_chk = get_supabase_client()
+        if sp_chk is not None:
+            r_tx_chk = sp_chk.table("transactions").select("entreprise_id").eq("id", str(tx_id)).limit(1).execute()
+            sp_checked = True
+            if r_tx_chk and getattr(r_tx_chk, "data", None):
+                sp_ent_id = str(r_tx_chk.data[0].get("entreprise_id") or "").strip()
+    except Exception:
+        sp_checked = False
+
+    if sqlite_ent_id and sp_ent_id and sqlite_ent_id != sp_ent_id:
+        raise HTTPException(status_code=403, detail="Accès refusé : incohérence de propriété de la transaction.")
+
+    owner_ent_id = sqlite_ent_id or sp_ent_id
+    if not owner_ent_id:
+        if not sp_checked or not sqlite_ok:
+            raise HTTPException(status_code=503, detail="Vérification du propriétaire de la transaction impossible (service indisponible).")
+        raise HTTPException(status_code=404, detail="Transaction introuvable.")
+
+    if not sess_ent_id or owner_ent_id != sess_ent_id:
+        raise HTTPException(status_code=403, detail="Accès refusé à cette transaction.")
+    _resolve_pme_entreprise(request, str(payload.get("phone") or payload.get("telephone") or ""), owner_ent_id)
 
     update_fields = {}
     if "libelle" in payload and payload["libelle"] is not None:
@@ -6438,9 +6499,13 @@ async def api_modifier_transaction(payload: dict = Body(...)):
             print(f"Info insert preuve Supabase: {pe}")
 
     try:
-        res = update_transaction_resilient(tx_id, update_fields)
+        res = update_transaction_resilient(tx_id, update_fields, entreprise_id=owner_ent_id)
+        if not isinstance(res, dict) or res.get("status") != "success":
+            raise HTTPException(status_code=403, detail=str((res or {}).get("message") or "Modification refusée."))
         invalidate_dashboard_cache()
         return {"status": "success", "data": res}
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Erreur modification transaction résiliente: {e}")
         return {"status": "error", "message": str(e)}
@@ -6460,6 +6525,7 @@ async def api_historique_analyser(request: Request):
 
         if "multipart/form-data" in content_type:
             form = await request.form()
+            _resolve_pme_session_phone(request, str(form.get("phone") or form.get("telephone") or ""))
             type_source = form.get("type_source") or "WAVE_PERSO_SMS"
             file = form.get("file")
             texte_brut = form.get("texte_brut")
@@ -6473,6 +6539,7 @@ async def api_historique_analyser(request: Request):
                 contenu = str(texte_brut)
         else:
             payload = await request.json()
+            _resolve_pme_session_phone(request, str(payload.get("phone") or payload.get("telephone") or ""))
             type_source = payload.get("type_source") or "WAVE_PERSO_SMS"
             contenu = payload.get("contenu") or payload.get("texte_brut") or ""
 
@@ -6481,18 +6548,23 @@ async def api_historique_analyser(request: Request):
 
         res = reconstituer_historique(type_source, contenu)
         return res
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Erreur api_historique_analyser: {e}")
         return {"status": "error", "message": str(e)}
 
 
 @app.post("/api/historique/injecter")
-async def api_historique_injecter(payload: dict = Body(...)):
+async def api_historique_injecter(request: Request, payload: dict = Body(...)):
     """
     Injecte les opérations d'historique qualifiées dans la comptabilité de l'entreprise.
     """
     try:
         entreprise_id = payload.get("entreprise_id")
+        _, ent_hi = _resolve_pme_entreprise(request, str(payload.get("phone") or ""), str(entreprise_id or ""))
+        if not entreprise_id and ent_hi:
+            entreprise_id = ent_hi.get("id")
         operations = payload.get("operations") or []
 
         if not entreprise_id:
@@ -6527,6 +6599,8 @@ async def api_historique_injecter(payload: dict = Body(...)):
             "nb_injectees": nb_injectees,
             "total_fcfa": total_fcfa
         }
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"Erreur api_historique_injecter: {e}")
         return {"status": "error", "message": str(e)}
@@ -8541,7 +8615,7 @@ async def _pme_tenant_isolation_middleware(request: Request, call_next):
     norm_static_path = posixpath.normpath(decoded_path).lower()
     if norm_static_path == "/static/documents/courriers" or norm_static_path.startswith("/static/documents/courriers/"):
         return JSONResponse(status_code=403, content={"status": "error", "message": "Accès direct interdit aux courriers privés."})
-    if path.startswith(("/api/pme/", "/api/stock-catalogue", "/api/carnets", "/api/livre-paie", "/api/export/")):
+    if path.startswith(("/api/pme/", "/api/stock-catalogue", "/api/carnet-dettes", "/api/carnets", "/api/livre-paie", "/api/export/")):
         if any(path.startswith(pub) for pub in _PME_PUBLIC_AUTH_PATHS):
             return await call_next(request)
         if not _is_csrf_origin_allowed(request):
@@ -8554,15 +8628,14 @@ async def _pme_tenant_isolation_middleware(request: Request, call_next):
             ctype = (request.headers.get("content-type") or "").lower()
             try:
                 body_bytes = await request.body()
-                if "application/json" in ctype and body_bytes:
+                if ("application/json" in ctype or body_bytes.lstrip().startswith(b"{")) and body_bytes:
                     j = json.loads(body_bytes.decode("utf-8"))
                     if isinstance(j, dict):
                         req_phone = str(j.get("phone") or j.get("telephone") or "").strip()
                 elif "multipart/form-data" in ctype or "application/x-www-form-urlencoded" in ctype:
-                    form_m = re.search(rb'name="(?:phone|telephone)"\r\n\r\n([^\r\n]+)', body_bytes)
-                    if form_m:
-                        req_phone = form_m.group(1).decode("utf-8", errors="ignore").strip()
-                    elif "application/x-www-form-urlencoded" in ctype:
+                    if "multipart/form-data" in ctype:
+                        req_phone = _extract_multipart_phone(body_bytes)
+                    if not req_phone and "application/x-www-form-urlencoded" in ctype:
                         from urllib.parse import parse_qs
                         qs = parse_qs(body_bytes.decode("utf-8", errors="ignore"))
                         req_phone = str((qs.get("phone") or qs.get("telephone") or [""])[0]).strip()
