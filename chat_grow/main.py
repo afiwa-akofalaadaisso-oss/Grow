@@ -5489,33 +5489,14 @@ async def api_memoire_fournisseurs(request: Request, entreprise_id: str = Query(
 
 
 @app.post("/api/declencher-rituel-soir")
-async def api_declencher_rituel_soir(payload: dict = Body(default={})):
+async def api_declencher_rituel_soir(request: Request, payload: dict = Body(default={})):
     """Déclenche immédiatement le Rituel Consolidé du Soir (Batching) pour une PME avec résilience totale."""
     phone_input = str(payload.get("phone") or payload.get("telephone") or "").strip()
-    ent_id = payload.get("entreprise_id")
+    ent_id = str(payload.get("entreprise_id") or "").strip()
+    _, matched_ent = _resolve_pme_entreprise(request, phone_input, ent_id)
 
-    all_ents = get_all_entreprises_resilient()
-    matched_ent = None
-
-    if phone_input:
-        digits = re.sub(r"\D", "", phone_input)
-        for e in all_ents:
-            tel = re.sub(r"\D", "", str(e.get("telephone_whatsapp") or ""))
-            if digits == tel or (len(digits) >= 9 and digits[-9:] == tel[-9:]):
-                matched_ent = e
-                break
-
-    if not matched_ent and ent_id:
-        for e in all_ents:
-            if e.get("id") == ent_id:
-                matched_ent = e
-                break
-
-    if not matched_ent and all_ents:
-        matched_ent = all_ents[0]
-
-    if not matched_ent:
-        return {"status": "error", "message": "Aucune entreprise trouvée chez Growth"}
+    if not matched_ent or not matched_ent.get("id"):
+        raise HTTPException(status_code=404, detail="Aucune entreprise trouvée chez Growth.")
 
     final_ent_id = matched_ent.get("id")
     nom = matched_ent.get("nom_entreprise", "Votre PME")
@@ -5569,23 +5550,29 @@ async def api_declencher_rituel_soir(payload: dict = Body(default={})):
 
 
 @app.post("/api/update-heure-rappel")
-async def update_heure_rappel(payload: dict):
+async def update_heure_rappel(request: Request, payload: dict):
     """Met à jour l'heure de rappel du rituel de clôture du soir (0 crédit consommé)."""
+    _, ent = _resolve_pme_entreprise(
+        request,
+        str(payload.get("phone") or payload.get("telephone") or "").strip(),
+        str(payload.get("entreprise_id") or "").strip(),
+    )
+    ent_id = str((ent or {}).get("id") or "").strip()
+    nouvelle_heure = payload.get("heure")  # Format strict "HH:MM"
+
+    if not ent_id:
+        raise HTTPException(status_code=404, detail="Entreprise introuvable.")
+    if not isinstance(nouvelle_heure, str) or not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", nouvelle_heure):
+        raise HTTPException(status_code=400, detail="Format d'heure invalide (HH:MM strict attendu, 00:00 à 23:59).")
+
     sp = get_supabase()
     if not sp:
         return {"success": False, "error": "Supabase non connecté"}
-    
-    ent_id = payload.get("entreprise_id")
-    nouvelle_heure = payload.get("heure")  # Format "HH:MM"
-    
-    if not ent_id or not nouvelle_heure:
-        return {"success": False, "error": "Données incomplètes (entreprise_id et heure requis)"}
-    
+
     try:
-        # Nettoyage et formatage HH:MM:00
-        clean_heure = nouvelle_heure.strip()[:5] + ":00"
+        clean_heure = f"{nouvelle_heure}:00"
         res = sp.table("entreprises").update({"heure_rappel_quotidien": clean_heure}).eq("id", ent_id).execute()
-        return {"success": True, "heure": clean_heure[:5], "message": f"Heure de rappel programmée à {clean_heure[:5]} avec succès"}
+        return {"success": True, "heure": nouvelle_heure, "message": f"Heure de rappel programmée à {nouvelle_heure} avec succès"}
     except Exception as e:
         return {"success": False, "error": str(e)}
 
@@ -8020,12 +8007,33 @@ async def api_comptable_approuver_visa(payload: Dict[str, Any], request: Request
 
 
 @app.get("/api/demande-visa/{demande_id}")
-async def api_demande_visa_details(demande_id: str):
+async def api_demande_visa_details(request: Request, demande_id: str):
     """Retourne les détails d'une demande de visa pour le checkout et la vérification."""
+    is_creator = check_creator_access(request)
+    cab = _verify_cabinet_session_for_phone(request, "") if not is_creator else None
+    pme_phone = ""
+    pme_ent_id = ""
+    if not is_creator and not cab:
+        pme_phone, pme_ent = _resolve_pme_entreprise(request, "", "")
+        pme_ent_id = str((pme_ent or {}).get("id") or "").strip()
+
     from chat_grow.visa_manager import obtenir_demande_par_id
     demande = obtenir_demande_par_id(demande_id.strip())
     if not demande:
-        return {"status": "error", "message": "Demande de visa introuvable"}
+        raise HTTPException(status_code=404, detail="Demande de visa introuvable.")
+
+    if not is_creator:
+        dem_phone = _normalize_pme_phone_digits(demande.get("telephone") or "")
+        dem_ent_id = str(demande.get("entreprise_id") or "").strip()
+        if cab:
+            if not dem_phone or not _verify_cabinet_session_for_phone(request, dem_phone):
+                raise HTTPException(status_code=403, detail="Accès refusé à cette demande de visa.")
+        else:
+            same_ent = bool(dem_ent_id and pme_ent_id and dem_ent_id == pme_ent_id)
+            same_phone = bool(dem_phone and pme_phone and dem_phone == pme_phone)
+            if not (same_ent or same_phone):
+                raise HTTPException(status_code=403, detail="Accès refusé à cette demande de visa.")
+
     return {"status": "success", "demande": demande}
 
 
@@ -18252,11 +18260,13 @@ async def api_createur_encaisser_abonnement(request: Request, payload: dict = Bo
 
 
 @app.post("/api/createur/enregistrer-depense")
-async def api_createur_enregistrer_depense(payload: dict = Body(...)):
+async def api_createur_enregistrer_depense(request: Request, payload: dict = Body(...)):
     """
     Enregistre une sortie d'argent de l'entreprise Growth avec motif obligatoire (Pourquoi c'est sorti).
     Exemples : Popote midi, Hébergement Render, Crédit IA Gemini, Forfait Free pro.
     """
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
     from chat_grow.database import enregistrer_depense_createur
     motif = str(payload.get("motif") or "").strip()
     montant = float(payload.get("montant_fcfa") or 0.0)
@@ -18275,8 +18285,10 @@ async def api_createur_enregistrer_depense(payload: dict = Body(...)):
 
 
 @app.get("/api/createur/depenses")
-async def api_createur_depenses():
+async def api_createur_depenses(request: Request):
     """Retourne la liste complète de toutes les sorties et dépenses avec motifs."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
     from chat_grow.database import obtenir_registre_depenses_createur
     return obtenir_registre_depenses_createur()
 
@@ -36230,10 +36242,8 @@ async def api_app_heartbeat(request: Request):
 
 
 @app.get("/api/app/status")
-async def api_app_status(phone: str = ""):
-    clean_phone = re.sub(r"[^0-9]", "", str(phone or ""))
-    if len(clean_phone) == 9 and clean_phone.startswith(("7", "3")):
-        clean_phone = "221" + clean_phone
+async def api_app_status(request: Request, phone: str = ""):
+    clean_phone = _resolve_pme_session_phone(request, str(phone or ""))
     if not clean_phone:
         return {"relay_active": False, "last_ping": None}
     try:
