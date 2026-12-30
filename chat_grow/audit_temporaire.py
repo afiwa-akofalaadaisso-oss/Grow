@@ -12,10 +12,12 @@ import json
 import os
 import re
 import secrets
+import threading
 from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Tuple
 
 LOCAL_AUDIT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audit_links_store.json")
+_AUDIT_REVOKE_LOCK = threading.Lock()
 
 
 def _load_local_links() -> List[Dict[str, Any]]:
@@ -73,6 +75,7 @@ def creer_lien_audit_temporaire(
     pme_phone: str,
     pme_nom: str,
     cabinet_nom: str = "Cabinet Comptable Partenaire",
+    cabinet_email: str = "",
     destinataire: str = "DGID — Contrôle Fiscal",
     duree_heures: int = 48,
     honoraires_fcfa: int = 0,
@@ -83,15 +86,18 @@ def creer_lien_audit_temporaire(
     duree_h = 168 if int(duree_heures or 48) >= 120 else 48
     now = datetime.now()
     exp = now + timedelta(hours=duree_h)
+    link_id = f"aud_{secrets.token_hex(12)}"
     token = secrets.token_urlsafe(18)
     pin = f"{secrets.randbelow(900000) + 100000}"  # 6 chiffres (100000-999999)
 
     link_obj = {
+        "link_id": link_id,
         "token": token,
         "pin": pin,
         "pme_phone": clean_p,
         "pme_nom": pme_nom or "Entreprise PME",
         "cabinet_nom": cabinet_nom or "Cabinet Comptable Partenaire",
+        "cabinet_email": str(cabinet_email or "").strip().lower(),
         "destinataire": destinataire or "DGID — Contrôle Fiscal",
         "motif": motif or "Contrôle & Audit Comptable",
         "duree_heures": duree_h,
@@ -147,6 +153,40 @@ def lister_liens_audit(sp, pme_phone: Optional[str] = None) -> List[Dict[str, An
     return res
 
 
+def _compute_link_id(link_obj: Dict[str, Any]) -> str:
+    """Retourne un identifiant opaque stable sans exposer le token brut."""
+    existing = str(link_obj.get("link_id") or "").strip()
+    if existing:
+        return existing
+    tok = str(link_obj.get("token") or "")
+    return f"aud_{hashlib.sha256(tok.encode('utf-8')).hexdigest()[:24]}" if tok else ""
+
+
+def sanitiser_lien_audit_pour_liste(link_obj: Dict[str, Any]) -> Dict[str, Any]:
+    """Supprime pin, token et url avant toute réponse de liste ou de révocation."""
+    return {
+        "link_id": _compute_link_id(link_obj),
+        "pme_phone": link_obj.get("pme_phone") or "",
+        "pme_nom": link_obj.get("pme_nom") or "Entreprise PME",
+        "cabinet_nom": link_obj.get("cabinet_nom") or "Cabinet Comptable Partenaire",
+        "cabinet_email": link_obj.get("cabinet_email") or "",
+        "destinataire": link_obj.get("destinataire") or "Audit",
+        "motif": link_obj.get("motif") or "",
+        "duree_heures": link_obj.get("duree_heures") or 48,
+        "duree_label": link_obj.get("duree_label") or "48 heures",
+        "honoraires_fcfa": int(link_obj.get("honoraires_fcfa") or 0),
+        "created_at": link_obj.get("created_at") or "",
+        "created_fr": link_obj.get("created_fr") or "",
+        "expires_at": link_obj.get("expires_at") or "",
+        "expires_fr": link_obj.get("expires_fr") or "",
+        "revoque": bool(link_obj.get("revoque")),
+        "expire": bool(link_obj.get("expire", _est_expire(link_obj))),
+        "actif": bool(link_obj.get("actif", (not link_obj.get("revoque")) and (not _est_expire(link_obj)))),
+        "consultations": int(link_obj.get("consultations") or 0),
+        "last_access_fr": link_obj.get("last_access_fr") or "",
+    }
+
+
 def trouver_lien_audit(sp, token: str) -> Optional[Dict[str, Any]]:
     """Recherche un lien d'audit par son token (Supabase puis local)."""
     tok = str(token or "").strip()
@@ -158,18 +198,31 @@ def trouver_lien_audit(sp, token: str) -> Optional[Dict[str, Any]]:
     return None
 
 
-def revoquer_lien_audit(sp, token: str) -> Optional[Dict[str, Any]]:
-    """Révoque immédiatement un lien d'audit temporaire."""
-    lk = trouver_lien_audit(sp, token)
-    if not lk:
+def trouver_lien_audit_par_id(sp, link_id: str) -> Optional[Dict[str, Any]]:
+    """Recherche un lien d'audit par son identifiant opaque link_id."""
+    lid = str(link_id or "").strip()
+    if not lid:
         return None
-    lk["revoque"] = True
-    lk["actif"] = False
-    links = [x for x in _load_local_links() if x.get("token") != lk["token"]]
-    links.insert(0, lk)
-    _save_local_links(links)
-    _sync_links_to_supabase(sp, lk.get("pme_phone") or "", lk)
-    return lk
+    for lk in lister_liens_audit(sp):
+        if _compute_link_id(lk) == lid:
+            return lk
+    return None
+
+
+def revoquer_lien_audit(sp, token: str = "", *, link_id: str = "") -> Optional[Dict[str, Any]]:
+    """Révoque immédiatement un lien d'audit temporaire (par link_id ou token, thread-safe)."""
+    with _AUDIT_REVOKE_LOCK:
+        lk = trouver_lien_audit_par_id(sp, link_id) if link_id else trouver_lien_audit(sp, token)
+        if not lk:
+            return None
+        lk["link_id"] = _compute_link_id(lk)
+        lk["revoque"] = True
+        lk["actif"] = False
+        links = [x for x in _load_local_links() if x.get("token") != lk["token"]]
+        links.insert(0, lk)
+        _save_local_links(links)
+        _sync_links_to_supabase(sp, lk.get("pme_phone") or "", lk)
+        return lk
 
 
 def verifier_pin_audit(sp, token: str, pin: str) -> Tuple[bool, str, Optional[Dict[str, Any]]]:

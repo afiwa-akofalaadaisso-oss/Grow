@@ -4054,16 +4054,33 @@ async def api_export_ipres_css_csv(request: Request, phone: str = "", mois: str 
 # PARTAGE AUDIT TEMPORAIRE (DGID / BANQUE) : LIEN SÉCURISÉ + CODE PIN (48H / 7J)
 # ==============================================================================
 
+def _require_cabinet_for_audit_links(request: Request, target_phone: str = "", require_csrf: bool = False) -> Dict[str, Any]:
+    """Exige une session Cabinet authentifiée (refuse PME en 403 et anonyme en 401)."""
+    if not _verify_cabinet_session_for_phone(request, "") and _extract_pme_token_from_request(request):
+        raise HTTPException(status_code=403, detail="Accès réservé aux cabinets comptables.")
+    return _require_cabinet_session(request, target_phone=target_phone, require_csrf=require_csrf)
+
+
+def _audit_link_belongs_to_cabinet(lk: Dict[str, Any], sess: Dict[str, Any]) -> bool:
+    """Vérifie que le lien appartient au cabinet authentifié et à son périmètre PME."""
+    lk_phone = _normalize_pme_phone_digits(str(lk.get("pme_phone") or ""))
+    if not lk_phone or lk_phone not in (sess.get("allowed_phones") or set()):
+        return False
+    lk_cab_email = str(lk.get("cabinet_email") or "").strip().lower()
+    if lk_cab_email and lk_cab_email != str(sess.get("email") or "").strip().lower():
+        return False
+    return True
+
+
 @app.get("/api/cabinet/audit-links")
-async def api_cabinet_list_audit_links(phone: str = ""):
-    from chat_grow.audit_temporaire import lister_liens_audit
-    from chat_grow.whatsapp_features import get_media_base_url
+async def api_cabinet_list_audit_links(request: Request, phone: str = ""):
+    from chat_grow.audit_temporaire import lister_liens_audit, sanitiser_lien_audit_pour_liste
+    clean_p = _normalize_pme_phone_digits(phone) if phone else ""
+    sess = _require_cabinet_for_audit_links(request, target_phone=clean_p, require_csrf=False)
     sp = get_supabase()
-    base = get_media_base_url().rstrip("/")
-    links = lister_liens_audit(sp, phone or None)
-    for lk in links:
-        lk["url"] = f"{base}/audit-temporaire/{lk.get('token')}"
-    return {"links": links}
+    links = lister_liens_audit(sp, clean_p or None)
+    scoped = [sanitiser_lien_audit_pour_liste(lk) for lk in links if _audit_link_belongs_to_cabinet(lk, sess)]
+    return {"links": scoped}
 
 
 @app.post("/api/cabinet/audit-links/creer")
@@ -4071,15 +4088,22 @@ async def api_cabinet_create_audit_link(request: Request):
     from chat_grow.audit_temporaire import creer_lien_audit_temporaire
     from chat_grow.messagerie_cabinet import enregistrer_message_cabinet, maj_etat_message_cabinet
     from chat_grow.whatsapp_features import get_media_base_url
-    body = await request.json()
-    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    raw_phone = str(body.get("phone") or "").strip()
+    clean_p = _normalize_pme_phone_digits(raw_phone) or re.sub(r"\D", "", raw_phone)
+    sess = _require_cabinet_for_audit_links(request, target_phone=clean_p, require_csrf=True)
     if not clean_p:
         return JSONResponse({"error": "Numéro de la PME requis."}, status_code=400)
     sp = get_supabase()
     ent = get_or_create_entreprise(sp, clean_p) if sp else {}
     ob = ent.get("donnees_onboarding") if isinstance(ent, dict) and isinstance(ent.get("donnees_onboarding"), dict) else {}
     pme_nom = body.get("pme_nom") or (ent.get("nom_entreprise") if isinstance(ent, dict) else "") or "Entreprise PME"
-    cab_nom = body.get("cabinet_nom") or ob.get("cabinet_nom") or "Cabinet Adaisso & Partenaires"
+    cab_nom = (sess.get("cabinet") or {}).get("nom_cabinet") or body.get("cabinet_nom") or ob.get("cabinet_nom") or "Cabinet Comptable Partenaire"
     destinataire = str(body.get("destinataire") or "DGID — Contrôle Fiscal").strip()
     duree_h = int(body.get("duree_heures") or 48)
     honoraires = int(body.get("honoraires_fcfa") or 0)
@@ -4092,6 +4116,7 @@ async def api_cabinet_create_audit_link(request: Request):
         pme_phone=clean_p,
         pme_nom=pme_nom,
         cabinet_nom=cab_nom,
+        cabinet_email=sess["email"],
         destinataire=destinataire,
         duree_heures=duree_h,
         honoraires_fcfa=honoraires,
@@ -4151,16 +4176,25 @@ async def api_cabinet_create_audit_link(request: Request):
 
 @app.post("/api/cabinet/audit-links/revoquer")
 async def api_cabinet_revoke_audit_link(request: Request):
-    from chat_grow.audit_temporaire import revoquer_lien_audit
-    body = await request.json()
-    tok = str(body.get("token") or "").strip()
-    if not tok:
-        return JSONResponse({"error": "Token requis."}, status_code=400)
+    from chat_grow.audit_temporaire import revoquer_lien_audit, trouver_lien_audit_par_id, sanitiser_lien_audit_pour_liste
+    sess = _require_cabinet_for_audit_links(request, target_phone="", require_csrf=True)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    link_id = str((body or {}).get("link_id") or "").strip()
+    if not link_id:
+        return JSONResponse({"error": "link_id requis."}, status_code=400)
     sp = get_supabase()
-    lk = revoquer_lien_audit(sp, tok)
+    existing_lk = trouver_lien_audit_par_id(sp, link_id)
+    if not existing_lk:
+        return JSONResponse({"error": "Lien introuvable."}, status_code=404)
+    if not _audit_link_belongs_to_cabinet(existing_lk, sess):
+        raise HTTPException(status_code=403, detail="Accès refusé (lien hors périmètre du cabinet).")
+    lk = revoquer_lien_audit(sp, link_id=link_id)
     if not lk:
         return JSONResponse({"error": "Lien introuvable."}, status_code=404)
-    return {"ok": True, "link": lk}
+    return {"ok": True, "link": sanitiser_lien_audit_pour_liste(lk)}
 
 
 @app.get("/audit-temporaire/{token}", response_class=HTMLResponse)
