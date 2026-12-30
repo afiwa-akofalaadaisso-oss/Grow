@@ -491,16 +491,26 @@ def sauvegarder_base_locale_quotidienne() -> Dict[str, Any]:
 
 def obtenir_statut_coffre_fort(entreprise_id: str) -> Dict[str, Any]:
     """Retourne les métriques d'audit et de conformité 10 ans du coffre-fort numérique."""
+    if not entreprise_id or str(entreprise_id).strip().lower() in ("undefined", "null", "none"):
+        return {
+            "conformite_10ans": False,
+            "total_pieces": 0,
+            "taux_scellement": 0,
+            "statut_worm": "INDISPONIBLE",
+            "audit_dgid_prete": False,
+            "error": "entreprise_id requis",
+        }
     all_ents = get_all_entreprises_resilient()
-    target_ent = next((e for e in all_ents if str(e.get("id")) == str(entreprise_id)), None) if entreprise_id else (all_ents[0] if all_ents else None)
-    
+    target_ent = next((e for e in all_ents if str(e.get("id")) == str(entreprise_id)), None)
+
     if not target_ent:
         return {
-            "conformite_10ans": True,
+            "conformite_10ans": False,
             "total_pieces": 0,
-            "taux_scellement": 100,
-            "statut_worm": "ACTIF",
-            "audit_dgid_prete": True
+            "taux_scellement": 0,
+            "statut_worm": "INTROUVABLE",
+            "audit_dgid_prete": False,
+            "error": "entreprise introuvable",
         }
 
     txs = get_transactions_resilient(target_ent.get("id")) if target_ent.get("id") else []

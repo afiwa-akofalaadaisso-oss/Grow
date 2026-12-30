@@ -5474,13 +5474,15 @@ async def api_sms_gateway(request: Request):
 
 
 @app.get("/api/memoire-fournisseurs")
-async def api_memoire_fournisseurs(entreprise_id: str = Query(None)):
+async def api_memoire_fournisseurs(request: Request, entreprise_id: str = Query(None), phone: str = Query(None)):
     """Retourne la mémoire des tiers et fournisseurs déjà appris pour cette entreprise."""
-    if not entreprise_id:
-        entreprise_id = "c3144ff0-013e-498f-9fdb-a2127c95f68f"
-    memoire = get_memoire_fournisseurs(entreprise_id)
+    _, ent = _resolve_pme_entreprise(request, str(phone or ""), str(entreprise_id or ""))
+    resolved_ent_id = str((ent or {}).get("id") or "").strip()
+    if not resolved_ent_id:
+        raise HTTPException(status_code=404, detail="Entreprise introuvable.")
+    memoire = get_memoire_fournisseurs(resolved_ent_id)
     return {
-        "entreprise_id": entreprise_id,
+        "entreprise_id": resolved_ent_id,
         "total_appris": len(memoire),
         "fournisseurs": memoire
     }
@@ -19329,17 +19331,13 @@ async def api_agence_export_xml(request: Request, entreprise_id: str = None, pho
 
 
 @app.get("/api/archive-legale/statut")
-async def api_statut_archive_legale(entreprise_id: str = None, phone: str = None):
+async def api_statut_archive_legale(request: Request, entreprise_id: str = None, phone: str = None):
     """Retourne les métriques de conformité d'archivage légal à 10 ans (AUDCIF Art. 24)."""
-    target_ent_id = entreprise_id
-    if (not target_ent_id or target_ent_id == "undefined") and phone:
-        clean_p = str(phone).replace("+", "").replace(" ", "").strip()
-        all_ents = get_all_entreprises_resilient()
-        ent = next((e for e in all_ents if clean_p in str(e.get("telephone_whatsapp") or "")), None)
-        if ent:
-            target_ent_id = ent.get("id")
-
-    return obtenir_statut_coffre_fort(target_ent_id)
+    _, ent = _resolve_pme_entreprise(request, str(phone or ""), str(entreprise_id or ""))
+    resolved_ent_id = str((ent or {}).get("id") or "").strip()
+    if not resolved_ent_id:
+        raise HTTPException(status_code=404, detail="Entreprise introuvable.")
+    return obtenir_statut_coffre_fort(resolved_ent_id)
 
 
 @app.post("/api/archive-legale/declencher-backup")
@@ -19349,21 +19347,17 @@ async def api_declencher_backup_manuel():
 
 
 @app.get("/api/bankability-score")
-async def api_bankability_score(entreprise_id: str = None, phone: str = None):
+async def api_bankability_score(request: Request, entreprise_id: str = None, phone: str = None):
     """
     Retourne le score de bankabilité officiel, la capacité d'emprunt (BCEAO)
     et les institutions partenaires éligibles.
     """
-    target_ent_id = entreprise_id
-    if (not target_ent_id or target_ent_id == "undefined") and phone:
-        clean_p = str(phone).replace("+", "").replace(" ", "").strip()
-        all_ents = get_all_entreprises_resilient()
-        ent = next((e for e in all_ents if clean_p in str(e.get("telephone_whatsapp") or "")), None)
-        if ent:
-            target_ent_id = ent.get("id")
-
+    _, ent = _resolve_pme_entreprise(request, str(phone or ""), str(entreprise_id or ""))
+    resolved_ent_id = str((ent or {}).get("id") or "").strip()
+    if not resolved_ent_id:
+        raise HTTPException(status_code=404, detail="Entreprise introuvable.")
     sp = get_supabase()
-    return calculer_bankability_score_detaille(target_ent_id, sp=sp)
+    return calculer_bankability_score_detaille(resolved_ent_id, sp=sp)
 
 
 @app.get("/api/feedback-stats")
