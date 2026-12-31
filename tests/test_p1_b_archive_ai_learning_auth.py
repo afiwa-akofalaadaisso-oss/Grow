@@ -32,11 +32,14 @@ def run_p1_b_tests():
     tmpdir = tempfile.mkdtemp(prefix="growth_p1b_")
     tmp_db = os.path.join(tmpdir, "test_p1b.db")
     tmp_backups = os.path.join(tmpdir, "backups")
+    tmp_onb = os.path.join(tmpdir, "onboarding_states_p1b.json")
     os.makedirs(tmp_backups, exist_ok=True)
 
     orig_db = db.SQLITE_DB_PATH
     orig_al_db = al.SQLITE_DB_PATH
     orig_backups = al.BACKUPS_DIR
+    orig_onb = m.ONBOARDING_FILE
+    orig_onb_states = m.ONBOARDING_STATES_FILE
     db_alt = sys.modules.get("database")
     orig_alt_db = getattr(db_alt, "SQLITE_DB_PATH", None) if db_alt else None
     al_alt = sys.modules.get("archive_legale")
@@ -61,6 +64,8 @@ def run_p1_b_tests():
         if al_alt is not None and al_alt is not al:
             al_alt.SQLITE_DB_PATH = tmp_db
             al_alt.BACKUPS_DIR = tmp_backups
+        m.ONBOARDING_FILE = tmp_onb
+        m.ONBOARDING_STATES_FILE = tmp_onb
 
         conn = sqlite3.connect(tmp_db, timeout=15.0)
         try:
@@ -202,6 +207,8 @@ def run_p1_b_tests():
         db.SQLITE_DB_PATH = orig_db
         al.SQLITE_DB_PATH = orig_al_db
         al.BACKUPS_DIR = orig_backups
+        m.ONBOARDING_FILE = orig_onb
+        m.ONBOARDING_STATES_FILE = orig_onb_states
         if db_alt is not None and orig_alt_db is not None:
             db_alt.SQLITE_DB_PATH = orig_alt_db
         if al_alt is not None and orig_alt_al_db is not None:
