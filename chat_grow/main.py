@@ -19376,8 +19376,10 @@ async def api_statut_archive_legale(request: Request, entreprise_id: str = None,
 
 
 @app.post("/api/archive-legale/declencher-backup")
-async def api_declencher_backup_manuel():
+async def api_declencher_backup_manuel(request: Request):
     """Déclenche manuellement un instantané de sauvegarde locale chiffré de la base SQLite."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
     return sauvegarder_base_locale_quotidienne()
 
 
@@ -19396,21 +19398,38 @@ async def api_bankability_score(request: Request, entreprise_id: str = None, pho
 
 
 @app.get("/api/feedback-stats")
-async def api_feedback_stats():
+async def api_feedback_stats(request: Request):
     """
     Retourne le bilan des appréciations (likes 👍) et dépréciations (dislikes 👎) des réponses de Growth.
     Permet d'évaluer la qualité perçue et le taux de satisfaction des commerçants.
     """
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
     return obtenir_stats_feedback()
 
 
 @app.get("/api/ai-learning-backlog")
-async def api_ai_learning_backlog(limit: int = 50):
+async def api_ai_learning_backlog(request: Request, limit: Optional[str] = Query(None)):
     """
     Retourne la liste des questions complexes, ambiguës ou ayant reçu un feedback négatif
     afin que l'équipe humaine puisse perfectionner les futures réponses de Growth.
     """
-    backlog = obtenir_backlog_amelioration_ia(limit=limit)
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
+    if limit is None:
+        safe_limit = 50
+    else:
+        raw_lim = str(limit).strip()
+        if not raw_lim:
+            raise HTTPException(status_code=400, detail="Paramètre limit invalide.")
+        try:
+            lim_val = int(raw_lim)
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=400, detail="Paramètre limit doit être un entier.")
+        if lim_val < 1 or lim_val > 200:
+            raise HTTPException(status_code=400, detail="Paramètre limit doit être compris entre 1 et 200.")
+        safe_limit = max(1, min(200, lim_val))
+    backlog = obtenir_backlog_amelioration_ia(limit=safe_limit)
     return {
         "status": "success",
         "total_a_ameliorer": len([b for b in backlog if b.get("statut") == "A_AMELIORER"]),
@@ -19419,14 +19438,31 @@ async def api_ai_learning_backlog(limit: int = 50):
 
 
 @app.post("/api/ai-learning-teach")
-async def api_ai_learning_teach(payload: dict = Body(...)):
+async def api_ai_learning_teach(request: Request, payload: dict = Body(...)):
     """
     Permet à l'équipe d'enseigner la réponse parfaite à Growth pour un cas signalé.
     """
-    cas_id = int(payload.get("cas_id") or 0)
-    reponse_parfaite = str(payload.get("reponse_parfaite") or "").strip()
-    if not cas_id or not reponse_parfaite:
-        raise HTTPException(status_code=400, detail="cas_id et reponse_parfaite sont obligatoires")
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
+    raw_cas_id = payload.get("cas_id")
+    if raw_cas_id is None or isinstance(raw_cas_id, bool):
+        raise HTTPException(status_code=400, detail="cas_id entier positif obligatoire.")
+    try:
+        cas_id = int(raw_cas_id)
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="cas_id invalide.")
+    if cas_id <= 0:
+        raise HTTPException(status_code=400, detail="cas_id doit être strictement positif.")
+
+    raw_rep = payload.get("reponse_parfaite")
+    if not isinstance(raw_rep, str):
+        raise HTTPException(status_code=400, detail="reponse_parfaite doit être une chaîne de caractères.")
+    reponse_parfaite = raw_rep.strip()
+    if not reponse_parfaite:
+        raise HTTPException(status_code=400, detail="reponse_parfaite ne peut pas être vide.")
+    if len(reponse_parfaite) > 5000:
+        raise HTTPException(status_code=400, detail="reponse_parfaite dépasse la limite de 5000 caractères.")
+
     succes = perfectionner_reponse_ia(cas_id, reponse_parfaite)
     return {"status": "success" if succes else "error", "cas_id": cas_id}
 
