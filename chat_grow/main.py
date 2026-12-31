@@ -2658,16 +2658,27 @@ async def api_autoengine_leads(request: Request):
 @app.post("/api/autoengine/lead/statut")
 async def api_autoengine_update_lead_statut(request: Request):
     """Met à jour le statut d'une entrée de la plateforme (Nouveau, Contacté, Qualifié, Actif, etc.)."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès non autorisé au Cockpit Créateur.")
     try:
         data = await request.json()
     except Exception:
         raise HTTPException(status_code=400, detail="Requête invalide.")
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=400, detail="Requête invalide.")
 
-    lead_id = data.get("lead_id")
-    nouveau_statut = data.get("statut")
-
-    if not lead_id or not nouveau_statut:
-        return {"status": "error", "message": "lead_id et statut requis."}
+    raw_lead_id = data.get("lead_id")
+    raw_statut = data.get("statut")
+    if not isinstance(raw_lead_id, str) or not isinstance(raw_statut, str):
+        raise HTTPException(status_code=400, detail="lead_id et statut valides requis.")
+    lead_id = raw_lead_id.strip()
+    nouveau_statut = raw_statut.strip()
+    if not lead_id or len(lead_id) > 80 or not nouveau_statut or len(nouveau_statut) > 40:
+        raise HTTPException(status_code=400, detail="lead_id et statut valides requis.")
+    if lead_id.startswith("PME-"):
+        pme_suffix = lead_id[4:]
+        if len(pme_suffix) < 6 or not pme_suffix.isdigit():
+            raise HTTPException(status_code=400, detail="Identifiant PME invalide.")
 
     # 1. Si lead AutoEngine
     if os.path.exists(AUTOENGINE_LEADS_FILE):
@@ -3696,8 +3707,14 @@ async def api_live_sync_cache(request: Request):
         body = await request.json()
     except Exception:
         body = {}
-    clean_p = re.sub(r"\D", "", str((body or {}).get("phone") or ""))
-    src = str((body or {}).get("source") or "").lower().strip()
+    if not isinstance(body, dict):
+        body = {}
+    clean_p = _resolve_pme_session_phone(request, str(body.get("phone") or body.get("telephone") or ""))
+    if not clean_p:
+        raise HTTPException(status_code=401, detail="Authentification PIN requise.")
+    src = str(body.get("source") or "").lower().strip()
+    if src not in ("", "stock", "carnets", "dettes", "credits", "journal"):
+        raise HTTPException(status_code=400, detail="Paramètre source invalide.")
     if clean_p:
         invalidate_dashboard_cache(phone=clean_p)
         try:
