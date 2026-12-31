@@ -8065,53 +8065,59 @@ async def serve_payer_visa():
 
 
 @app.post("/api/pme/valider-paiement-visa")
-async def api_pme_valider_paiement_visa(payload: Dict[str, Any]):
+async def api_pme_valider_paiement_visa(request: Request, payload: Dict[str, Any]):
     """
-    Valide le paiement des honoraires de visa par la PME,
-    scelle définitivement le Bilan et l'expédie instantanément sur WhatsApp.
+    Valide le paiement des honoraires de visa après vérification stricte d'identité,
+    d'appartenance de la demande et de preuve de paiement serveur (fail-closed).
     """
-    demande_id = payload.get("demande_id", "").strip()
+    is_creator = check_creator_access(request)
+    cab = _verify_cabinet_session_for_phone(request, "") if not is_creator else None
+    pme_phone = ""
+    pme_ent_id = ""
+    if not is_creator and not cab:
+        pme_phone, pme_ent = _resolve_pme_entreprise(
+            request,
+            str(payload.get("phone") or payload.get("telephone") or "").strip(),
+            str(payload.get("entreprise_id") or "").strip(),
+        )
+        pme_ent_id = str((pme_ent or {}).get("id") or "").strip()
+
+    demande_id = str(payload.get("demande_id") or "").strip()
     if not demande_id:
-        return {"status": "error", "message": "ID de demande requis"}
+        raise HTTPException(status_code=400, detail="Identifiant de demande requis.")
 
-    from chat_grow.visa_manager import confirmer_paiement_visa, obtenir_demande_par_id
-    demande = confirmer_paiement_visa(demande_id)
+    from chat_grow.visa_manager import obtenir_demande_par_id
+    demande = obtenir_demande_par_id(demande_id)
     if not demande:
-        # Peut-être déjà approuvé ?
-        demande = obtenir_demande_par_id(demande_id)
-        if not demande:
-            return {"status": "error", "message": "Demande de visa introuvable"}
+        raise HTTPException(status_code=404, detail="Demande de visa introuvable.")
 
-    phone = demande.get("telephone")
-    nom_ent = demande.get("nom_entreprise")
-    cab_nom = demande.get("cabinet_nom") or "Cabinet Adaisso & Partenaires"
-    visa_ref = demande.get("visa_reference")
-    montant = demande.get("honoraires_fcfa", 25000)
+    dem_phone = _normalize_pme_phone_digits(demande.get("telephone") or "")
+    dem_ent_id = str(demande.get("entreprise_id") or "").strip()
+    if not dem_phone and not dem_ent_id:
+        raise HTTPException(status_code=403, detail="Propriétaire de la demande non vérifiable.")
 
-    from chat_grow.whatsapp_features import generer_et_envoyer_bilan_pme
-    asyncio.create_task(generer_et_envoyer_bilan_pme(phone))
+    if not is_creator:
+        if cab:
+            if not dem_phone or not _verify_cabinet_session_for_phone(request, dem_phone):
+                raise HTTPException(status_code=403, detail="Accès refusé à cette demande de visa.")
+        else:
+            same_ent = bool(dem_ent_id and pme_ent_id and dem_ent_id == pme_ent_id)
+            same_phone = bool(dem_phone and pme_phone and dem_phone == pme_phone)
+            if not (same_ent or same_phone):
+                raise HTTPException(status_code=403, detail="Accès refusé à cette demande de visa.")
 
-    msg_confirm = (
-        f"🎉 *PAIEMENT CONFIRMÉ & VISA COMPTABLE DÉLIVRÉ !*\n\n"
-        f"Votre règlement de *{_fmt_fcfa(montant)} FCFA* d'honoraires pour le visa officiel auprès de *{cab_nom}* a bien été validé.\n\n"
-        f"🛡️ *Authentification & Visa Légal :*\n"
-        f"• Référence Visa : `{visa_ref}`\n"
-        f"• Statut : Certifié conforme SYSCOHADA\n\n"
-        f"📄 Votre Bilan certifié et scellé au format PDF arrive ci-dessus en pièce jointe !\n\n"
-        f"Vous pouvez le présenter directement aux banques (CBAO, BDK, PAMECAS, Baobab, ACEP) et à la DGID."
-    ).replace(",", " ")
-    asyncio.create_task(send_whatsapp_message(phone, msg_confirm, with_buttons=True))
+    statut_actuel = str(demande.get("statut") or "").strip().upper()
+    if statut_actuel == "APPROUVE":
+        raise HTTPException(status_code=409, detail="Cette demande de visa est déjà approuvée.")
+    if statut_actuel != "EN_ATTENTE_PAIEMENT":
+        raise HTTPException(status_code=409, detail="Cette demande de visa n'est pas en attente de paiement.")
 
-    safe_tel = "".join(filter(str.isdigit, phone))[-9:] if phone else "pme"
-    pdf_url = f"/static/documents/bilan_syscohada_{safe_tel}.pdf"
-
-    return {
-        "status": "success",
-        "message": f"Paiement validé avec succès ! Le Bilan certifié a été expédié sur le WhatsApp de {nom_ent}.",
-        "visa_reference": visa_ref,
-        "pdf_url": pdf_url,
-        "demande": demande
-    }
+    # Fail-closed : aucune vérification serveur Wave authentifiée n'existe pour les honoraires de visa.
+    # Ne jamais approuver sur simple clic client, ne jamais déclencher WhatsApp ni génération PDF non payée.
+    raise HTTPException(
+        status_code=503,
+        detail="Vérification serveur du paiement Wave indisponible : la demande reste en attente de confirmation.",
+    )
 
 
 # =========================================================================

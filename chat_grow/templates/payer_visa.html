@@ -522,10 +522,10 @@
                     body: JSON.stringify({ demande_id: demandeId })
                 });
                 const data = await res.json();
-                if (data.status === 'success') {
+                if (res.ok && data.status === 'success') {
                     afficherSucces(data.demande || currentDemande, data.pdf_url);
                 } else {
-                    alert(data.message || "Erreur de validation");
+                    alert(data.detail || data.message || "Vérification du paiement en attente.");
                     btn.disabled = false;
                     btn.innerHTML = `<i class="fa-solid fa-check"></i> <span>J'ai validé mon paiement Wave &rarr; Débloquer</span>`;
                 }

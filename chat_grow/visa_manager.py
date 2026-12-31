@@ -12,10 +12,12 @@ Workflow :
 import os
 import re
 import json
+import threading
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 
 DEMANDES_VISA_FILE = os.path.join(os.path.dirname(__file__), "demandes_visa_cabinet.json")
+_VISA_FILE_LOCK = threading.Lock()
 
 
 def load_demandes_visa() -> List[dict]:
@@ -115,14 +117,19 @@ def marquer_demande_approuvee(demande_id: str, cabinet_nom: str, honoraires_fcfa
     return None
 
 
-def confirmer_paiement_visa(demande_id: str) -> Optional[dict]:
-    """Confirme le règlement des honoraires de visa et débloque définitivement le Bilan certifié."""
-    demandes = load_demandes_visa()
-    for d in demandes:
-        if d.get("id") == demande_id:
-            now_str = datetime.now().strftime("%d/%m/%Y à %H:%M")
-            d["statut"] = "APPROUVE"
-            d["date_paiement"] = now_str
-            save_demandes_visa(demandes)
-            return d
+def confirmer_paiement_visa(demande_id: str, verified_payment: bool = False) -> Optional[dict]:
+    """Confirme le règlement des honoraires de visa uniquement après vérification serveur (transition atomique anti-rejeu)."""
+    if not verified_payment or not demande_id:
+        return None
+    with _VISA_FILE_LOCK:
+        demandes = load_demandes_visa()
+        for d in demandes:
+            if d.get("id") == demande_id:
+                if str(d.get("statut") or "").strip().upper() != "EN_ATTENTE_PAIEMENT":
+                    return None
+                now_str = datetime.now().strftime("%d/%m/%Y à %H:%M")
+                d["statut"] = "APPROUVE"
+                d["date_paiement"] = now_str
+                save_demandes_visa(demandes)
+                return d
     return None
