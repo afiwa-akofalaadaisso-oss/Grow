@@ -725,6 +725,24 @@ def resolve_supabase_credentials() -> tuple[Optional[str], Optional[str]]:
     return url, key
 
 
+def get_allowed_supabase_host() -> str:
+    """Retourne le hostname Supabase autorisé pour l'environnement courant, ou '' (échec fermé)."""
+    try:
+        url, _ = resolve_supabase_credentials()
+    except Exception:
+        return ""
+    if not url:
+        return ""
+    from urllib.parse import urlparse
+    host = (urlparse(str(url).strip()).hostname or "").strip().lower()
+    raw_env = (os.getenv("GROWTH_ENV") or os.getenv("ENVIRONMENT") or "").strip().lower()
+    if raw_env == "staging":
+        expected_staging_host = f"{STAGING_SUPABASE_REF}.supabase.co"
+        if host != expected_staging_host:
+            return ""
+    return host
+
+
 def get_supabase_client():
     """Récupère ou initialise l'instance unique du client Supabase."""
     global _SUPABASE_CLIENT, _SUPABASE_INIT_ATTEMPTED

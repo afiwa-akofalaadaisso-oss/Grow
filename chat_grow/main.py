@@ -13417,8 +13417,9 @@ async def api_admin_dossier_fiscal_piece(request: Request, phone: str = "", ref:
 
     if raw_url.startswith("https://"):
         import urllib.parse as _up
-        sp_host = (_up.urlparse(os.getenv("SUPABASE_URL") or "").hostname or "").lower()
-        req_host = (_up.urlparse(raw_url).hostname or "").lower()
+        from chat_grow.database import get_allowed_supabase_host
+        sp_host = get_allowed_supabase_host()
+        req_host = (_up.urlparse(raw_url).hostname or "").strip().lower()
         if not sp_host or req_host != sp_host:
             raise HTTPException(status_code=403, detail="Origine fichier non autorisée.")
         async with httpx.AsyncClient(timeout=20.0) as cli:
@@ -16697,8 +16698,9 @@ async def api_audit_comptable_piece(request: Request, phone: str = "", tx_id: st
             return _safe_piece_response(fp.read(), mime, fname, ext)
     if raw_url.startswith("https://"):
         import urllib.parse as _up
-        sp_host = (_up.urlparse(os.getenv("SUPABASE_URL") or "").hostname or "").lower()
-        req_host = (_up.urlparse(raw_url).hostname or "").lower()
+        from chat_grow.database import get_allowed_supabase_host
+        sp_host = get_allowed_supabase_host()
+        req_host = (_up.urlparse(raw_url).hostname or "").strip().lower()
         if not sp_host or req_host != sp_host:
             raise HTTPException(status_code=403, detail="Origine non autorisée.")
         async with httpx.AsyncClient(timeout=20.0) as cli:
