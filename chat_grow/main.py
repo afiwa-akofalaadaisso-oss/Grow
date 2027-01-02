@@ -3601,7 +3601,20 @@ async def api_get_carnet_dettes(request: Request, phone: str = ""):
     ent_id = ent.get("id")
     if not ent_id:
         return {"nom_entreprise": ent.get("nom_entreprise") or "Mon Entreprise", "items": []}
-    rows = sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id).order("created_at", desc=True).execute().data or []
+    try:
+        rows = sp.table("dettes_creances").select("*").eq("entreprise_id", ent_id).order("created_at", desc=True).execute().data or []
+    except Exception as exc_cd:
+        from chat_grow.database import log_supabase_error
+        stage, _, _ = log_supabase_error("dettes_creances.select", "postgrest", exc_cd)
+        return JSONResponse(
+            {
+                "status": "error",
+                "code": "SUPABASE_UNAVAILABLE",
+                "stage": stage,
+                "message": "Service cloud temporairement indisponible.",
+            },
+            status_code=503,
+        )
     return {
         "nom_entreprise": ent.get("nom_entreprise") or "Mon Entreprise",
         "items": [_format_carnet_row(r) for r in rows],
@@ -8854,8 +8867,9 @@ def _upsert_pme_compte_identite(clean_phone: str, fields: Dict[str, Any]):
             if "onboarding_termine" in sp_row:
                 sp_row["onboarding_termine"] = bool(sp_row["onboarding_termine"])
             sp.table("pme_comptes_identite").upsert(sp_row, on_conflict="telephone").execute()
-        except Exception:
-            pass
+        except Exception as exc_ident:
+            from chat_grow.database import log_supabase_error
+            log_supabase_error("pme_comptes_identite.upsert", "postgrest", exc_ident)
 
 
 def _get_pme_compte_identite(clean_phone: str) -> Dict[str, Any]:
@@ -13686,13 +13700,14 @@ def _resolve_entreprise_id_for_phone(clean_p: str) -> Optional[str]:
     return None
 
 
-def _sync_supabase_record(op_name: str, fn) -> bool:
+def _sync_supabase_record(op_name: str, fn, service: str = "postgrest") -> bool:
     """Exécute une écriture Supabase, journalise l'échec sans exposer de secret/PII et retourne cloud_synced."""
     try:
         fn()
         return True
     except Exception as exc:
-        print(f"[SUPABASE SYNC ERR] op={op_name} type={type(exc).__name__}")
+        from chat_grow.database import log_supabase_error
+        log_supabase_error(op_name, service, exc)
         return False
 
 

@@ -727,14 +727,27 @@ def resolve_runtime_environment() -> str:
     return g_raw or e_raw
 
 
+def _validate_supabase_url_and_key(url: str, key: str, env_label: str) -> None:
+    """Valide sans transformation silencieuse que l'URL HTTPS et la clé Supabase sont saines (sans exposer les valeurs)."""
+    if not url or not key:
+        raise RuntimeError(f"Configuration {env_label} invalide : URL et clé Supabase requises.")
+    if any(c.isspace() or c in "\"'" or ord(c) < 32 or ord(c) > 126 for c in url):
+        raise RuntimeError(f"Configuration {env_label} invalide : URL Supabase malformée.")
+    from urllib.parse import urlparse
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise RuntimeError(f"Configuration {env_label} invalide : URL HTTPS requise.")
+    if any(c.isspace() or c in "\"'" or ord(c) < 32 or ord(c) > 126 for c in key):
+        raise RuntimeError(f"Configuration {env_label} invalide : clé Supabase malformée.")
+
+
 def resolve_supabase_credentials() -> tuple[Optional[str], Optional[str]]:
     """Résout (url, key) de façon sécurisée selon GROWTH_ENV/ENVIRONMENT sans jamais exposer les clés."""
     raw_env = resolve_runtime_environment()
     if raw_env == "staging":
-        st_url = (os.getenv("SUPABASE_STAGING_URL") or "").strip()
-        st_key = (os.getenv("SUPABASE_STAGING_KEY") or "").strip()
-        if not st_url or not st_key:
-            raise RuntimeError("Configuration STAGING invalide : SUPABASE_STAGING_URL et SUPABASE_STAGING_KEY requis.")
+        st_url = os.getenv("SUPABASE_STAGING_URL") or ""
+        st_key = os.getenv("SUPABASE_STAGING_KEY") or ""
+        _validate_supabase_url_and_key(st_url, st_key, "STAGING")
         st_url_low = st_url.lower()
         if "axfrvtkvzdtrucnvkqsf" in st_url_low or f"{STAGING_SUPABASE_REF}.supabase.co" not in st_url_low:
             raise RuntimeError(
@@ -745,7 +758,84 @@ def resolve_supabase_credentials() -> tuple[Optional[str], Optional[str]]:
     load_dotenv(os.path.join(DB_DIR, ".env"), override=False)
     url = os.getenv("SUPABASE_URL")
     key = os.getenv("SUPABASE_KEY")
+    if url or key:
+        _validate_supabase_url_and_key(url or "", key or "", raw_env or "PRODUCTION")
     return url, key
+
+
+def classify_supabase_exception(exc: Exception) -> tuple[str, str, Optional[int]]:
+    """Classifie une exception Supabase/HTTP sans exposer de secret, JWT ou donnée PME."""
+    import ssl
+    exc_type = type(exc).__name__
+    chain = []
+    cur = exc
+    for _ in range(6):
+        if cur is None:
+            break
+        chain.append(cur)
+        cur = getattr(cur, "__cause__", None) or getattr(cur, "__context__", None)
+
+    http_status: Optional[int] = None
+    for item in chain:
+        resp = getattr(item, "response", None)
+        if resp is not None and getattr(resp, "status_code", None) is not None:
+            try:
+                sc = int(resp.status_code)
+                if 100 <= sc <= 599:
+                    http_status = sc
+                    break
+            except Exception:
+                pass
+        for attr in ("status_code", "code"):
+            val = getattr(item, attr, None)
+            if val is not None:
+                try:
+                    sc = int(val)
+                    if 100 <= sc <= 599:
+                        http_status = sc
+                        break
+                except Exception:
+                    pass
+        if http_status is not None:
+            break
+
+    if http_status is not None:
+        return "http_response", exc_type, http_status
+
+    for item in chain:
+        if isinstance(item, (ssl.SSLError,)):
+            return "tls", exc_type, None
+        tname = type(item).__name__.lower()
+        if "sslerror" in tname or "certificateerror" in tname:
+            return "tls", exc_type, None
+
+    for item in chain:
+        tname = type(item).__name__.lower()
+        if isinstance(item, TimeoutError) or "timeout" in tname:
+            return "timeout", exc_type, None
+
+    for item in chain:
+        tname = type(item).__name__.lower()
+        if isinstance(item, (UnicodeEncodeError, ValueError)) or tname in ("localprotocolerror", "invalidurl"):
+            return "client_or_header", exc_type, None
+
+    for item in chain:
+        tname = type(item).__name__.lower()
+        if tname in ("connecterror", "gaierror", "networkerror") or "connect" in tname:
+            return "dns_or_connect", exc_type, None
+
+    return "unknown", exc_type, None
+
+
+def log_supabase_error(op_name: str, service: str, exc: Exception) -> tuple[str, str, Optional[int]]:
+    """Journalise une erreur Supabase avec stade et type uniquement (aucun secret ni PII)."""
+    import logging
+    stage, exc_type, http_status = classify_supabase_exception(exc)
+    status_str = str(http_status) if http_status is not None else "none"
+    msg = f"[SUPABASE ERR] op={op_name} service={service} stage={stage} exc={exc_type} status={status_str}"
+    logging.getLogger("growth.supabase").warning(msg)
+    print(msg)
+    return stage, exc_type, http_status
 
 
 def is_external_outbound_blocked() -> bool:
