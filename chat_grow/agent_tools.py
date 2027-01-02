@@ -2761,8 +2761,19 @@ async def executer_agent_growth(
                 matched_old_src = str(target_tx.get("source_paiement") or "ESPECES").upper()
                 matched_cpt = str(target_tx.get("compte_syscohada") or "")
                 if typ_c == "ANNULER":
-                    del_tx_fn(matched_tid)
-                    actions_effectuees.append(f"Transaction annulée : {matched_old_lib} ({_fmt_fcfa(matched_old_mnt)} FCFA — {LABEL_CANAUX.get(matched_old_src, matched_old_src)})")
+                    if not ent_id:
+                        return {"status": "error", "message": "Entreprise propriétaire requise pour annuler la transaction."}
+                    res_annul = upd_tx_fn(
+                        matched_tid,
+                        {"statut_validation": "ANNULE"},
+                        entreprise_id=str(ent_id),
+                    )
+                    if not isinstance(res_annul, dict) or res_annul.get("status") != "success":
+                        return {
+                            "status": "error",
+                            "message": str((res_annul or {}).get("message") or "Annulation de transaction refusée."),
+                        }
+                    actions_effectuees.append(f"Transaction annulée (logique) : {matched_old_lib} ({_fmt_fcfa(matched_old_mnt)} FCFA — {LABEL_CANAUX.get(matched_old_src, matched_old_src)})")
                 else:
                     upd_payload: Dict[str, Any] = {}
                     if nouv_mnt > 0:
@@ -2776,7 +2787,16 @@ async def executer_agent_growth(
                     if nouv_flux in ("ENTREE", "SORTIE"):
                         upd_payload["type_flux"] = nouv_flux
                     if upd_payload:
-                        upd_tx_fn(matched_tid, upd_payload)
+                        res_upd = upd_tx_fn(
+                            matched_tid,
+                            upd_payload,
+                            entreprise_id=str(ent_id or ""),
+                        )
+                        if not isinstance(res_upd, dict) or res_upd.get("status") != "success":
+                            return {
+                                "status": "error",
+                                "message": str((res_upd or {}).get("message") or "Modification de transaction refusée."),
+                            }
                         actions_effectuees.append(
                             f"Transaction corrigée : {matched_old_lib} ({_fmt_fcfa(matched_old_mnt)} F → {_fmt_fcfa(upd_payload.get('montant_fcfa', matched_old_mnt))} F, "
                             f"{LABEL_CANAUX.get(upd_payload.get('source_paiement', matched_old_src), matched_old_src)})"

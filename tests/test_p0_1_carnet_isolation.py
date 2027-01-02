@@ -1,6 +1,7 @@
 """Tests isolés P0-1 : Isolation multi-entreprises /api/carnet-dettes* et multipart."""
 import json
 import os
+import shutil
 import sys
 import tempfile
 import uuid
@@ -19,6 +20,7 @@ os.environ["CREATOR_SECURITY_KEY"] = "TestCreatorKey_P0_1_CarnetIsolation_32!"
 from fastapi.testclient import TestClient
 from chat_grow import database as db
 from chat_grow import main as m
+from chat_grow import recu_personnalise as rp
 
 
 class _FakeResult:
@@ -96,35 +98,60 @@ class _FakeSupabase:
 def run_p0_1_tests():
     tmpdir = tempfile.mkdtemp(prefix="growth_p0_1_")
     tmp_db = os.path.join(tmpdir, "test_p0_1.db")
+    tmp_onb = os.path.join(tmpdir, "onboarding_states_p0_1.json")
+    tmp_static = os.path.join(tmpdir, "static")
+    tmp_pieces = os.path.join(tmpdir, "private_storage", "pieces")
+    tmp_docs = os.path.join(tmpdir, "static", "documents")
+
     orig_db_path = db.SQLITE_DB_PATH
+    orig_onb_file = m.ONBOARDING_FILE
+    orig_onb_states = m.ONBOARDING_STATES_FILE
+    orig_static_dir = m.STATIC_DIR
+    orig_pieces_dir = m._PIECES_PRIVATE_DIR
+    orig_rp_file = rp.__file__
     db_alt = sys.modules.get("database")
     orig_alt_path = getattr(db_alt, "SQLITE_DB_PATH", None) if db_alt else None
 
-    db.SQLITE_DB_PATH = tmp_db
-    db._WAL_INITIALIZED = False
-    db.init_local_sqlite()
-    if db_alt is not None and db_alt is not db:
-        db_alt.SQLITE_DB_PATH = tmp_db
-        db_alt._WAL_INITIALIZED = False
-        db_alt.init_local_sqlite()
-
-    fake_sp = _FakeSupabase()
-    # Seed 1 dette sur PME B
-    fake_sp.tables["dettes_creances"].append({
-        "id": "dc-beta-1",
-        "entreprise_id": "ent-pme-b",
-        "type": "CREANCE_CLIENT",
-        "tiers_nom": "Client Secret Beta",
-        "montant_initial_fcfa": 50000,
-        "montant_restant_fcfa": 50000,
-        "statut": "EN_COURS",
-        "notes": json.dumps({"motif": "Facture Beta", "paiements": []}),
-        "created_at": "2026-12-29T09:00:00",
-    })
-
     try:
+        os.makedirs(os.path.join(tmp_static, "uploads"), exist_ok=True)
+        os.makedirs(tmp_pieces, exist_ok=True)
+        os.makedirs(tmp_docs, exist_ok=True)
+
+        db.stop_sync_worker(wait_seconds=0.2)
+        if db_alt is not None and db_alt is not db:
+            db_alt.stop_sync_worker(wait_seconds=0.2)
+
+        db.SQLITE_DB_PATH = tmp_db
+        db._WAL_INITIALIZED = False
+        db.init_local_sqlite()
+        if db_alt is not None and db_alt is not db:
+            db_alt.SQLITE_DB_PATH = tmp_db
+            db_alt._WAL_INITIALIZED = False
+            db_alt.init_local_sqlite()
+
+        m.ONBOARDING_FILE = tmp_onb
+        m.ONBOARDING_STATES_FILE = tmp_onb
+        m.STATIC_DIR = tmp_static
+        m._PIECES_PRIVATE_DIR = tmp_pieces
+        rp.__file__ = os.path.join(tmpdir, "recu_personnalise.py")
+
+        fake_sp = _FakeSupabase()
+        # Seed 1 dette sur PME B
+        fake_sp.tables["dettes_creances"].append({
+            "id": "dc-beta-1",
+            "entreprise_id": "ent-pme-b",
+            "type": "CREANCE_CLIENT",
+            "tiers_nom": "Client Secret Beta",
+            "montant_initial_fcfa": 50000,
+            "montant_restant_fcfa": 50000,
+            "statut": "EN_COURS",
+            "notes": json.dumps({"motif": "Facture Beta", "paiements": []}),
+            "created_at": "2026-12-29T09:00:00",
+        })
+
         alt_ctx = patch.object(db_alt, "get_supabase_client", return_value=fake_sp) if (db_alt is not None and db_alt is not db) else patch.object(db, "get_supabase_client", return_value=fake_sp)
-        with patch.object(m, "get_supabase", return_value=fake_sp), patch.object(db, "get_supabase_client", return_value=fake_sp), alt_ctx:
+        alt_wake_ctx = patch.object(db_alt, "_wake_sync_worker", return_value=None) if (db_alt is not None and db_alt is not db) else patch.object(db, "_wake_sync_worker", return_value=None)
+        with patch.object(m, "get_supabase", return_value=fake_sp), patch.object(db, "get_supabase_client", return_value=fake_sp), patch.object(db, "_wake_sync_worker", return_value=None), alt_ctx, alt_wake_ctx:
             client = TestClient(m.app)
             tok_a = m._sign_pme_session_token("221770001111")
             hdr_a = {"X-Growth-Token": tok_a}
@@ -320,15 +347,18 @@ def run_p0_1_tests():
 
         print("ALL_P0_1_CARNET_ISOLATION_TESTS_PASSED=100%")
     finally:
+        db.stop_sync_worker(wait_seconds=0.2)
+        if db_alt is not None and db_alt is not db:
+            db_alt.stop_sync_worker(wait_seconds=0.2)
         db.SQLITE_DB_PATH = orig_db_path
+        m.ONBOARDING_FILE = orig_onb_file
+        m.ONBOARDING_STATES_FILE = orig_onb_states
+        m.STATIC_DIR = orig_static_dir
+        m._PIECES_PRIVATE_DIR = orig_pieces_dir
+        rp.__file__ = orig_rp_file
         if db_alt is not None and orig_alt_path is not None:
             db_alt.SQLITE_DB_PATH = orig_alt_path
-        try:
-            if os.path.exists(tmp_db):
-                os.remove(tmp_db)
-            os.rmdir(tmpdir)
-        except Exception:
-            pass
+        shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 if __name__ == "__main__":

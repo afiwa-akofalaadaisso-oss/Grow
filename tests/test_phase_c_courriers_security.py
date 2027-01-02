@@ -1,5 +1,6 @@
 """Tests de sécurité Phase C : stockage privé des courriers, validation binaire, anti-IDOR et blocage /static."""
 import os
+import shutil
 import sys
 import hashlib
 import tempfile
@@ -14,6 +15,7 @@ os.environ.setdefault("GROWTH_CABINET_SECRET", "TestCabinetSecret_PhaseC_Min32Ch
 os.environ.setdefault("CREATOR_SECURITY_KEY", "TestCreatorKey_PhaseC_Min32Chars_03!")
 
 from fastapi.testclient import TestClient
+from chat_grow import database as db
 from chat_grow import main as m
 
 
@@ -95,11 +97,90 @@ class _FakeSupabase:
 class TestPhaseCCourriersSecurity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.client = TestClient(m.app)
-        cls.phone_a = "221770001101"
-        cls.phone_b = "221770002202"
-        cls.ent_a = "11111111-1111-4111-8111-111111111101"
-        cls.ent_b = "22222222-2222-4222-8222-222222222202"
+        cls.tmpdir = tempfile.mkdtemp(prefix="growth_phase_c_")
+        cls.tmp_db = os.path.join(cls.tmpdir, "test_phase_c.db")
+        cls.tmp_onb = os.path.join(cls.tmpdir, "onboarding_states_phase_c.json")
+        cls.tmp_priv_courriers = os.path.join(cls.tmpdir, "private_storage", "courriers")
+        cls.tmp_priv_previews = os.path.join(cls.tmpdir, "private_storage", "previews")
+        cls.tmp_legacy_courriers = os.path.join(cls.tmpdir, "static", "documents", "courriers")
+
+        cls._orig_db_path = db.SQLITE_DB_PATH
+        cls._db_alt = sys.modules.get("database")
+        cls._orig_alt_db_path = getattr(cls._db_alt, "SQLITE_DB_PATH", None) if cls._db_alt else None
+        cls._orig_onb_file = m.ONBOARDING_FILE
+        cls._orig_onb_states = m.ONBOARDING_STATES_FILE
+        cls._orig_priv_courriers = m._COURRIER_PRIVATE_DIR
+        cls._orig_priv_previews = m._COURRIER_PREVIEW_DIR
+        cls._orig_base_dir = m.BASE_DIR
+        cls._wake_patchers = []
+
+        try:
+            os.makedirs(cls.tmp_priv_courriers, exist_ok=True)
+            os.makedirs(cls.tmp_priv_previews, exist_ok=True)
+            os.makedirs(cls.tmp_legacy_courriers, exist_ok=True)
+            for idx in (1, 2):
+                with open(os.path.join(cls.tmp_legacy_courriers, f"legacy_courrier_{idx}.pdf"), "wb") as f_leg:
+                    f_leg.write(f"%PDF-1.4\n% Legacy {idx}\n%%EOF\n".encode("ascii"))
+
+            db.stop_sync_worker(wait_seconds=0.2)
+            if cls._db_alt is not None and cls._db_alt is not db:
+                cls._db_alt.stop_sync_worker(wait_seconds=0.2)
+
+            p_wake = patch.object(db, "_wake_sync_worker", return_value=None)
+            p_wake.start()
+            cls._wake_patchers.append(p_wake)
+            if cls._db_alt is not None and cls._db_alt is not db:
+                p_wake_alt = patch.object(cls._db_alt, "_wake_sync_worker", return_value=None)
+                p_wake_alt.start()
+                cls._wake_patchers.append(p_wake_alt)
+
+            db.SQLITE_DB_PATH = cls.tmp_db
+            db._WAL_INITIALIZED = False
+            db.init_local_sqlite()
+            if cls._db_alt is not None and cls._db_alt is not db:
+                cls._db_alt.SQLITE_DB_PATH = cls.tmp_db
+                cls._db_alt._WAL_INITIALIZED = False
+                cls._db_alt.init_local_sqlite()
+
+            m.ONBOARDING_FILE = cls.tmp_onb
+            m.ONBOARDING_STATES_FILE = cls.tmp_onb
+            m._COURRIER_PRIVATE_DIR = cls.tmp_priv_courriers
+            m._COURRIER_PREVIEW_DIR = cls.tmp_priv_previews
+            m.BASE_DIR = cls.tmpdir
+
+            cls.client = TestClient(m.app)
+            cls.phone_a = "221770001101"
+            cls.phone_b = "221770002202"
+            cls.ent_a = "11111111-1111-4111-8111-111111111101"
+            cls.ent_b = "22222222-2222-4222-8222-222222222202"
+        except Exception:
+            cls._restore_and_cleanup()
+            raise
+
+    @classmethod
+    def _restore_and_cleanup(cls):
+        for p in reversed(getattr(cls, "_wake_patchers", [])):
+            try:
+                p.stop()
+            except Exception:
+                pass
+        cls._wake_patchers = []
+        db.stop_sync_worker(wait_seconds=0.2)
+        if getattr(cls, "_db_alt", None) is not None and cls._db_alt is not db:
+            cls._db_alt.stop_sync_worker(wait_seconds=0.2)
+        db.SQLITE_DB_PATH = cls._orig_db_path
+        if getattr(cls, "_db_alt", None) is not None and cls._orig_alt_db_path is not None:
+            cls._db_alt.SQLITE_DB_PATH = cls._orig_alt_db_path
+        m.ONBOARDING_FILE = cls._orig_onb_file
+        m.ONBOARDING_STATES_FILE = cls._orig_onb_states
+        m._COURRIER_PRIVATE_DIR = cls._orig_priv_courriers
+        m._COURRIER_PREVIEW_DIR = cls._orig_priv_previews
+        m.BASE_DIR = cls._orig_base_dir
+        shutil.rmtree(cls.tmpdir, ignore_errors=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._restore_and_cleanup()
 
     def _cleanup_sqlite_ids(self, ids):
         if not ids:

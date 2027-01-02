@@ -108,6 +108,7 @@ from historique_reconstitution import (
 from database import (
     get_all_entreprises_resilient,
     get_transactions_resilient,
+    filter_active_transactions,
     get_entreprise_by_phone_resilient,
     save_transaction_resilient,
     update_transaction_resilient,
@@ -626,7 +627,10 @@ def get_tresorerie_stats_detail(sp, entreprise_id: str) -> dict:
     }
     if not sp or not entreprise_id:
         return empty
-    txs = sp.table("transactions").select("*").eq("entreprise_id", entreprise_id).execute().data or []
+    txs = [
+        t for t in (sp.table("transactions").select("*").eq("entreprise_id", entreprise_id).execute().data or [])
+        if str(t.get("statut_validation") or "").strip().upper() not in ("ANNULE", "ANNULÉ")
+    ]
 
     def _detect_channel(src_u: str) -> str:
         if "WAVE_BUSINESS" in src_u or "WAVE BUSINESS" in src_u:
@@ -2010,6 +2014,7 @@ def _enregistrer_preuve_patrimoine_db(
         tx_id = (tx_new or {}).get("id")
         if tx_id:
             sp.table("preuves_numeriques").insert({
+                "entreprise_id": str(entreprise_id),
                 "transaction_id": tx_id,
                 "type_preuve": f"{type_preuve}||{str(categorie or 'PATRIMOINE').upper()}",
                 "url_fichier": url_fichier,
@@ -4003,7 +4008,10 @@ async def api_export_attestation_grossiste(request: Request, phone: str = ""):
         return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
     ent = get_or_create_entreprise(sp, clean_p) or {}
     ent_id = ent.get("id")
-    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).execute().data or [] if ent_id else []
+    txs = [
+        t for t in (sp.table("transactions").select("*").eq("entreprise_id", ent_id).execute().data or [])
+        if str(t.get("statut_validation") or "").strip().upper() not in ("ANNULE", "ANNULÉ")
+    ] if ent_id else []
     dettes = []
     if ent_id:
         try:
@@ -4023,7 +4031,10 @@ async def api_export_dossier_assureur(request: Request, phone: str = ""):
         return JSONResponse({"error": "Numéro PME requis."}, status_code=400)
     ent = get_or_create_entreprise(sp, clean_p) or {}
     ent_id = ent.get("id")
-    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if ent_id else []
+    txs = [
+        t for t in (sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [])
+        if str(t.get("statut_validation") or "").strip().upper() not in ("ANNULE", "ANNULÉ")
+    ] if ent_id else []
     prv_map = {}
     if ent_id and txs:
         try:
@@ -4053,7 +4064,10 @@ async def api_export_ipres_css_pdf(request: Request, phone: str = "", mois: str 
     ent = get_or_create_entreprise(sp, clean_p) or {}
     ent_id = ent.get("id")
     lp = charger_livre_paie(sp, clean_p)
-    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if ent_id else []
+    txs = [
+        t for t in (sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [])
+        if str(t.get("statut_validation") or "").strip().upper() not in ("ANNULE", "ANNULÉ")
+    ] if ent_id else []
     pdf_path = generer_pdf_etat_social_ipres_css(ent, lp, txs=txs, mois=(mois or None))
     return FileResponse(pdf_path, media_type="application/pdf", filename=os.path.basename(pdf_path))
 
@@ -4068,7 +4082,10 @@ async def api_export_ipres_css_csv(request: Request, phone: str = "", mois: str 
     ent = get_or_create_entreprise(sp, clean_p) or {}
     ent_id = ent.get("id")
     lp = charger_livre_paie(sp, clean_p)
-    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if ent_id else []
+    txs = [
+        t for t in (sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [])
+        if str(t.get("statut_validation") or "").strip().upper() not in ("ANNULE", "ANNULÉ")
+    ] if ent_id else []
     csv_txt = generer_csv_etat_social_ipres_css(ent, lp, txs=txs, mois=(mois or None))
     slug = re.sub(r"[^a-zA-Z0-9]+", "_", str(ent.get("nom_entreprise") or "PME")).strip("_") or "PME"
     m_tag = mois or datetime.now().strftime("%Y-%m")
@@ -4267,7 +4284,10 @@ async def api_audit_temporaire_verify(token: str, request: Request):
     ent_id = ent.get("id") if isinstance(ent, dict) else None
     ob = ent.get("donnees_onboarding") if isinstance(ent, dict) and isinstance(ent.get("donnees_onboarding"), dict) else {}
 
-    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if (sp and ent_id) else []
+    txs = [
+        t for t in (sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [])
+        if str(t.get("statut_validation") or "").strip().upper() not in ("ANNULE", "ANNULÉ")
+    ] if (sp and ent_id) else []
     prv_map = {}
     if sp and txs:
         try:
@@ -4345,7 +4365,10 @@ async def api_audit_temporaire_fec(token: str, pin: str = ""):
     clean_p = re.sub(r"\D", "", str(lk.get("pme_phone") or ""))
     ent = get_or_create_entreprise(sp, clean_p) if (sp and clean_p) else {}
     ent_id = ent.get("id") if isinstance(ent, dict) else None
-    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation").execute().data or [] if (sp and ent_id) else []
+    txs = [
+        t for t in (sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation").execute().data or [])
+        if str(t.get("statut_validation") or "").strip().upper() not in ("ANNULE", "ANNULÉ")
+    ] if (sp and ent_id) else []
     prv_map = {}
     if sp and txs:
         try:
@@ -4374,7 +4397,10 @@ async def api_audit_temporaire_bilan(token: str, pin: str = ""):
     clean_p = re.sub(r"\D", "", str(lk.get("pme_phone") or ""))
     ent = get_or_create_entreprise(sp, clean_p) if (sp and clean_p) else {}
     ent_id = ent.get("id") if isinstance(ent, dict) else None
-    txs = sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [] if (sp and ent_id) else []
+    txs = [
+        t for t in (sp.table("transactions").select("*").eq("entreprise_id", ent_id).order("date_operation", desc=True).execute().data or [])
+        if str(t.get("statut_validation") or "").strip().upper() not in ("ANNULE", "ANNULÉ")
+    ] if (sp and ent_id) else []
     pdf_path = generer_bilan_pdf(ent or {}, ecritures=txs)
     return FileResponse(pdf_path, media_type="application/pdf", filename=os.path.basename(pdf_path))
 
@@ -5889,11 +5915,47 @@ def _fetch_piece_record_by_id(piece_id: str) -> Optional[Dict[str, Any]]:
     return row
 
 
+def _resolve_piece_effective_entreprise_id(row: Dict[str, Any]) -> str:
+    """Résout le propriétaire effectif d'une pièce (entreprise_id direct ou via transaction_id) en mode fail-closed."""
+    if not isinstance(row, dict):
+        return ""
+    direct_ent_id = str(row.get("entreprise_id") or "").strip()
+    tx_id = str(row.get("transaction_id") or "").strip()
+    tx_ent_id = ""
+    if tx_id:
+        sp = get_supabase()
+        if sp:
+            try:
+                r_tx = sp.table("transactions").select("entreprise_id").eq("id", tx_id).limit(1).execute()
+                if r_tx and getattr(r_tx, "data", None):
+                    tx_ent_id = str(r_tx.data[0].get("entreprise_id") or "").strip()
+            except Exception:
+                pass
+        if not tx_ent_id:
+            from chat_grow.database import get_sqlite_conn
+            conn = get_sqlite_conn()
+            try:
+                cur = conn.cursor()
+                cur.execute("SELECT entreprise_id FROM transactions WHERE id = ? LIMIT 1", (tx_id,))
+                r_loc = cur.fetchone()
+                if r_loc:
+                    tx_ent_id = str(r_loc[0] or "").strip()
+            finally:
+                conn.close()
+
+    if direct_ent_id and tx_ent_id and direct_ent_id != tx_ent_id:
+        return ""
+    return direct_ent_id or tx_ent_id or ""
+
+
 def _resolve_piece_owner_phone(row: Dict[str, Any]) -> str:
+    has_tenant_ref = bool(str(row.get("entreprise_id") or "").strip() or str(row.get("transaction_id") or "").strip())
+    ent_id = _resolve_piece_effective_entreprise_id(row)
+    if has_tenant_ref and not ent_id:
+        return ""
     ph = _normalize_pme_phone_digits(row.get("telephone_whatsapp") or "")
     if ph:
         return ph
-    ent_id = str(row.get("entreprise_id") or "").strip()
     if not ent_id:
         return ""
     sp = get_supabase()
@@ -5981,7 +6043,7 @@ def _read_private_piece_by_url_for_entreprise(url_or_pid: str, expected_entrepri
     row = _fetch_piece_record_by_id(pid)
     if not row:
         raise HTTPException(status_code=404, detail="Pièce introuvable.")
-    doc_ent_id = str(row.get("entreprise_id") or "").strip()
+    doc_ent_id = _resolve_piece_effective_entreprise_id(row)
     if not doc_ent_id or doc_ent_id != exp_ent:
         raise HTTPException(status_code=403, detail="Accès refusé à cette pièce.")
     return _read_piece_file_bytes(row)
@@ -6006,7 +6068,9 @@ async def api_pieces_telecharger(request: Request, piece_id: str):
     if not row:
         raise HTTPException(status_code=404, detail="Pièce introuvable.")
 
-    doc_ent_id = str(row.get("entreprise_id") or "").strip()
+    doc_ent_id = await asyncio.to_thread(_resolve_piece_effective_entreprise_id, row)
+    if not doc_ent_id:
+        raise HTTPException(status_code=403, detail="Accès refusé à cette pièce.")
     if is_admin:
         pass
     elif is_cab:
@@ -6019,7 +6083,7 @@ async def api_pieces_telecharger(request: Request, piece_id: str):
             doc_phone = await asyncio.to_thread(_resolve_piece_owner_phone, row)
             if not doc_phone or doc_phone != _normalize_pme_phone_digits(auth_phone):
                 raise HTTPException(status_code=403, detail="Accès refusé à cette pièce.")
-        elif not doc_ent_id or not auth_ent_id or auth_ent_id != doc_ent_id:
+        elif not auth_ent_id or auth_ent_id != doc_ent_id:
             raise HTTPException(status_code=403, detail="Accès refusé à cette pièce.")
 
     raw_bytes, mime_type, file_name = await asyncio.to_thread(_read_piece_file_bytes, row)
@@ -6496,6 +6560,7 @@ async def api_modifier_transaction(request: Request, payload: dict = Body(...)):
                 sha_hash = hashlib.sha256(j_url.encode("utf-8")).hexdigest()
                 is_img = any(ext in j_url.lower() for ext in [".jpg", ".jpeg", ".png", ".webp"])
                 sp.table("preuves_numeriques").insert({
+                    "entreprise_id": str(owner_ent_id),
                     "transaction_id": tx_id,
                     "type_preuve": "PHOTO_RECU" if is_img else "DOCUMENT_PDF",
                     "url_fichier": j_url,
@@ -24482,7 +24547,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         sp_g = get_supabase()
         ent_g = get_or_create_entreprise(sp_g, clean_p) if sp_g else {}
         eid_g = ent_g.get("id")
-        txs_g = sp_g.table("transactions").select("*").eq("entreprise_id", eid_g).execute().data or [] if (sp_g and eid_g) else []
+        txs_g = filter_active_transactions(sp_g.table("transactions").select("*").eq("entreprise_id", eid_g).execute().data or []) if (sp_g and eid_g) else []
         det_g = sp_g.table("dettes_creances").select("*").eq("entreprise_id", eid_g).execute().data or [] if (sp_g and eid_g) else []
         pdf_g = generer_pdf_attestation_grossiste(ent_g, txs_g, det_g)
         url_g = f"{get_media_base_url()}/static/documents/{os.path.basename(pdf_g)}"
@@ -24495,7 +24560,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         sp_a = get_supabase()
         ent_a = get_or_create_entreprise(sp_a, clean_p) if sp_a else {}
         eid_a = ent_a.get("id")
-        txs_a = sp_a.table("transactions").select("*").eq("entreprise_id", eid_a).order("date_operation", desc=True).execute().data or [] if (sp_a and eid_a) else []
+        txs_a = filter_active_transactions(sp_a.table("transactions").select("*").eq("entreprise_id", eid_a).order("date_operation", desc=True).execute().data or []) if (sp_a and eid_a) else []
         prv_a = {}
         if sp_a and txs_a:
             try:
@@ -24568,7 +24633,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         ent_ip = get_or_create_entreprise(sp_ip, clean_p) if sp_ip else {}
         eid_ip = ent_ip.get("id") if isinstance(ent_ip, dict) else None
         lp_ip = charger_livre_paie(sp_ip, clean_p)
-        txs_ip = sp_ip.table("transactions").select("*").eq("entreprise_id", eid_ip).order("date_operation", desc=True).execute().data or [] if (sp_ip and eid_ip) else []
+        txs_ip = filter_active_transactions(sp_ip.table("transactions").select("*").eq("entreprise_id", eid_ip).order("date_operation", desc=True).execute().data or []) if (sp_ip and eid_ip) else []
         pdf_ip = generer_pdf_etat_social_ipres_css(ent_ip or {}, lp_ip, txs=txs_ip)
         url_ip = f"{get_media_base_url()}/static/documents/{os.path.basename(pdf_ip)}"
         await send_whatsapp_document(
@@ -24921,7 +24986,7 @@ async def handle_incoming_message(sender_phone: str, user_text: str, media_tuple
         sp_sx = get_supabase()
         ent_sx = get_or_create_entreprise(sp_sx, clean_p) if sp_sx else {}
         ent_id_sx = ent_sx.get("id")
-        txs_sx = sp_sx.table("transactions").select("*").eq("entreprise_id", ent_id_sx).execute().data or [] if (sp_sx and ent_id_sx) else []
+        txs_sx = filter_active_transactions(sp_sx.table("transactions").select("*").eq("entreprise_id", ent_id_sx).execute().data or []) if (sp_sx and ent_id_sx) else []
         res_sx = calculer_5_chiffres_sentax_ei(txs_sx, ent_sx)
         return formater_bloc_sentax_whatsapp(res_sx)
 

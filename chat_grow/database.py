@@ -495,9 +495,22 @@ def init_local_sqlite():
         payload TEXT,
         created_at TEXT,
         attempts INTEGER DEFAULT 0,
-        last_error TEXT
+        last_error TEXT,
+        claimed_by TEXT,
+        lease_expires_at REAL DEFAULT 0,
+        status TEXT DEFAULT 'PENDING'
     )
     """)
+    for col_def in (
+        "ALTER TABLE sync_queue ADD COLUMN claimed_by TEXT",
+        "ALTER TABLE sync_queue ADD COLUMN lease_expires_at REAL DEFAULT 0",
+        "ALTER TABLE sync_queue ADD COLUMN status TEXT DEFAULT 'PENDING'",
+    ):
+        try:
+            cur.execute(col_def)
+        except Exception:
+            pass
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_sync_queue_claim ON sync_queue(status, lease_expires_at, id)")
 
     # Table de mémoire longue durée des conversations (Support 50+ messages et persistance intégrale)
     cur.execute("""
@@ -1000,10 +1013,27 @@ def get_all_entreprises_resilient(force_remote: bool = False) -> List[Dict[str, 
     return local_rows
 
 
-def get_transactions_resilient(entreprise_id: str, force_remote: bool = False) -> List[Dict[str, Any]]:
+def is_transaction_cancelled(tx: Optional[Dict[str, Any]]) -> bool:
+    """Retourne True si une transaction est logiquement annulée."""
+    if not isinstance(tx, dict):
+        return False
+    return str(tx.get("statut_validation") or "").strip().upper() in ("ANNULE", "ANNULÉ")
+
+
+def filter_active_transactions(txs: Optional[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """Exclut les transactions logiquement annulées tout en conservant l'historique en base."""
+    return [t for t in (txs or []) if not is_transaction_cancelled(t)]
+
+
+def get_transactions_resilient(entreprise_id: str, force_remote: bool = False, include_cancelled: bool = False) -> List[Dict[str, Any]]:
     """Récupère les transactions en Local-First (RAM < 0.05 ms, SQLite < 2 ms) avec rafraîchissement Supabase asynchrone."""
     if not entreprise_id or str(entreprise_id).startswith("new_"):
         return []
+
+    def _apply_cancelled_filter(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        if include_cancelled:
+            return [dict(r) for r in rows]
+        return [dict(r) for r in rows if not is_transaction_cancelled(r)]
 
     ent_key = str(entreprise_id)
     now_mono = time.monotonic()
@@ -1011,7 +1041,7 @@ def get_transactions_resilient(entreprise_id: str, force_remote: bool = False) -
         with _RAM_CACHE_LOCK:
             cached = _TX_RAM_CACHE.get(ent_key)
             if cached and (now_mono - cached[0]) < _RAM_CACHE_TTL_SEC:
-                return [dict(r) for r in cached[1]]
+                return _apply_cancelled_filter(cached[1])
 
     # 1. Lecture locale SQLite immédiate (<2ms)
     conn = get_sqlite_conn()
@@ -1052,7 +1082,7 @@ def get_transactions_resilient(entreprise_id: str, force_remote: bool = False) -
 
         if (sqlite_rows or f"tx_{entreprise_id}" in _BG_REFRESH_TIMESTAMPS) and not force_remote:
             _trigger_bg_refresh(f"tx_{entreprise_id}", fetch_and_mirror, min_interval_sec=20.0)
-            return sqlite_rows
+            return _apply_cancelled_filter(sqlite_rows)
 
         _BG_REFRESH_TIMESTAMPS[f"tx_{entreprise_id}"] = time.monotonic()
         sp_data = run_with_timeout(fetch_sp, timeout_seconds=3.0, fallback=None)
@@ -1071,9 +1101,9 @@ def get_transactions_resilient(entreprise_id: str, force_remote: bool = False) -
                 tx_map[s_id] = s
             merged = list(tx_map.values())
             merged.sort(key=lambda x: (str(x.get("date_operation") or ""), str(x.get("created_at") or "")), reverse=True)
-            return merged
+            return _apply_cancelled_filter(merged)
 
-    return sqlite_rows
+    return _apply_cancelled_filter(sqlite_rows)
 
 
 def get_entreprise_by_phone_resilient(phone: str, force_remote: bool = False) -> Optional[Dict[str, Any]]:
@@ -1275,6 +1305,7 @@ def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any], entr
     if sp:
         sync_payload = dict(update_fields)
         sync_payload["entreprise_id"] = target_ent_id
+        sync_payload.setdefault("updated_at", now_str)
         cur.execute("""
         INSERT INTO sync_queue (action, table_name, record_id, payload, created_at)
         VALUES ('UPDATE', 'transactions', ?, ?, ?)
@@ -1291,39 +1322,92 @@ def update_transaction_resilient(tx_id: str, update_fields: Dict[str, Any], entr
     return {"status": "success", "synced_to_supabase": False, "queued_for_sync": bool(sp)}
 
 
-def delete_transaction_resilient(tx_id: str) -> Dict[str, Any]:
-    """Supprime une transaction erronée en local SQLite immédiatement, puis dans Supabase (avec sync_queue si hors-ligne)."""
-    if not tx_id:
-        return {"status": "error", "message": "ID manquant"}
+def delete_transaction_resilient(
+    tx_id: str,
+    entreprise_id: Optional[str] = None,
+    allow_maintenance_delete: bool = False,
+) -> Dict[str, Any]:
+    """
+    Suppression physique désactivée pour les opérations métier ordinaires (utiliser statut_validation='ANNULE').
+    En mode maintenance explicite (`allow_maintenance_delete=True`), exige `entreprise_id`,
+    vérifie le propriétaire et refuse si un justificatif est rattaché à la transaction.
+    """
+    if not allow_maintenance_delete:
+        return {
+            "status": "error",
+            "message": "Suppression physique désactivée pour les opérations métier : utilisez l'annulation logique (statut_validation='ANNULE').",
+            "deleted_local": 0,
+            "synced_to_supabase": False,
+            "queued_for_sync": False,
+        }
+    target_ent_id = str(entreprise_id or "").strip()
+    if not tx_id or not target_ent_id:
+        return {
+            "status": "error",
+            "message": "ID transaction et entreprise_id requis pour la suppression de maintenance.",
+            "deleted_local": 0,
+            "synced_to_supabase": False,
+            "queued_for_sync": False,
+        }
+
+    sp = get_supabase_client()
+    if sp:
+        r_pr = sp.table("preuves_numeriques").select("id").eq("transaction_id", str(tx_id)).limit(1).execute()
+        if r_pr and getattr(r_pr, "data", None):
+            return {
+                "status": "error",
+                "message": "Suppression refusée : justificatif(s) numérique(s) rattaché(s) à la transaction.",
+                "deleted_local": 0,
+                "synced_to_supabase": False,
+                "queued_for_sync": False,
+            }
 
     now_str = datetime.utcnow().isoformat()
     conn = get_sqlite_conn()
     cur = conn.cursor()
-    cur.execute("DELETE FROM transactions WHERE id = ?", (str(tx_id),))
+    row_tx = cur.execute("SELECT entreprise_id, justificatif_url FROM transactions WHERE id = ? LIMIT 1", (str(tx_id),)).fetchone()
+    if row_tx is not None:
+        local_ent_id = str(row_tx["entreprise_id"] or "").strip()
+        if local_ent_id != target_ent_id:
+            conn.close()
+            return {
+                "status": "error",
+                "message": "Accès refusé : propriétaire SQLite incohérent.",
+                "deleted_local": 0,
+                "synced_to_supabase": False,
+                "queued_for_sync": False,
+            }
+        if str(row_tx["justificatif_url"] or "").strip():
+            conn.close()
+            return {
+                "status": "error",
+                "message": "Suppression refusée : justificatif rattaché à la transaction locale.",
+                "deleted_local": 0,
+                "synced_to_supabase": False,
+                "queued_for_sync": False,
+            }
+
+    cur.execute("DELETE FROM transactions WHERE id = ? AND entreprise_id = ?", (str(tx_id), target_ent_id))
     deleted_local = cur.rowcount
 
-    sp = get_supabase_client()
-    if sp:
-        try:
-            cur.execute(
-                """
-                INSERT INTO sync_queue (action, table_name, record_id, payload, created_at)
-                VALUES ('DELETE', 'transactions', ?, '{}', ?)
-                """,
-                (str(tx_id), now_str),
-            )
-        except Exception:
-            pass
+    if sp and deleted_local > 0:
+        cur.execute(
+            """
+            INSERT INTO sync_queue (action, table_name, record_id, payload, created_at)
+            VALUES ('DELETE', 'transactions', ?, ?, ?)
+            """,
+            (str(tx_id), json.dumps({"entreprise_id": target_ent_id, "maintenance_delete": True}), now_str),
+        )
         conn.commit()
         conn.close()
-        _invalidate_tx_cache()
+        _invalidate_tx_cache(target_ent_id)
         _wake_sync_worker()
     else:
         conn.commit()
         conn.close()
-        _invalidate_tx_cache()
+        _invalidate_tx_cache(target_ent_id)
 
-    return {"status": "success", "deleted_local": deleted_local, "synced_to_supabase": False, "queued_for_sync": bool(sp)}
+    return {"status": "success", "deleted_local": deleted_local, "synced_to_supabase": False, "queued_for_sync": bool(sp and deleted_local > 0)}
 
 
 def save_or_update_entreprise_resilient(ent_dict: Dict[str, Any]) -> Dict[str, Any]:
@@ -1600,112 +1684,293 @@ def rechercher_doublons_identite_resilient(
 # WORKER D'ARRIÈRE-PLAN POUR LE DÉPILAGE DE LA FILE D'ATTENTE SYNC
 # =========================================================================
 
-def flush_sync_queue():
-    """Tente de vider la file d'attente des écritures vers Supabase (sérialisé par _SYNC_QUEUE_LOCK)."""
+def _ensure_sync_queue_lease_columns(conn) -> None:
+    """Assure la présence des colonnes de bail multi-processus sur sync_queue sans migration externe."""
+    cur = conn.cursor()
+    cols = {r[1] for r in cur.execute("PRAGMA table_info(sync_queue)").fetchall()}
+    if "claimed_by" not in cols:
+        cur.execute("ALTER TABLE sync_queue ADD COLUMN claimed_by TEXT")
+    if "lease_expires_at" not in cols:
+        cur.execute("ALTER TABLE sync_queue ADD COLUMN lease_expires_at REAL DEFAULT 0")
+    if "status" not in cols:
+        cur.execute("ALTER TABLE sync_queue ADD COLUMN status TEXT DEFAULT 'PENDING'")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_sync_queue_claim ON sync_queue(status, lease_expires_at, id)")
+    conn.commit()
+
+
+def renew_sync_queue_lease(
+    item_id: int,
+    worker_id: str,
+    lease_seconds: float = 60.0,
+    max_total_lease_seconds: float = 300.0,
+    claimed_at_epoch: Optional[float] = None,
+) -> bool:
+    """Prolonge conditionnellement le bail d'une entrée si elle appartient encore à worker_id et reste sous le plafond."""
+    now_epoch = time.time()
+    new_until = now_epoch + max(0.05, float(lease_seconds))
+    if claimed_at_epoch is not None and (new_until - float(claimed_at_epoch)) > float(max_total_lease_seconds):
+        return False
+    conn = get_sqlite_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cur = conn.execute(
+            """
+            UPDATE sync_queue
+            SET lease_expires_at = ?
+            WHERE id = ? AND claimed_by = ? AND status = 'IN_FLIGHT' AND lease_expires_at > ?
+            """,
+            (new_until, int(item_id), str(worker_id), now_epoch),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        return False
+    finally:
+        conn.close()
+
+
+def _is_stale_transaction_op(sp, record_id: str, op_updated_at: str) -> bool:
+    """Vérifie en SQLite local et côté distant si une version plus récente rend l'opération obsolète (REV-03)."""
+    op_ts = str(op_updated_at or "").strip()
+    if not op_ts:
+        return False
+    try:
+        c_loc = get_sqlite_conn()
+        try:
+            row_loc = c_loc.execute("SELECT updated_at FROM transactions WHERE id = ? LIMIT 1", (str(record_id),)).fetchone()
+            if row_loc:
+                loc_ts = str(row_loc["updated_at"] or "").strip()
+                if loc_ts and loc_ts > op_ts:
+                    return True
+        finally:
+            c_loc.close()
+    except Exception:
+        pass
+    try:
+        r_rem = sp.table("transactions").select("*").eq("id", str(record_id)).limit(1).execute()
+        if r_rem and getattr(r_rem, "data", None):
+            rem_ts = str((r_rem.data[0] or {}).get("updated_at") or "").strip()
+            if rem_ts and rem_ts > op_ts:
+                return True
+    except Exception:
+        pass
+    return False
+
+
+def flush_sync_queue(lease_seconds: float = 60.0, max_total_lease_seconds: float = 300.0):
+    """Tente de vider la file d'attente des écritures vers Supabase (bail multi-processus + verrou intra-processus)."""
     with _SYNC_QUEUE_LOCK:
-        return _flush_sync_queue_unlocked()
+        return _flush_sync_queue_unlocked(lease_seconds=lease_seconds, max_total_lease_seconds=max_total_lease_seconds)
 
 
-def _flush_sync_queue_unlocked():
-    """Implémentation interne de flush_sync_queue exécutée sous _SYNC_QUEUE_LOCK."""
+def _flush_sync_queue_unlocked(lease_seconds: float = 60.0, max_total_lease_seconds: float = 300.0):
+    """Implémentation interne de flush_sync_queue avec revendication atomique par bail SQLite (BEGIN IMMEDIATE)."""
     sp = get_supabase_client()
     if not sp:
         return 0
 
+    worker_id = f"{os.getpid()}:{threading.get_ident()}:{uuid.uuid4().hex[:8]}"
+    now_epoch = time.time()
+    eff_lease = max(0.05, float(lease_seconds))
+    lease_until = now_epoch + eff_lease
+
     conn = get_sqlite_conn()
-    cur = conn.cursor()
-    cur.execute("SELECT * FROM sync_queue ORDER BY id ASC LIMIT 50")
-    pending = [dict(r) for r in cur.fetchall()]
-    if not pending:
+    try:
+        _ensure_sync_queue_lease_columns(conn)
+        cur = conn.cursor()
+        conn.execute("BEGIN IMMEDIATE")
+        cur.execute(
+            """
+            UPDATE sync_queue
+            SET claimed_by = ?, lease_expires_at = ?, status = 'IN_FLIGHT'
+            WHERE id IN (
+                SELECT id FROM sync_queue
+                WHERE (claimed_by IS NULL OR lease_expires_at IS NULL OR lease_expires_at <= ?)
+                ORDER BY id ASC
+                LIMIT 50
+            )
+            AND (claimed_by IS NULL OR lease_expires_at IS NULL OR lease_expires_at <= ?)
+            """,
+            (worker_id, lease_until, now_epoch, now_epoch),
+        )
+        cur.execute("SELECT * FROM sync_queue WHERE claimed_by = ? ORDER BY id ASC", (worker_id,))
+        pending = [dict(r) for r in cur.fetchall()]
+        conn.commit()
+    except Exception:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        raise
+    finally:
         conn.close()
+
+    if not pending:
         return 0
 
     flushed_count = 0
-    for item in pending:
-        item_id = item["id"]
-        table = item["table_name"]
-        action = item["action"]
-        record_id = item["record_id"]
-        try:
-            payload = json.loads(item["payload"])
-        except Exception:
-            payload = {}
+    try:
+        for item in pending:
+            item_id = item["id"]
+            table = item["table_name"]
+            action = item["action"]
+            record_id = item["record_id"]
+            try:
+                payload = json.loads(item["payload"])
+            except Exception:
+                payload = {}
 
-        success = False
-        try:
-            sp_payload = sanitize_payload_for_supabase(table, payload)
-            if action in ["INSERT", "UPSERT"]:
+            hb_stop = threading.Event()
+            def _heartbeat(iid=item_id):
+                interval = max(0.02, min(eff_lease * 0.4, 15.0))
+                while not hb_stop.wait(interval):
+                    if not renew_sync_queue_lease(
+                        iid,
+                        worker_id,
+                        lease_seconds=eff_lease,
+                        max_total_lease_seconds=max_total_lease_seconds,
+                        claimed_at_epoch=now_epoch,
+                    ):
+                        break
+
+            hb_thread = threading.Thread(target=_heartbeat, name=f"sync_lease_hb_{item_id}", daemon=True)
+            hb_thread.start()
+
+            success = False
+            blocked_purge = False
+            stale_skip = False
+            try:
+                op_ts = str(payload.get("updated_at") or "").strip()
+                if table == "transactions" and action in ("INSERT", "UPSERT", "UPDATE") and op_ts:
+                    if _is_stale_transaction_op(sp, str(record_id), op_ts):
+                        stale_skip = True
+                        print(f"[SYNC QUEUE STALE] {action} transactions:{record_id} ignoré (version plus récente détectée).")
+
+                if not stale_skip:
+                    sp_payload = sanitize_payload_for_supabase(table, payload)
+                    if action in ["INSERT", "UPSERT"]:
+                        try:
+                            res = sp.table(table).upsert(sp_payload).execute()
+                            if res.data:
+                                success = True
+                        except Exception:
+                            if table == "entreprises":
+                                base_sp = {k: v for k, v in sp_payload.items() if k in SUPABASE_ENTREPRISE_BASE_COLUMNS}
+                                res = sp.table(table).upsert(base_sp).execute()
+                                if res.data:
+                                    success = True
+                            else:
+                                raise
+                    elif action == "UPDATE":
+                        if table == "transactions":
+                            expected_ent_id = str(payload.get("entreprise_id") or "").strip()
+                            if not expected_ent_id:
+                                c_chk = get_sqlite_conn()
+                                try:
+                                    row_local_ent = c_chk.execute("SELECT entreprise_id FROM transactions WHERE id = ? LIMIT 1", (str(record_id),)).fetchone()
+                                    if row_local_ent:
+                                        expected_ent_id = str(row_local_ent["entreprise_id"] or "").strip()
+                                finally:
+                                    c_chk.close()
+                            if not expected_ent_id:
+                                blocked_purge = True
+                                print(f"[SYNC QUEUE BLOCKED] UPDATE transactions:{record_id} sans entreprise_id refusé.")
+                            else:
+                                r_owner = sp.table("transactions").select("entreprise_id").eq("id", str(record_id)).limit(1).execute()
+                                remote_ent_id = str(r_owner.data[0].get("entreprise_id") or "").strip() if (r_owner and getattr(r_owner, "data", None)) else ""
+                                if not remote_ent_id or remote_ent_id != expected_ent_id:
+                                    blocked_purge = True
+                                    print(f"[SYNC QUEUE BLOCKED] UPDATE transactions:{record_id} propriétaire distant ({remote_ent_id}) != attendu ({expected_ent_id}).")
+                                else:
+                                    sp_upd = {k: v for k, v in sp_payload.items() if k != "entreprise_id"}
+                                    res = sp.table(table).update(sp_upd).eq("id", record_id).eq("entreprise_id", expected_ent_id).execute()
+                                    if res.data:
+                                        success = True
+                        else:
+                            res = sp.table(table).update(sp_payload).eq("id", record_id).execute()
+                            if res.data:
+                                success = True
+                    elif action == "DELETE":
+                        if table == "transactions":
+                            expected_ent_id = str(sp_payload.get("entreprise_id") or "").strip()
+                            if not expected_ent_id:
+                                blocked_purge = True
+                                print(f"[SYNC QUEUE BLOCKED] DELETE transactions:{record_id} sans entreprise_id refusé.")
+                            else:
+                                r_owner = sp.table("transactions").select("entreprise_id").eq("id", str(record_id)).limit(1).execute()
+                                remote_ent_id = str(r_owner.data[0].get("entreprise_id") or "").strip() if (r_owner and getattr(r_owner, "data", None)) else ""
+                                if remote_ent_id and remote_ent_id != expected_ent_id:
+                                    blocked_purge = True
+                                    print(f"[SYNC QUEUE BLOCKED] DELETE transactions:{record_id} propriétaire distant ({remote_ent_id}) != attendu ({expected_ent_id}).")
+                                else:
+                                    r_pr = sp.table("preuves_numeriques").select("id").eq("transaction_id", str(record_id)).limit(1).execute()
+                                    if r_pr and getattr(r_pr, "data", None):
+                                        blocked_purge = True
+                                        print(f"[SYNC QUEUE BLOCKED] DELETE transactions:{record_id} refusé : preuve numérique rattachée.")
+                                    elif hasattr(sp, "rpc") and sp_payload.get("use_atomic_rpc"):
+                                        res = sp.rpc("delete_transaction_maintenance_atomic", {"p_tx_id": str(record_id), "p_entreprise_id": expected_ent_id}).execute()
+                                        if getattr(res, "data", None) is not None:
+                                            success = True
+                                    else:
+                                        res = sp.table(table).delete().eq("id", str(record_id)).eq("entreprise_id", expected_ent_id).execute()
+                                        if res.data is not None:
+                                            success = True
+                        else:
+                            res = sp.table(table).delete().eq("id", str(record_id)).execute()
+                            if res.data is not None:
+                                success = True
+
+                c_fin = get_sqlite_conn()
                 try:
-                    res = sp.table(table).upsert(sp_payload).execute()
-                    if res.data:
-                        success = True
-                except Exception:
-                    if table == "entreprises":
-                        base_sp = {k: v for k, v in sp_payload.items() if k in SUPABASE_ENTREPRISE_BASE_COLUMNS}
-                        res = sp.table(table).upsert(base_sp).execute()
-                        if res.data:
-                            success = True
+                    if blocked_purge or stale_skip:
+                        c_fin.execute("DELETE FROM sync_queue WHERE id = ? AND claimed_by = ?", (item_id, worker_id))
+                        c_fin.commit()
+                        continue
+                    if success:
+                        cur_fin = c_fin.execute("DELETE FROM sync_queue WHERE id = ? AND claimed_by = ?", (item_id, worker_id))
+                        if cur_fin.rowcount > 0 and table == "transactions":
+                            c_fin.execute("UPDATE transactions SET sync_status='SYNCED' WHERE id = ?", (record_id,))
+                        c_fin.commit()
+                        flushed_count += 1
+                        print(f"[SYNC QUEUE] Élément {item_id} ({table}:{record_id}) synchronisé avec succès dans Supabase !")
                     else:
-                        raise
-            elif action == "UPDATE":
-                if table == "transactions":
-                    expected_ent_id = str(payload.get("entreprise_id") or "").strip()
-                    if not expected_ent_id:
-                        row_local_ent = cur.execute("SELECT entreprise_id FROM transactions WHERE id = ? LIMIT 1", (str(record_id),)).fetchone()
-                        if row_local_ent:
-                            expected_ent_id = str(row_local_ent["entreprise_id"] or "").strip()
-                    if not expected_ent_id:
-                        cur.execute("DELETE FROM sync_queue WHERE id = ?", (item_id,))
-                        conn.commit()
-                        print(f"[SYNC QUEUE BLOCKED] UPDATE transactions:{record_id} sans entreprise_id refusé.")
-                        continue
-                    r_owner = sp.table("transactions").select("entreprise_id").eq("id", str(record_id)).limit(1).execute()
-                    remote_ent_id = str(r_owner.data[0].get("entreprise_id") or "").strip() if (r_owner and getattr(r_owner, "data", None)) else ""
-                    if not remote_ent_id or remote_ent_id != expected_ent_id:
-                        cur.execute("DELETE FROM sync_queue WHERE id = ?", (item_id,))
-                        conn.commit()
-                        print(f"[SYNC QUEUE BLOCKED] UPDATE transactions:{record_id} propriétaire distant ({remote_ent_id}) != attendu ({expected_ent_id}).")
-                        continue
-                    sp_upd = {k: v for k, v in sp_payload.items() if k != "entreprise_id"}
-                    res = sp.table(table).update(sp_upd).eq("id", record_id).eq("entreprise_id", expected_ent_id).execute()
-                    if res.data:
-                        success = True
-                else:
-                    res = sp.table(table).update(sp_payload).eq("id", record_id).execute()
-                    if res.data:
-                        success = True
-            elif action == "DELETE":
-                if table == "transactions":
-                    try:
-                        sp.table("preuves_numeriques").delete().eq("transaction_id", str(record_id)).execute()
-                    except Exception:
-                        pass
-                res = sp.table(table).delete().eq("id", str(record_id)).execute()
-                if res.data is not None:
-                    success = True
+                        c_fin.execute(
+                            "UPDATE sync_queue SET attempts = COALESCE(attempts, 0) + 1, status = 'FAILED', claimed_by = NULL, lease_expires_at = 0 WHERE id = ? AND claimed_by = ?",
+                            (item_id, worker_id),
+                        )
+                        c_fin.commit()
+                finally:
+                    c_fin.close()
+            except Exception as err:
+                c_err = get_sqlite_conn()
+                try:
+                    c_err.execute(
+                        "UPDATE sync_queue SET attempts = COALESCE(attempts, 0) + 1, last_error = ?, status = 'FAILED', claimed_by = NULL, lease_expires_at = 0 WHERE id = ? AND claimed_by = ?",
+                        (str(err)[:250], item_id, worker_id),
+                    )
+                    c_err.commit()
+                finally:
+                    c_err.close()
+                print(f"[SYNC QUEUE RETRY] Erreur pour {item_id}: {err}")
+                break
+            finally:
+                hb_stop.set()
+                hb_thread.join(timeout=1.0)
+    finally:
+        c_rel = get_sqlite_conn()
+        try:
+            c_rel.execute(
+                "UPDATE sync_queue SET claimed_by = NULL, lease_expires_at = 0, status = 'PENDING' WHERE claimed_by = ? AND status = 'IN_FLIGHT'",
+                (worker_id,),
+            )
+            c_rel.commit()
+        finally:
+            c_rel.close()
 
-            if success:
-                cur.execute("DELETE FROM sync_queue WHERE id = ?", (item_id,))
-                if table == "transactions":
-                    cur.execute("UPDATE transactions SET sync_status='SYNCED' WHERE id = ?", (record_id,))
-                conn.commit()
-                flushed_count += 1
-                print(f"[SYNC QUEUE] Élément {item_id} ({table}:{record_id}) synchronisé avec succès dans Supabase !")
-            else:
-                cur.execute("UPDATE sync_queue SET attempts = attempts + 1 WHERE id = ?", (item_id,))
-                conn.commit()
-        except Exception as err:
-            cur.execute("UPDATE sync_queue SET attempts = attempts + 1, last_error = ? WHERE id = ?", (str(err)[:250], item_id))
-            conn.commit()
-            # Si plus de 5 tentatives échouées consécutives, archiver/supprimer pour ne jamais bloquer la file
-            if item.get("attempts", 0) >= 4:
-                cur.execute("DELETE FROM sync_queue WHERE id = ?", (item_id,))
-                conn.commit()
-                print(f"[SYNC QUEUE] Élément corrompu {item_id} retiré de la file après 5 tentatives.")
-            print(f"[SYNC QUEUE RETRY] Erreur pour {item_id}: {err}")
-            break
-
-    conn.close()
     return flushed_count
 
 

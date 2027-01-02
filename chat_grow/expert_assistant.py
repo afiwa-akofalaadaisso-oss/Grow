@@ -7,6 +7,10 @@ Grow - Moteur d'Intelligence Métier & Mini-ChatGPT Spécialisé SYSCOHADA
 import re
 from datetime import datetime
 from typing import Optional, Dict, Any, Tuple
+try:
+    from chat_grow.database import filter_active_transactions
+except ImportError:
+    from database import filter_active_transactions
 
 
 def generer_relance_justificatif_produit_ou_service(libelle: str = "", est_achat_ou_dette: bool = False, compte: str = "") -> str:
@@ -288,7 +292,7 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             if sp and entreprise_id:
                 try:
                     txs = sp.table("transactions").select(
-                        "source_paiement, type_flux, montant_fcfa, compte_syscohada, libelle, est_professionnel"
+                        "source_paiement, type_flux, montant_fcfa, compte_syscohada, libelle, est_professionnel, statut_validation"
                     ).eq("entreprise_id", entreprise_id).execute().data or []
                 except Exception:
                     pass
@@ -298,7 +302,7 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                     conn = get_sqlite_conn()
                     cur = conn.cursor()
                     cur.execute(
-                        "SELECT source_paiement, type_flux, montant_fcfa, compte_syscohada, libelle, est_professionnel "
+                        "SELECT source_paiement, type_flux, montant_fcfa, compte_syscohada, libelle, est_professionnel, statut_validation "
                         "FROM transactions WHERE entreprise_id = ?",
                         (entreprise_id,)
                     )
@@ -307,6 +311,7 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                     conn.close()
                 except Exception as e_sql:
                     print(f"Info sqlite solde: {e_sql}")
+            txs = filter_active_transactions(txs)
 
             wave = 0
             orange = 0
@@ -387,7 +392,7 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             txs = []
             if sp and entreprise_id:
                 try:
-                    txs = sp.table("transactions").select("montant_fcfa, source_paiement, libelle").eq("entreprise_id", entreprise_id).eq("type_flux", "ENTREE").gte("created_at", f"{today_str}T00:00:00").execute().data or []
+                    txs = sp.table("transactions").select("montant_fcfa, source_paiement, libelle, statut_validation").eq("entreprise_id", entreprise_id).eq("type_flux", "ENTREE").gte("created_at", f"{today_str}T00:00:00").execute().data or []
                 except Exception:
                     pass
             if not txs:
@@ -395,12 +400,13 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
                     from database import get_sqlite_conn
                     conn = get_sqlite_conn()
                     cur = conn.cursor()
-                    cur.execute("SELECT montant_fcfa, source_paiement, libelle FROM transactions WHERE entreprise_id = ? AND type_flux = 'ENTREE' AND date_operation = ?", (entreprise_id, today_str))
+                    cur.execute("SELECT montant_fcfa, source_paiement, libelle, statut_validation FROM transactions WHERE entreprise_id = ? AND type_flux = 'ENTREE' AND date_operation = ?", (entreprise_id, today_str))
                     rows = cur.fetchall()
-                    txs = [{"montant_fcfa": r["montant_fcfa"], "source_paiement": r["source_paiement"], "libelle": r["libelle"]} for r in rows]
+                    txs = [{"montant_fcfa": r["montant_fcfa"], "source_paiement": r["source_paiement"], "libelle": r["libelle"], "statut_validation": r["statut_validation"]} for r in rows]
                     conn.close()
                 except Exception as e_sql:
                     print(f"Info sqlite ventes: {e_sql}")
+            txs = filter_active_transactions(txs)
 
             total_ventes = sum(int(t.get("montant_fcfa") or 0) for t in txs)
             nb_ventes = len(txs)
@@ -885,9 +891,9 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
             txs = []
             dettes_fourn_total = 0
             if sp and entreprise_id:
-                txs = sp.table("transactions").select(
+                txs = filter_active_transactions(sp.table("transactions").select(
                     "montant_fcfa, type_flux, source_paiement, statut_validation, est_professionnel, compte_syscohada, libelle, date_operation, created_at"
-                ).eq("entreprise_id", entreprise_id).execute().data or []
+                ).eq("entreprise_id", entreprise_id).execute().data or [])
                 try:
                     d_rows = sp.table("dettes_creances").select("montant_restant_fcfa, type, statut").eq("entreprise_id", entreprise_id).neq("statut", "SOLDE").execute().data or []
                     dettes_fourn_total = sum(int(round(float(d.get("montant_restant_fcfa") or 0))) for d in d_rows if d.get("type") == "DETTE_FOURNISSEUR")
