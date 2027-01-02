@@ -667,38 +667,138 @@ def executer_consultation_donnees_locale(user_text: str, entreprise_id: str, sp)
     # 3c. Consultation des Immobilisations & Amortissements
     mots_immo = ["immobilisations", "immobilisation", "amortissements", "amortissement", "immos actuelles"]
     if any(k in clean for k in mots_immo) and not any(w in clean for w in ["enregistrer", "acheter", "ajoute", "nouvelle", "nouveau"]):
-        try:
-            immos = []
-            if sp and entreprise_id:
-                immos = sp.table("immobilisations").select("*").eq("entreprise_id", entreprise_id).execute().data or []
-            if not immos:
-                return (
-                    f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
-                    "Aucun bien immobilisé n'est encore enregistré pour votre entreprise.\n"
-                    "Utilisez « Nouvelle Immobilisation » dans le menu ou dans l'onglet États pour déclarer vos équipements."
-                )
-            tot_brut = 0
-            tot_amort = 0
-            lignes = []
-            for im in immos[:8]:
-                nom_i = str(im.get("designation") or im.get("libelle") or im.get("nom") or "Bien").strip()
-                brut = int(round(float(im.get("valeur_acquisition_fcfa") or im.get("montant_fcfa") or 0)))
-                amort = int(round(float(im.get("amortissement_cumule_fcfa") or im.get("dotation_annuelle_fcfa") or 0)))
-                vnc = max(0, brut - amort)
-                tot_brut += brut
-                tot_amort += amort
-                lignes.append(f"• {nom_i} : Brut {_fmt_fcfa(brut)} F | Amort. {_fmt_fcfa(amort)} F | VNC {_fmt_fcfa(vnc)} F")
-            tot_vnc = max(0, tot_brut - tot_amort)
+        if not sp or not entreprise_id:
             return (
                 f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
-                f"• Biens enregistrés : {len(immos)}\n"
-                f"• Valeur brute totale : {_fmt_fcfa(tot_brut)} FCFA\n"
-                f"• Amortissements cumulés : {_fmt_fcfa(tot_amort)} FCFA\n"
-                f"• Valeur Nette Comptable (VNC) : {_fmt_fcfa(tot_vnc)} FCFA\n\n"
-                + "\n".join(lignes)
+                "Consultation indisponible : entreprise non identifiée ou service de données indisponible."
             )
+        try:
+            res_ent = sp.table("entreprises").select("donnees_onboarding").eq("id", entreprise_id).limit(1).execute()
         except Exception as e:
-            print(f"Erreur consultation immobilisations : {e}")
+            print(f"[EXPERT IMMO ERR] lecture donnees_onboarding entreprise_id={entreprise_id}: {type(e).__name__}: {e}")
+            return (
+                f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                "Consultation momentanément indisponible suite à une erreur de lecture des immobilisations."
+            )
+
+        raw_rows = (getattr(res_ent, "data", None) or []) if res_ent else []
+        if not raw_rows or not isinstance(raw_rows[0], dict):
+            return (
+                f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                "Entreprise introuvable."
+            )
+        ob_raw = raw_rows[0].get("donnees_onboarding")
+        if ob_raw is None:
+            ob_raw = {}
+        elif isinstance(ob_raw, str):
+            try:
+                import json
+                ob_raw = json.loads(ob_raw)
+            except Exception as e_json:
+                print(f"[EXPERT IMMO ERR] donnees_onboarding JSON invalide entreprise_id={entreprise_id}: {type(e_json).__name__}")
+                return (
+                    f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                    "Données d'immobilisations illisibles (format invalide)."
+                )
+        if not isinstance(ob_raw, dict):
+            print(f"[EXPERT IMMO ERR] donnees_onboarding non-dict entreprise_id={entreprise_id}")
+            return (
+                f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                "Données d'immobilisations malformées."
+            )
+        ob_dict = ob_raw
+        reg_raw = ob_dict.get("immobilisations_registre")
+        if reg_raw is not None and not isinstance(reg_raw, list):
+            print(f"[EXPERT IMMO ERR] immobilisations_registre malforme entreprise_id={entreprise_id}")
+            return (
+                f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                "Registre des immobilisations malformé."
+            )
+
+        import math
+        registre = []
+        for idx, item in enumerate(reg_raw or []):
+            if not isinstance(item, dict):
+                print(f"[EXPERT IMMO ERR] entree registre non-dict idx={idx} entreprise_id={entreprise_id}")
+                return (
+                    f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                    "Anomalie de données dans le registre des immobilisations (entrée malformée)."
+                )
+            raw_val = item.get("valeur_achat_fcfa")
+            if raw_val is None or isinstance(raw_val, bool):
+                print(f"[EXPERT IMMO ERR] valeur_achat_fcfa manquante ou booleenne idx={idx} entreprise_id={entreprise_id}")
+                return (
+                    f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                    "Anomalie de données dans le registre des immobilisations (montant invalide)."
+                )
+            try:
+                val_num = float(raw_val)
+            except (TypeError, ValueError):
+                print(f"[EXPERT IMMO ERR] valeur_achat_fcfa non numerique idx={idx} entreprise_id={entreprise_id}")
+                return (
+                    f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                    "Anomalie de données dans le registre des immobilisations (montant non numérique)."
+                )
+            if not math.isfinite(val_num) or val_num < 0:
+                print(f"[EXPERT IMMO ERR] valeur_achat_fcfa hors bornes idx={idx} entreprise_id={entreprise_id}")
+                return (
+                    f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                    "Anomalie de données dans le registre des immobilisations (montant négatif ou non fini)."
+                )
+            registre.append(dict(item))
+
+        raw_fb = ob_dict.get("immobilisations_fcfa")
+        if raw_fb is None or raw_fb == "":
+            immo_init_fb = 0.0
+        elif isinstance(raw_fb, bool):
+            print(f"[EXPERT IMMO ERR] immobilisations_fcfa booleen entreprise_id={entreprise_id}")
+            return (
+                f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                "Anomalie de données (montant initial des immobilisations invalide)."
+            )
+        else:
+            try:
+                immo_init_fb = float(raw_fb)
+            except (TypeError, ValueError):
+                print(f"[EXPERT IMMO ERR] immobilisations_fcfa non numerique entreprise_id={entreprise_id}")
+                return (
+                    f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                    "Anomalie de données (montant initial des immobilisations non numérique)."
+                )
+            if not math.isfinite(immo_init_fb) or immo_init_fb < 0:
+                print(f"[EXPERT IMMO ERR] immobilisations_fcfa hors bornes entreprise_id={entreprise_id}")
+                return (
+                    f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                    "Anomalie de données (montant initial des immobilisations négatif ou non fini)."
+                )
+
+        try:
+            from chat_grow.main import calculer_tableau_amortissement
+        except ImportError:
+            from main import calculer_tableau_amortissement
+        calc = calculer_tableau_amortissement(registre, immo_init_fallback=immo_init_fb)
+        lignes_im = calc.get("lignes") or []
+        if not lignes_im:
+            return (
+                f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+                "Aucun bien immobilisé n'est encore enregistré pour votre entreprise.\n"
+                "Utilisez « Nouvelle Immobilisation » dans le menu ou dans l'onglet États pour déclarer vos équipements."
+            )
+        tot_brut = int(calc.get("total_brut") or 0)
+        tot_amort = int(calc.get("total_amort_cumule") or 0)
+        tot_vnc = int(calc.get("total_vnc") or 0)
+        lignes = [
+            f"• {str(im.get('designation') or 'Bien').strip()} : Brut {_fmt_fcfa(im.get('valeur_brute') or 0)} F | Amort. {_fmt_fcfa(im.get('amort_cumule') or 0)} F | VNC {_fmt_fcfa(im.get('vnc') or 0)} F"
+            for im in lignes_im[:8]
+        ]
+        return (
+            f"IMMOBILISATIONS & AMORTISSEMENTS ({datetime.now().strftime('%d/%m/%Y')})\n\n"
+            f"• Biens enregistrés : {len(lignes_im)}\n"
+            f"• Valeur brute totale : {_fmt_fcfa(tot_brut)} FCFA\n"
+            f"• Amortissements cumulés : {_fmt_fcfa(tot_amort)} FCFA\n"
+            f"• Valeur Nette Comptable (VNC) : {_fmt_fcfa(tot_vnc)} FCFA\n\n"
+            + "\n".join(lignes)
+        )
 
     # 4. Consultation de la Valeur et de l'État du Stock (Français & Wolof)
     mots_stock = [
