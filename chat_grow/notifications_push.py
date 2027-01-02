@@ -205,6 +205,9 @@ async def envoyer_web_push_entreprise(
     update_ob_fn: Callable[[str, str, Any], Any],
 ) -> Dict[str, int]:
     """Envoie une notification Push réelle à tous les téléphones abonnés de l'entreprise."""
+    from chat_grow.database import is_external_outbound_blocked
+    if is_external_outbound_blocked():
+        return {"sent": 0, "failed": 0, "pruned": 0, "blocked_staging": True}
     clean_p = _clean_phone(clean_phone)
     stats = {"sent": 0, "failed": 0, "pruned": 0}
     if not clean_p:

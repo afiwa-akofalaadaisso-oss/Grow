@@ -45,6 +45,9 @@ RENDER_PRODUCTION_URL = "https://grow-2epo.onrender.com"
 
 def get_whatsapp_credentials():
     """Charge les clés d'API WhatsApp Cloud."""
+    from chat_grow.database import is_external_outbound_blocked
+    if is_external_outbound_blocked():
+        return None, ""
     # Charge prioritairement chat_grow/.env si présent
     env_path = os.path.join(os.path.dirname(__file__), ".env")
     if os.path.exists(env_path):

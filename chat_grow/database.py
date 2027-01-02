@@ -701,9 +701,35 @@ STAGING_SUPABASE_REF = "yadwnvxkccgjtkicdfcn"
 _KNOWN_NON_STAGING_ENVS = {"", "production", "prod", "local", "dev", "development", "test"}
 
 
+def _canonical_env_group(val: str) -> str:
+    """Regroupe les alias équivalents pour détecter les contradictions entre GROWTH_ENV et ENVIRONMENT."""
+    v = val.strip().lower()
+    if v in ("production", "prod"):
+        return "production"
+    if v in ("dev", "development"):
+        return "development"
+    return v
+
+
+def resolve_runtime_environment() -> str:
+    """Valide et normalise GROWTH_ENV et ENVIRONMENT de façon centralisée (fail-closed sur contradiction/inconnu)."""
+    g_raw = (os.getenv("GROWTH_ENV") or "").strip().lower()
+    e_raw = (os.getenv("ENVIRONMENT") or "").strip().lower()
+    allowed = _KNOWN_NON_STAGING_ENVS | {"staging"}
+    if g_raw not in allowed:
+        raise RuntimeError(f"Environnement GROWTH_ENV inconnu ou ambigu : {g_raw!r}.")
+    if e_raw not in allowed:
+        raise RuntimeError(f"Environnement ENVIRONMENT inconnu ou ambigu : {e_raw!r}.")
+    if g_raw and e_raw and _canonical_env_group(g_raw) != _canonical_env_group(e_raw):
+        raise RuntimeError(
+            f"Configuration d'environnement contradictoire : GROWTH_ENV={g_raw!r}, ENVIRONMENT={e_raw!r}."
+        )
+    return g_raw or e_raw
+
+
 def resolve_supabase_credentials() -> tuple[Optional[str], Optional[str]]:
     """Résout (url, key) de façon sécurisée selon GROWTH_ENV/ENVIRONMENT sans jamais exposer les clés."""
-    raw_env = (os.getenv("GROWTH_ENV") or os.getenv("ENVIRONMENT") or "").strip().lower()
+    raw_env = resolve_runtime_environment()
     if raw_env == "staging":
         st_url = (os.getenv("SUPABASE_STAGING_URL") or "").strip()
         st_key = (os.getenv("SUPABASE_STAGING_KEY") or "").strip()
@@ -716,18 +742,27 @@ def resolve_supabase_credentials() -> tuple[Optional[str], Optional[str]]:
             )
         return st_url, st_key
 
-    if raw_env not in _KNOWN_NON_STAGING_ENVS:
-        raise RuntimeError(f"Environnement GROWTH_ENV/ENVIRONMENT inconnu ou ambigu : {raw_env!r}.")
-
     load_dotenv(os.path.join(DB_DIR, ".env"), override=False)
     url = os.getenv("SUPABASE_URL")
     key = os.getenv("SUPABASE_KEY")
     return url, key
 
 
+def is_external_outbound_blocked() -> bool:
+    """Bloque les communications/paiements externes en Staging ou sur environnement inconnu/contradictoire (fail-closed)."""
+    if (os.getenv("GROWTH_BLOCK_EXTERNAL_OUTBOUND") or "").strip() == "1":
+        return True
+    try:
+        raw_env = resolve_runtime_environment()
+    except RuntimeError:
+        return True
+    return raw_env == "staging"
+
+
 def get_allowed_supabase_host() -> str:
     """Retourne le hostname Supabase autorisé pour l'environnement courant, ou '' (échec fermé)."""
     try:
+        raw_env = resolve_runtime_environment()
         url, _ = resolve_supabase_credentials()
     except Exception:
         return ""
@@ -735,7 +770,6 @@ def get_allowed_supabase_host() -> str:
         return ""
     from urllib.parse import urlparse
     host = (urlparse(str(url).strip()).hostname or "").strip().lower()
-    raw_env = (os.getenv("GROWTH_ENV") or os.getenv("ENVIRONMENT") or "").strip().lower()
     if raw_env == "staging":
         expected_staging_host = f"{STAGING_SUPABASE_REF}.supabase.co"
         if host != expected_staging_host:

@@ -4746,7 +4746,16 @@ async def executer_simulation_test_webhook(clean_phone: str, provider: str = "WA
 
 @app.post("/api/test-webhook")
 async def api_test_webhook(request: Request):
-    """Point d'accès de test et diagnostic webhook pour le tableau de bord Growth."""
+    """Point d'accès de test et diagnostic webhook (réservé au Créateur hors Production)."""
+    if not check_creator_access(request):
+        raise HTTPException(status_code=403, detail="Accès réservé exclusivement au Créateur.")
+    try:
+        from chat_grow.database import resolve_runtime_environment
+        raw_env = resolve_runtime_environment()
+    except RuntimeError:
+        raise HTTPException(status_code=403, detail="Webhook de test désactivé dans cet environnement.")
+    if raw_env not in ("staging", "local", "dev", "development", "test"):
+        raise HTTPException(status_code=403, detail="Webhook de test désactivé dans cet environnement.")
     try:
         data = await request.json()
         phone = data.get("phone")
@@ -4757,6 +4766,14 @@ async def api_test_webhook(request: Request):
             return {"status": "error", "message": "Numéro de téléphone requis"}
 
         clean_p = str(phone).replace("+", "").replace(" ", "").strip()
+        if raw_env == "staging":
+            return {
+                "status": "simulated_staging",
+                "phone": clean_p,
+                "provider": provider,
+                "amount": amount,
+                "external_call_blocked": True,
+            }
         res = await executer_simulation_test_webhook(clean_p, provider, amount)
         return res
     except Exception as e:
@@ -12381,7 +12398,7 @@ async def api_pme_push_vapid_key():
 @app.post("/api/pme/push/toggle")
 async def api_pme_push_toggle(request: Request):
     body = await request.json()
-    clean_p = _normalize_pme_phone_digits(body.get("phone") or "")
+    clean_p = _resolve_pme_session_phone(request, str(body.get("phone") or ""))
     enabled = bool(body.get("enabled", True))
     if not clean_p:
         return JSONResponse({"ok": False, "error": "phone requis"}, status_code=400)
@@ -12407,9 +12424,7 @@ def _validate_webpush_endpoint(endpoint_url: str) -> str:
 @app.post("/api/pme/push/subscribe")
 async def api_pme_push_subscribe(request: Request):
     body = await request.json()
-    clean_p = getattr(request.state, "pme_phone", None) or re.sub(r"\D", "", str(body.get("phone") or ""))
-    if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
-        clean_p = "221" + clean_p
+    clean_p = _resolve_pme_session_phone(request, str(body.get("phone") or ""))
     sub = body.get("subscription") or {}
     if not clean_p or not isinstance(sub, dict) or not sub.get("endpoint"):
         return JSONResponse({"ok": False, "error": "Paramètres phone et subscription requis."}, status_code=400)
@@ -12422,9 +12437,9 @@ async def api_pme_push_subscribe(request: Request):
 @app.post("/api/pme/push/unsubscribe")
 async def api_pme_push_unsubscribe(request: Request):
     body = await request.json()
-    clean_p = getattr(request.state, "pme_phone", None) or re.sub(r"\D", "", str(body.get("phone") or ""))
-    if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
-        clean_p = "221" + clean_p
+    clean_p = _resolve_pme_session_phone(request, str(body.get("phone") or ""))
+    if not clean_p:
+        return JSONResponse({"ok": False, "error": "phone requis"}, status_code=400)
     endpoint = str(body.get("endpoint") or "").strip()
     nb = await asyncio.to_thread(supprimer_abonnement_push, clean_p, endpoint, get_onboarding_state, update_onboarding_state)
     return {"ok": True, "subscriptions_count": nb}
@@ -12433,9 +12448,7 @@ async def api_pme_push_unsubscribe(request: Request):
 @app.post("/api/pme/push/test")
 async def api_pme_push_test(request: Request):
     body = await request.json()
-    clean_p = re.sub(r"\D", "", str(body.get("phone") or ""))
-    if len(clean_p) == 9 and clean_p.startswith(("70", "75", "76", "77", "78", "33")):
-        clean_p = "221" + clean_p
+    clean_p = _resolve_pme_session_phone(request, str(body.get("phone") or ""))
     if not clean_p:
         return JSONResponse({"ok": False, "error": "Numéro requis."}, status_code=400)
 
@@ -12505,10 +12518,8 @@ async def api_pme_push_test(request: Request):
 
 
 @app.get("/api/pme/notifications")
-async def api_pme_notifications(phone: str = ""):
-    digits = re.sub(r"\D", "", str(phone or ""))
-    if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78", "33")):
-        digits = "221" + digits
+async def api_pme_notifications(request: Request, phone: str = ""):
+    digits = _resolve_pme_session_phone(request, phone)
     if not digits:
         return JSONResponse({"ok": True, "unread_count": 0, "counts_by_cat": {"ALL": 0, "STOCK": 0, "DETTES": 0, "RAPPEL": 0, "FLASH": 0, "PAIEMENT": 0, "ACTUALISATION": 0}, "items": [], "push_subscriptions_count": 0}, headers=_NO_STORE_HEADERS)
     data = await asyncio.to_thread(_charger_notifications_pme_sync, digits)
@@ -12518,7 +12529,7 @@ async def api_pme_notifications(phone: str = ""):
 @app.post("/api/pme/notifications/log-client")
 async def api_pme_notifications_log_client(request: Request):
     body = await request.json()
-    clean_p = _normalize_pme_phone_digits(body.get("phone") or "")
+    clean_p = _resolve_pme_session_phone(request, str(body.get("phone") or ""))
     if not clean_p:
         return {"ok": False}
     cat = str(body.get("category") or "FLASH").upper()
@@ -12539,9 +12550,7 @@ async def api_pme_notifications_log_client(request: Request):
 @app.post("/api/pme/notifications/mark-read")
 async def api_pme_notifications_mark_read(request: Request):
     body = await request.json()
-    digits = re.sub(r"\D", "", str(body.get("phone") or ""))
-    if len(digits) == 9 and digits.startswith(("70", "75", "76", "77", "78", "33")):
-        digits = "221" + digits
+    digits = _resolve_pme_session_phone(request, str(body.get("phone") or ""))
     ids = body.get("ids") if isinstance(body.get("ids"), list) else []
     mark_all = bool(body.get("all"))
     cur_data = await asyncio.to_thread(_charger_notifications_pme_sync, digits) if (digits and mark_all) else {"items": []}
@@ -18313,9 +18322,16 @@ async def api_createur_relancer_utilisateur(request: Request, payload: dict = Bo
 
 @app.post("/api/createur/reinitialiser-donnees-test")
 async def api_createur_reinitialiser_donnees(request: Request):
-    """Réinitialisation de la plateforme (Opération critique hautement sécurisée)."""
+    """Réinitialisation de la plateforme (interdite en Staging/Production/environnement inconnu)."""
     if not check_creator_access(request):
         raise HTTPException(status_code=403, detail="Accès strictement réservé au Créateur.")
+    try:
+        from chat_grow.database import resolve_runtime_environment
+        raw_env = resolve_runtime_environment()
+    except RuntimeError:
+        raise HTTPException(status_code=403, detail="Réinitialisation des données interdite dans cet environnement.")
+    if raw_env not in ("local", "dev", "development", "test"):
+        raise HTTPException(status_code=403, detail="Réinitialisation des données interdite dans cet environnement.")
     from chat_grow.database import reinitialiser_donnees_plateforme_a_zero
     return reinitialiser_donnees_plateforme_a_zero()
 
@@ -18521,13 +18537,23 @@ async def api_pme_abonnement_statut(request: Request, phone: str = "", device_id
 
 
 @app.post("/api/pme/abonnement/wave-checkout")
-async def api_create_wave_checkout_abo(payload: Dict[str, Any]):
+async def api_create_wave_checkout_abo(request: Request, payload: Dict[str, Any]):
     """Crée une session Checkout pour le forfait choisi (100/250/500/1000 min)."""
-    clean_p = _normalize_pme_phone_chat(str(payload.get("phone") or ""))
+    clean_p = _resolve_pme_session_phone(request, str(payload.get("phone") or ""))
     pack = _resolve_subscription_pack(str(payload.get("pack_id") or "250min"))
     pack_price = int(pack["price"])
     fallback_url = f"https://pay.wave.com/m/M_sn_agv_etoAZDaU/c/sn/?a={pack_price}"
     base_url = get_public_base_url().rstrip("/")
+
+    from chat_grow.database import is_external_outbound_blocked
+    if is_external_outbound_blocked():
+        return {
+            "status": "simulated_staging",
+            "provider": "staging_simulation",
+            "url": f"{base_url}/dashboard?phone={clean_p}&abo_sim=1",
+            "pack": pack,
+            "external_call_blocked": True,
+        }
 
     pt_key = (os.getenv("PAYTECH_API_KEY") or "").strip()
     pt_sec = (os.getenv("PAYTECH_API_SECRET") or "").strip()
@@ -34405,6 +34431,9 @@ def _get_meta_http_session():
 
 
 def _get_wa_creds():
+    from chat_grow.database import is_external_outbound_blocked
+    if is_external_outbound_blocked():
+        return None, None
     token = os.getenv("WHATSAPP_TOKEN")
     phone_id = os.getenv("PHONE_NUMBER_ID", DEFAULT_PHONE_NUMBER_ID) or DEFAULT_PHONE_NUMBER_ID
     if not token:
@@ -36738,10 +36767,27 @@ async def api_cron_rappels(request: Request, force: bool = False):
     return await executer_cycle_rappels(force=force, source="http_cron")
 
 
+def _is_background_scheduler_disabled() -> bool:
+    """Désactive le scheduler métier en Staging, si GROWTH_DISABLE_SCHEDULER=1, ou sur environnement inconnu/contradictoire (fail-closed)."""
+    if (os.getenv("GROWTH_DISABLE_SCHEDULER") or "").strip() == "1":
+        return True
+    try:
+        from chat_grow.database import resolve_runtime_environment
+        raw_env = resolve_runtime_environment()
+    except RuntimeError:
+        return True
+    return raw_env == "staging"
+
+
 @app.on_event("startup")
 async def start_scheduler():
     """Demarrage du planificateur de taches de fond rigoureusement cale sur le fuseau Africa/Dakar (GMT)."""
-    if not getattr(scheduler, "running", False):
+    scheduler_disabled = _is_background_scheduler_disabled()
+    if scheduler_disabled:
+        raw_env = (os.getenv("GROWTH_ENV") or os.getenv("ENVIRONMENT") or "").strip().lower() or "default"
+        flag_val = (os.getenv("GROWTH_DISABLE_SCHEDULER") or "0").strip()
+        print(f"[SCHEDULER] Tâches métier automatiques et rattrapage désactivés (env={raw_env!r}, GROWTH_DISABLE_SCHEDULER={flag_val!r}).")
+    elif not getattr(scheduler, "running", False):
         # 1. Vérification minute par minute pour le Grand Bilan de Minuit (00h00 par défaut ou heure personnalisée)
         scheduler.add_job(daily_ritual_check, "cron", minute="*", timezone=TZ_DAKAR)
         
@@ -36797,16 +36843,21 @@ async def start_scheduler():
     except Exception as e:
         print(f"Info startup sync: {e}")
     # Rattrapage immédiat des rappels du jour manqués si le serveur sort de veille Render
-    asyncio.create_task(executer_rattrapage_rappels_au_reveil())
+    if not scheduler_disabled:
+        asyncio.create_task(executer_rattrapage_rappels_au_reveil())
 
 
 @app.on_event("shutdown")
 async def stop_background_sync():
-    """Arrête proprement le worker de synchronisation au shutdown FastAPI."""
+    """Arrête proprement le scheduler et le worker de synchronisation au shutdown FastAPI."""
+    try:
+        if getattr(scheduler, "running", False):
+            scheduler.shutdown(wait=False)
+    except Exception:
+        pass
     try:
         from chat_grow.database import stop_sync_worker
         stop_sync_worker()
     except Exception:
         pass
-    print("Planificateur automatique Growth (APScheduler) cale sur l'heure du Senegal (Africa/Dakar) demarre avec succes !")
 
